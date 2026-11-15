@@ -424,7 +424,9 @@ Control Key 是 **Open Design 桌面端/CLI 登录时写入本机的会话凭据
 
 ## 金丝雀探针（v1.9.0，默认关闭）
 
-> **在哪里配置（v1.11.0 起）**：打开用量弹窗 → 「管理」→「插件设置」→ **模型能力监测**。在这里粘贴 AA 免费 Key（write-only）、勾选「启用金丝雀探针」、填写供应商 / 模型 / 推理端点 / 间隔 / 每天次数，点「保存」即可；也可以继续用下面的 profile `cordis.patch.yml` 写法。设置存在 `$DSH_HOME/dsh-tokenlens/intelligence.json`（0600），**Key 不会回传浏览器**。
+> **在哪里配置（v1.11.0 起）**：打开用量弹窗 → 「管理」→「插件设置」→ **模型能力监测**。粘贴 AA 免费 Key（write-only）、勾选「启用金丝雀探针」、设置间隔 / 每天次数，点「保存」即可；也可以继续用下面的 profile `cordis.patch.yml` 写法。设置存在 `$DSH_HOME/dsh-tokenlens/intelligence.json`（0600），**Key 不会回传浏览器**。
+>
+> **v1.12.0 起默认「跟随对话中的模型」**：不需要填供应商和模型——探针直接用你当前对话的 provider 与模型，并复用 DSH「设置 → 模型服务」里这条通道的推理端点与 Key（测的就是你正在用的那条通道）。只有想固定测某个模型时才切到「固定模型」。
 
 被动信号只能看「行为变了没有」，抓不到**被换成更弱的模型**或**偷偷降低推理力度**。探针用一套固定的 12 道题，通过你自己的通道实打实跑一次，全部由代码判分：
 
@@ -451,9 +453,10 @@ stats:
   intelligence:
     probe:
       enabled: true          # 会花你自己的 token
-      providerId: deepseek   # 空 = 本机用量最高的模型
-      modelId: deepseek-v4.1-flash
-      baseURL: ''            # 空 = 内置端点；其它供应商必须显式填写
+      mode: follow           # 默认跟随对话中的模型；fixed 才用下面两个 id
+      providerId: ''         # fixed 模式用；空 = 本机用量最高的模型
+      modelId: ''
+      baseURL: ''            # 空 = 自动（该通道的推理端点 / 内置端点）
       intervalHours: 24
       maxRunsPerDay: 1
 ```
@@ -528,7 +531,7 @@ Host 半注册 `tokenlens_usage`，参数 `action`（默认 `snapshot`）与可�
 
 ## 验证
 
-- `node --test`：**435 个自动化用例**，覆盖 Host 数据层、供应商适配器（含小米 MiMo 控制台 Cookie 适配器、Command Code 月度额度反推）、统计折叠、各 harness 读取、Design Plan 周期账本与额度计价、TPS 速度序列、模型健康评分与 AA 基线匹配、窗口锚点切片、工作区自动识别、插件集成与浏览器端渲染 / 交互。
+- `node --test`：**436 个自动化用例**，覆盖 Host 数据层、供应商适配器（含小米 MiMo 控制台 Cookie 适配器、Command Code 月度额度反推）、统计折叠、各 harness 读取、Design Plan 周期账本与额度计价、TPS 速度序列、模型健康评分与 AA 基线匹配、窗口锚点切片、工作区自动识别、插件集成与浏览器端渲染 / 交互。
 - 在真实环境中验证过 **5 个 harness** 的数据源；本机统计与独立的 SQLite 查询、独立的日志解析逐项对账（差额为 0），跨 harness 合并与供应商映射算术自洽。
 - 供应商接口按各官方文档与参考客户端行为验证；未配置凭据时 chip 静默隐藏，接口异常时按可重试错误降级。
 
@@ -539,7 +542,7 @@ Host 半注册 `tokenlens_usage`，参数 `action`（默认 `snapshot`）与可�
 ```powershell
 git clone https://github.com/senyingxidi/dsh-tokenlens.git
 cd dsh-tokenlens
-node --test        # 435 个用例
+node --test        # 436 个用例
 ```
 
 本地联调安装方式见[方式 C](#方式-c本地开发从源码-link)。

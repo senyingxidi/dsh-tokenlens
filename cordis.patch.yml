@@ -105,6 +105,11 @@
             # which overrides the fields below.
             probe:
               enabled: false
+              # follow (default) probes whatever model the conversation uses,
+              # reusing that route's endpoint and key from DSH model settings;
+              # fixed pins providerId/modelId below.
+              mode: 'follow'
+              # Only used by mode: 'fixed' (or before the browser reports a route).
               # Empty = the busiest local model and its provider.
               providerId: ''
               modelId: ''

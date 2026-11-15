@@ -7752,6 +7752,16 @@ test('the 插件设置 tab saves the AA key and probe target (v1.11.0)', async (
     assert.equal(keyInput.props.type, 'password', 'the AA key is write-only')
     assert.equal(keyInput.props.value, '', 'a saved key is never echoed back')
 
+    // v1.12.0: the default is "follow the conversation model"; pinning a model
+    // reveals the two id inputs.
+    assert.equal(
+      findElement(tree, (element) => element.props?.['data-intel-field'] === 'providerId'),
+      undefined,
+      'follow mode hides the provider input',
+    )
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-target'] === 'true'), 'the follow target is shown')
+    findElement(tree, (element) => element.props?.['data-intel-mode'] === 'fixed').props.onClick()
+    tree = renderDialog(plugin)
     findElement(tree, (element) => element.props?.['data-intel-field'] === 'providerId').props.onChange({
       target: { value: 'deepseek' },
     })
@@ -7763,6 +7773,7 @@ test('the 插件设置 tab saves the AA key and probe target (v1.11.0)', async (
     findElement(tree, (element) => element.props?.['data-intel-save'] === 'true').props.onClick()
     await settle()
     const call = lastCallWith(plugin, 'intelligenceUpdate')
+    assert.equal(call.intelligence.probe.mode, 'fixed')
     assert.equal(call.intelligence.probe.providerId, 'deepseek')
     assert.equal(call.intelligence.probe.modelId, 'deepseek-v4.1-flash')
     assert.equal('aaApiKey' in call.intelligence, false, 'an empty key field sends nothing')

@@ -1535,6 +1535,7 @@ test('normalize applies documented defaults and coerces raw values', () => {
       maxModels: 4,
       probe: {
         enabled: false,
+        mode: 'follow',
         providerId: '',
         modelId: '',
         baseURL: '',
@@ -2245,6 +2246,62 @@ test('the management page stores the AA key write-only and the probe target (v1.
   assert.equal(cleared.body.intelligence.aaConfigured, false)
   const storedAfter = JSON.parse(await readFile(join(dshHome, 'dsh-tokenlens', 'intelligence.json'), 'utf8'))
   assert.equal(storedAfter.aaApiKey, '')
+})
+
+test('the probe follows the conversation model and its DSH endpoint (v1.12.0)', async (t) => {
+  const dshHome = await mkdtemp(join(tmpdir(), 'tokenlens-probe-follow-'))
+  t.after(() => rm(dshHome, { recursive: true, force: true }))
+  const { captured } = harness(t, {
+    credentials: okCredentials,
+    services: {
+      configEditor: {
+        configuration: () => [
+          {
+            entry: {
+              id: 'llm-pi-ai',
+              options: {
+                name: '@deepseek-ai/dsh-llm-pi-ai',
+                config: {
+                  providers: {
+                    'deepseek-official': {
+                      baseURL: 'https://api.deepseek.com/v1',
+                      apiKeyEnv: 'DEEPSEEK_KEY',
+                    },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+    },
+    config: {
+      pollIntervalMs: 0,
+      stats: {
+        enabled: true,
+        ttlMs: 0,
+        dshHome,
+        harnesses: { dsh: true, zcode: false, opencode: false, workbuddy: false, qoder: false },
+        intelligence: { probe: { enabled: true } },
+      },
+    },
+  })
+  stubFetch(t, () => jsonResponse(LIVE_PAYLOAD))
+
+  // The browser reports the route it is chatting on; the plugin must not ask
+  // the user to type it again.
+  await bridge(captured, { action: 'snapshot', providerId: 'deepseek-official', modelId: 'deepseek-v4.1-flash' })
+  const providers = await bridge(captured, { action: 'providers' })
+  const probe = providers.body.intelligence.probe
+  assert.equal(probe.mode, 'follow')
+  assert.equal(probe.target.providerId, 'deepseek-official')
+  assert.equal(probe.target.modelId, 'deepseek-v4.1-flash')
+  assert.equal(probe.reason, null, `expected a runnable follow target, got ${probe.reason}`)
+  assert.equal(probe.runnable, true, 'the DSH profile supplies the endpoint and the key reference')
+
+  const stats = await bridge(captured, { action: 'stats' })
+  assert.equal(stats.body.stats.intelligence.probe.providerId, 'deepseek-official')
+  assert.equal(stats.body.stats.intelligence.probe.modelId, 'deepseek-v4.1-flash')
 })
 
 test('an invalid probe endpoint is refused instead of saved (v1.11.0)', async (t) => {

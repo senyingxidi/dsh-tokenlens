@@ -93,7 +93,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.11.0'
+export const PLUGIN_VERSION = '1.12.0'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -162,6 +162,9 @@ const DEFAULTS = {
       // tokens; enabling it is an explicit opt-in through the profile config.
       probe: {
         enabled: false,
+        // v1.12.0: 'follow' tests whatever model the conversation is using;
+        // 'fixed' pins the two ids below.
+        mode: 'follow',
         providerId: '',
         modelId: '',
         baseURL: '',
@@ -309,6 +312,7 @@ function normalizeProbe(raw) {
   const positive = (input, fallback) => (Number.isSafeInteger(input) && input > 0 ? input : fallback)
   return {
     enabled: value.enabled === true,
+    mode: value.mode === 'fixed' ? 'fixed' : 'follow',
     providerId: text(value.providerId, probe.providerId),
     modelId: text(value.modelId, probe.modelId),
     baseURL: text(value.baseURL, probe.baseURL),
@@ -1008,6 +1012,13 @@ export function apply(ctx, rawConfig) {
         baseline: aaBaseline.status(),
         probe: {
           enabled: config.stats.intelligence.probe.enabled,
+          mode: config.stats.intelligence.probe.mode,
+          // The resolved follow target, so the settings page can show what
+          // "跟随对话中的模型" currently means without guessing.
+          target: (() => {
+            const plan = probePlan(null)
+            return { providerId: plan.providerId, modelId: plan.modelId }
+          })(),
           providerId: config.stats.intelligence.probe.providerId,
           modelId: config.stats.intelligence.probe.modelId,
           baseURL: config.stats.intelligence.probe.baseURL,
@@ -1644,24 +1655,64 @@ export function apply(ctx, rawConfig) {
   /**
    * Which endpoint/model/credential the probe would use, and why it cannot.
    *
-   * Default target = the busiest local model, because that is the one the user
-   * actually consumes; `providerId`/`modelId`/`baseURL` in the config override it.
+   * v1.12.0: the default is `mode: 'follow'` — probe whatever route the
+   * conversation is actually on, which is also the only target worth checking
+   * for "货不对板". The browser reports the provider and the selected model; the
+   * DSH model-settings profile supplies that route's inference base URL and its
+   * credential reference, so following needs no manual endpoint either.
+   *
+   * `mode: 'fixed'` pins `probe.providerId` / `probe.modelId` instead.
    */
   function probePlan(stats) {
     const probe = config.stats.intelligence.probe
+    const mode = probe.mode === 'fixed' ? 'fixed' : 'follow'
     const models = Array.isArray(stats?.models) ? stats.models : []
     const first = models.find((row) => typeof row?.key === 'string' && row.key.includes('/')) ?? null
     const firstProvider = first === null ? '' : first.key.slice(0, first.key.indexOf('/'))
-    const providerId = probe.providerId !== '' ? probe.providerId : firstProvider
-    let modelId = probe.modelId
-    if (modelId === '') {
-      const sameProvider = models.find((row) => typeof row?.key === 'string' && row.key.startsWith(`${providerId}/`))
-      modelId = sameProvider === undefined ? '' : sameProvider.key.slice(providerId.length + 1)
+    const clientProvider = typeof state.client?.providerId === 'string' ? state.client.providerId.trim() : ''
+    const clientModel =
+      state.selectedModels.get(canonicalProviderId(clientProvider)) ??
+      (typeof state.client?.modelId === 'string' ? state.client.modelId : '')
+    let providerId = ''
+    let modelId = ''
+    if (mode === 'fixed') {
+      providerId = probe.providerId
+      modelId = probe.modelId
+    } else if (clientProvider !== '') {
+      providerId = clientProvider
+      modelId = clientModel
+    } else {
+      providerId = probe.providerId !== '' ? probe.providerId : firstProvider
+      // No conversation route reported yet: fall back to the pinned ids so an
+      // explicitly configured probe still runs (e.g. before the first dialog).
+      modelId = probe.modelId
     }
-    const baseURL = probe.baseURL !== '' ? probe.baseURL : (CANARY_BASE_URLS[providerId] ?? '')
-    const providerConfig = config.providers[providerId] ?? {}
+    if (modelId === '') {
+      const sameProvider = models.find(
+        (row) => typeof row?.key === 'string' && (providerId === '' || row.key.startsWith(`${providerId}/`)),
+      )
+      modelId = sameProvider === undefined ? '' : sameProvider.key.slice(sameProvider.key.indexOf('/') + 1)
+    }
+    // Endpoint resolution: explicit config, then the DSH route's own inference
+    // base URL (what the conversation itself talks to), then the known hosts.
+    const profiles = configuredDshProfiles()
+    const canonical = canonicalProviderId(providerId)
+    const profile = profiles?.get(providerId) ?? profiles?.get(canonical) ?? null
+    const profileBase = typeof profile?.baseURL === 'string' ? profile.baseURL.trim() : ''
+    const baseURL =
+      probe.baseURL !== ''
+        ? probe.baseURL
+        : profileBase !== ''
+          ? profileBase
+          : (CANARY_BASE_URLS[canonical] ?? CANARY_BASE_URLS[providerId] ?? '')
+    const providerConfig = config.providers[canonical] ?? config.providers[providerId] ?? {}
     const apiKey = probe.apiKey !== '' ? probe.apiKey : (providerConfig.apiKey ?? '')
-    const apiKeyRef = probe.apiKeyRef !== '' ? probe.apiKeyRef : (providerConfig.apiKeyRef ?? '')
+    const apiKeyRef =
+      probe.apiKeyRef !== ''
+        ? probe.apiKeyRef
+        : (typeof profile?.apiKeyEnv === 'string' && profile.apiKeyEnv !== ''
+            ? profile.apiKeyEnv
+            : (providerConfig.apiKeyRef ?? ''))
     const reason =
       probe.enabled !== true
         ? 'disabled'
@@ -1672,6 +1723,7 @@ export function apply(ctx, rawConfig) {
             : null
     return {
       enabled: probe.enabled === true,
+      mode,
       configured: reason === null,
       reason,
       providerId,
@@ -1689,6 +1741,7 @@ export function apply(ctx, rawConfig) {
     const last = canary.runs.length === 0 ? null : canary.runs[canary.runs.length - 1]
     return {
       enabled: plan.enabled,
+      mode: plan.mode,
       configured: plan.configured,
       reason: plan.reason,
       providerId: plan.providerId,
@@ -2361,6 +2414,7 @@ export function apply(ctx, rawConfig) {
           aaApiKey: typeof intelligenceStore.aaApiKey === 'string' ? intelligenceStore.aaApiKey : '',
           probe: {
             enabled: config.stats.intelligence.probe.enabled,
+            mode: config.stats.intelligence.probe.mode,
             providerId: config.stats.intelligence.probe.providerId,
             modelId: config.stats.intelligence.probe.modelId,
             baseURL: config.stats.intelligence.probe.baseURL,
@@ -2382,6 +2436,7 @@ export function apply(ctx, rawConfig) {
           const merged = normalizeProbe({ ...next.probe, ...patch.probe })
           next.probe = {
             enabled: merged.enabled,
+            mode: merged.mode,
             providerId: merged.providerId,
             modelId: merged.modelId,
             baseURL: merged.baseURL,

@@ -306,7 +306,12 @@ window.__ModuleLoader__.load({
       intelSettingsSave: '保存',
       intelSettingsClear: '清除 Key',
       intelSettingsSaved: '已保存',
-      intelSettingsHint: 'Key 只存在本机（0600），不会回传浏览器；内置推理端点只覆盖 deepseek / openrouter / moonshot / siliconflow / stepfun，其它供应商必须显式填写。',
+      intelSettingsMode: '目标模型',
+      intelSettingsModeFollow: '跟随对话中的模型',
+      intelSettingsModeFixed: '固定模型',
+      intelSettingsTarget: '当前将测：{provider} / {model}（切换对话中的模型后会自动跟随）',
+      intelSettingsBaseURLAuto: '留空 = 自动使用该通道的推理端点',
+      intelSettingsHint: 'Key 只存在本机（0600），不会回传浏览器；跟随模式直接复用 DSH 模型设置里该通道的推理端点与 Key，内置端点只作为兜底（deepseek / openrouter / moonshot / siliconflow / stepfun）。',
       intelHoverProbe: '探针 {score}',
       intelHoverProbeOnly: '{day} · 无被动样本',
       intelHealthLegend: '健康分',
@@ -675,7 +680,12 @@ window.__ModuleLoader__.load({
       intelSettingsSave: 'Save',
       intelSettingsClear: 'Clear key',
       intelSettingsSaved: 'Saved',
-      intelSettingsHint: 'The key stays on this machine (0600) and is never sent back to the browser. Built-in inference endpoints cover only deepseek / openrouter / moonshot / siliconflow / stepfun; any other provider needs an explicit endpoint.',
+      intelSettingsMode: 'Target model',
+      intelSettingsModeFollow: 'Follow the conversation model',
+      intelSettingsModeFixed: 'Pin a model',
+      intelSettingsTarget: 'Currently probing: {provider} / {model} (follows model switches automatically)',
+      intelSettingsBaseURLAuto: 'Empty = use this route\'s inference endpoint',
+      intelSettingsHint: 'The key stays on this machine (0600) and is never sent back to the browser. Follow mode reuses the route\'s inference endpoint and key from DSH model settings; the built-in endpoints (deepseek / openrouter / moonshot / siliconflow / stepfun) are only a fallback.',
       intelHoverProbe: 'probe {score}',
       intelHoverProbeOnly: '{day} · no passive sample',
       intelHealthLegend: 'Health',
@@ -1609,6 +1619,11 @@ window.__ModuleLoader__.load({
         },
         probe: {
           enabled: probe.enabled === true,
+          mode: stringOrEmpty(probe.mode) === 'fixed' ? 'fixed' : 'follow',
+          target: {
+            providerId: stringOrEmpty(probe.target?.providerId),
+            modelId: stringOrEmpty(probe.target?.modelId),
+          },
           providerId: stringOrEmpty(probe.providerId),
           modelId: stringOrEmpty(probe.modelId),
           baseURL: stringOrEmpty(probe.baseURL),
@@ -2443,7 +2458,15 @@ window.__ModuleLoader__.load({
         /** Local edits of that block (`probe` fields + a write-only AA key). */
         intelDraft: {
           aaApiKey: '',
-          probe: { enabled: false, providerId: '', modelId: '', baseURL: '', intervalHours: 24, maxRunsPerDay: 1 },
+          probe: {
+            enabled: false,
+            mode: 'follow',
+            providerId: '',
+            modelId: '',
+            baseURL: '',
+            intervalHours: 24,
+            maxRunsPerDay: 1,
+          },
         },
         /** Whether the draft was edited since the last answered payload. */
         intelDirty: false,
@@ -2960,6 +2983,7 @@ window.__ModuleLoader__.load({
                     aaApiKey: '',
                     probe: {
                       enabled: intel.probe.enabled,
+                      mode: intel.probe.mode,
                       providerId: intel.probe.providerId,
                       modelId: intel.probe.modelId,
                       baseURL: intel.probe.baseURL,
@@ -3021,6 +3045,7 @@ window.__ModuleLoader__.load({
                 aaApiKey: '',
                 probe: {
                   enabled: intel.probe.enabled,
+                  mode: intel.probe.mode,
                   providerId: intel.probe.providerId,
                   modelId: intel.probe.modelId,
                   baseURL: intel.probe.baseURL,
@@ -8336,6 +8361,7 @@ window.__ModuleLoader__.load({
           ...(draft.aaApiKey !== '' ? { aaApiKey: draft.aaApiKey } : {}),
           probe: {
             enabled: probe.enabled === true,
+            mode: probe.mode === 'fixed' ? 'fixed' : 'follow',
             providerId: String(probe.providerId ?? '').trim(),
             modelId: String(probe.modelId ?? '').trim(),
             baseURL: String(probe.baseURL ?? '').trim(),
@@ -8373,14 +8399,53 @@ window.__ModuleLoader__.load({
           }),
           t('intelSettingsProbeEnable'),
         ),
-        field('providerId', t('intelSettingsProvider'), String(probe.providerId ?? ''), (value) => setProbe('providerId', value), {
-          placeholder: 'deepseek',
-        }),
-        field('modelId', t('intelSettingsModel'), String(probe.modelId ?? ''), (value) => setProbe('modelId', value), {
-          placeholder: 'deepseek-v4.1-flash',
-        }),
+        h(
+          'div',
+          { key: 'mode', className: 'dsh-tokenlens-settings-row', 'data-settings-row': 'probeMode' },
+          h('span', { className: 'dsh-tokenlens-field-label dsh-tokenlens-settings-label' }, t('intelSettingsMode')),
+          h(
+            'div',
+            { className: 'dsh-tokenlens-scope dsh-tokenlens-settings-options', role: 'group', 'aria-label': t('intelSettingsMode') },
+            [
+              ['follow', t('intelSettingsModeFollow')],
+              ['fixed', t('intelSettingsModeFixed')],
+            ].map(([value, label]) =>
+              h(
+                'button',
+                {
+                  key: value,
+                  type: 'button',
+                  className: 'dsh-tokenlens-scope-option dsh-tokenlens-settings-option',
+                  'data-intel-mode': value,
+                  'data-active': probe.mode === value ? 'true' : 'false',
+                  'aria-pressed': probe.mode === value ? 'true' : 'false',
+                  disabled: busy,
+                  onClick: () => setProbe('mode', value),
+                },
+                label,
+              ),
+            ),
+          ),
+        ),
+        probe.mode === 'fixed'
+          ? field('providerId', t('intelSettingsProvider'), String(probe.providerId ?? ''), (value) => setProbe('providerId', value), {
+              placeholder: 'deepseek',
+            })
+          : h(
+              'div',
+              { key: 'target', className: 'dsh-tokenlens-intel-hint', 'data-intel-target': 'true' },
+              t('intelSettingsTarget', {
+                provider: intel.probe.target.providerId !== '' ? intel.probe.target.providerId : '—',
+                model: intel.probe.target.modelId !== '' ? intel.probe.target.modelId : '—',
+              }),
+            ),
+        probe.mode === 'fixed'
+          ? field('modelId', t('intelSettingsModel'), String(probe.modelId ?? ''), (value) => setProbe('modelId', value), {
+              placeholder: 'deepseek-v4.1-flash',
+            })
+          : null,
         field('baseURL', t('intelSettingsBaseURL'), String(probe.baseURL ?? ''), (value) => setProbe('baseURL', value), {
-          placeholder: 'https://api.example.com/v1',
+          placeholder: t('intelSettingsBaseURLAuto'),
         }),
         field(
           'intervalHours',
