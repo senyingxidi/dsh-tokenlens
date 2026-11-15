@@ -5701,7 +5701,9 @@ window.__ModuleLoader__.load({
      * hover index — two charts in one dialog must not highlight each other.
      */
     function buildChartPlot(state, points, spec) {
-      const max = Math.max(...points.map((point) => point.total), 1)
+      // v1.21.0: a caller may pin the scale (`spec.max`), which the health card
+      // uses to keep its fixed 0..100 score axis.
+      const max = Number.isFinite(spec.max) && spec.max > 0 ? spec.max : Math.max(...points.map((point) => point.total), 1)
       const total = points.reduce((sum, point) => sum + point.total, 0)
       const hoverSource = spec.hoverIndex === undefined ? state.chartHover : spec.hoverIndex
       const hoverIndex =
@@ -5799,6 +5801,9 @@ window.__ModuleLoader__.load({
           },
           h('div', { key: 'grid', className: 'dsh-tokenlens-chart-grid', 'aria-hidden': 'true' }, gridLines),
           h('div', { key: 'bars', className: 'dsh-tokenlens-chart-bars' }, bars),
+          // v1.21.0: an optional absolute overlay (guides / probe line); it never
+          // captures pointer events, so hovering and clicking the bars still work.
+          spec.overlay === undefined || spec.overlay === null ? null : spec.overlay,
           crosshair,
           readout,
           h('div', { key: 'xaxis', className: 'dsh-tokenlens-chart-xaxis', 'aria-hidden': 'true' }, xLabels),
@@ -10153,6 +10158,63 @@ window.__ModuleLoader__.load({
           ),
         ),
       )
+      // v1.21.0: the hourly view is rendered by the SAME chart builder the TPS
+      // card uses (buildChartPlot), so the bars, axis and slots are literally the
+      // same component — only the bar heights (0..100 health score) and the
+      // overlay (guides + violet probe line) differ.
+      const hourlyOverlay =
+        drilled === null
+          ? null
+          : h(
+              'svg',
+              {
+                key: 'overlay',
+                className: 'dsh-tokenlens-intel-overlay',
+                viewBox: `0 0 ${width} ${height}`,
+                preserveAspectRatio: 'none',
+                'aria-hidden': 'true',
+              },
+              guides,
+              probeConnector,
+              probeMarksHourly,
+            )
+      const hourlyPoints =
+        drilled === null
+          ? null
+          : days.map((entry) => ({ total: entry.score === null ? 0 : entry.score, entry, hour: entry.hour }))
+      const hourlySpec = {
+        max: 100,
+        hoverIndex: null,
+        skipEmptyHover: true,
+        tickText: (value) => `${Math.round(value)}`,
+        labelIndices: [0, 3, 6, 9, 12, 15, 18, 21, 23].filter((hour) => hour < days.length),
+        xLabel: (point) => ({
+          text: `${String(point.hour).padStart(2, '0')}:00`,
+          attrs: { 'data-intel-xlabel': String(point.hour) },
+        }),
+        bar: (point, index, meta) =>
+          h(
+            'div',
+            {
+              key: `slot-${index}`,
+              className: 'dsh-tokenlens-chart-bar-wrap',
+              'data-intel-hover': String(index),
+              'data-intel-drill': 'out',
+              onMouseEnter: () => setIntelHover(point.entry.day),
+              onClick: () => setIntelDay(''),
+            },
+            point.entry.score === null
+              ? null
+              : h('div', {
+                  key: 'bar',
+                  className: 'dsh-tokenlens-intel-bar-fill',
+                  'data-intel-bar': String(index),
+                  style: { height: `${Math.max(2, (point.total / meta.max) * 100)}%` },
+                }),
+          ),
+        overlay: hourlyOverlay,
+        readout: (point) => intelReadoutOf(point.entry, t),
+      }
       const readoutEntry = hovered === null ? null : days[hovered]
       // The line above the chart is the static latest-day summary; hovering the
       // plot puts the same information in a bubble over the point (v1.15.0),
@@ -10200,7 +10262,9 @@ window.__ModuleLoader__.load({
                 t('intelDrillBack'),
               ),
         ),
-        h(
+        drilled !== null
+          ? buildChartPlot(state, hourlyPoints, hourlySpec)
+          : h(
           'div',
           {
             key: 'body',
