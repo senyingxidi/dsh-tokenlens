@@ -466,7 +466,8 @@ test('cache file is written and reused by a second service instance', async (t) 
   const raw = JSON.parse(await readFile(join(dshHome, 'dsh-tokenlens', 'usage-cache.json'), 'utf8'))
   // v1.7.0 bumped the schema: the cache now carries per-day output-speed samples.
   // v1.7.7 added per-hour speed samples; v1.7.9 added the first-token wait.
-  assert.equal(raw.version, 10)
+  // v1.19.0 added per-model HOURLY samples for the health drill-down.
+  assert.equal(raw.version, 11)
   assert.ok(Object.keys(raw.files).length === 1)
 })
 

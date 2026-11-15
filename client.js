@@ -268,6 +268,10 @@ window.__ModuleLoader__.load({
       intelLevelWatch: '观察',
       intelLevelLow: '偏低',
       intelLevelInsufficient: '数据不足',
+      intelLevelHintNormal: '健康分 ≥85：解码速度 / 首 token / 每请求输出 三个信号与自身历史基线持平。',
+      intelLevelHintWatch: '健康分 70–84：至少一项信号比基线低 15–30%，可能只是当天波动，建议隔天复测。',
+      intelLevelHintLow: '健康分 <70：至少一项信号比基线低 30% 以上，常见于限流、排队或通道降级。',
+      intelLevelHintInsufficient: '样本不足：需要至少 3 天、每天至少 3 步带计时的样本才会给分。',
       intelDeltaBetter: '健康 ↑{delta}',
       intelDeltaWorse: '健康 ↓{delta}',
       intelDeltaSame: '健康 持平',
@@ -676,6 +680,10 @@ window.__ModuleLoader__.load({
       intelLevelWatch: 'Watch',
       intelLevelLow: 'Low',
       intelLevelInsufficient: 'Collecting',
+      intelLevelHintNormal: 'Health ≥85: decode speed, first token and output per request all sit at the model\'s own baseline.',
+      intelLevelHintWatch: 'Health 70-84: at least one signal is 15-30% below baseline; could be a one-day wobble, re-check tomorrow.',
+      intelLevelHintLow: 'Health <70: at least one signal is over 30% below baseline — typical of rate limiting, queueing or a degraded route.',
+      intelLevelHintInsufficient: 'Not enough samples: at least 3 days with 3+ timed steps each are needed before a score appears.',
       intelDeltaBetter: 'health ↑{delta}',
       intelDeltaWorse: 'health ↓{delta}',
       intelDeltaSame: 'health flat',
@@ -1985,6 +1993,25 @@ window.__ModuleLoader__.load({
               }))
               .sort((left, right) => (left.day < right.day ? -1 : left.day > right.day ? 1 : 0))
           : []
+      /** Per-hour scores keyed by day (v1.19.0); {} when an older Host has none. */
+      const hoursOf = (source) => {
+        const out = {}
+        if (source === null || typeof source !== 'object' || Array.isArray(source)) return out
+        for (const [day, list] of Object.entries(source)) {
+          if (!Array.isArray(list)) continue
+          const slots = list
+            .filter((item) => item !== null && typeof item === 'object' && Number.isFinite(item.hour))
+            .map((item) => ({
+              hour: Math.max(0, Math.min(23, Math.trunc(item.hour))),
+              score: num(item.score),
+              tps: num(item.tps),
+              ttftSeconds: num(item.ttftSeconds),
+              steps: Number.isFinite(item.steps) ? item.steps : 0,
+            }))
+          if (slots.length > 0) out[day] = slots.sort((left, right) => left.hour - right.hour)
+        }
+        return out
+      }
       const rows = Array.isArray(raw.rows)
         ? raw.rows
             .filter((entry) => entry !== null && typeof entry === 'object')
@@ -2011,6 +2038,9 @@ window.__ModuleLoader__.load({
                   outputPerRequest: num(base.outputPerRequest),
                 },
                 days: daysOf(entry.days),
+                // v1.19.0: per-hour scores for the drill-down, when the Host
+                // sends them (older Hosts simply have no hourly view).
+                hours: hoursOf(entry.hours),
                 summary: {
                   level: INTEL_LEVELS.has(summary.level) ? summary.level : 'insufficient',
                   score: num(summary.score),
@@ -2594,6 +2624,8 @@ window.__ModuleLoader__.load({
         // day index its curve is hovered on.
         intelModel: null,
         intelHover: null,
+        // v1.19.0: the day the health card is drilled into ('' = daily view).
+        intelDay: '',
         // v1.9.0: a manual canary run is in flight (the Host runs it in the
         // background, so this only disables the button while polling).
         probeInFlight: false,
@@ -2710,6 +2742,7 @@ window.__ModuleLoader__.load({
         // v1.13.0: the shared hovered day resets with the view like the others.
         hoverDay: null,
         intelHover: null,
+        intelDay: '',
         // v1.7.6: the TPS hover index is view state like the chart's, so it must
         // not survive a provider switch (the series behind it changed).
         speedHover: null,
@@ -5537,6 +5570,11 @@ window.__ModuleLoader__.load({
      * Hover one DAY on the shared axis (v1.13.0): the TPS card and the health
      * card both light up that day and show their own numbers for it.
      */
+    /** Drill the health card into one day's hours (v1.19.0). */
+    function setIntelDay(day) {
+      store.set({ intelDay: typeof day === 'string' ? day : '' })
+    }
+
     function setHoverDay(day) {
       const next = typeof day === 'string' && day !== '' ? day : null
       const current = store.get()
@@ -9621,6 +9659,15 @@ window.__ModuleLoader__.load({
                 key: 'level',
                 className: `dsh-tokenlens-intel-level is-${summary.level}`,
                 'data-intel-level': summary.level,
+                title: t(
+                  summary.level === 'normal'
+                    ? 'intelLevelHintNormal'
+                    : summary.level === 'watch'
+                      ? 'intelLevelHintWatch'
+                      : summary.level === 'low'
+                        ? 'intelLevelHintLow'
+                        : 'intelLevelHintInsufficient',
+                ),
               },
               t(INTEL_LEVEL_KEYS[summary.level]),
             ),
@@ -9666,7 +9713,12 @@ window.__ModuleLoader__.load({
                   key: 'level',
                   className: `dsh-tokenlens-intel-level is-${probeScore >= 85 ? 'normal' : probeScore >= 70 ? 'watch' : 'low'}`,
                   'data-intel-probe-level': probeScore >= 85 ? 'normal' : probeScore >= 70 ? 'watch' : 'low',
-                  title: t('intelProbeLevelHint'),
+                  title:
+                    probeScore >= 85
+                      ? t('intelLevelHintNormal')
+                      : probeScore >= 70
+                        ? t('intelLevelHintWatch')
+                        : t('intelLevelHintLow'),
                 },
                 t(INTEL_LEVEL_KEYS[probeScore >= 85 ? 'normal' : probeScore >= 70 ? 'watch' : 'low']),
               ),
@@ -9736,7 +9788,25 @@ window.__ModuleLoader__.load({
         Array.isArray(axisDays) && axisDays.length > 0
           ? axisDays
           : [...new Set([...health.keys(), ...probeScores.keys()])].sort()
-      const days = dayList.map((day) => ({
+      // v1.19.0: clicking a day drills into that day's 24 hours of the SAME
+      // model, scored against the same baseline as the daily curve.
+      const drillDay =
+        typeof state.intelDay === 'string' && Array.isArray(row.hours?.[state.intelDay]) && row.hours[state.intelDay].length > 0
+          ? state.intelDay
+          : ''
+      const drilled = drillDay === '' ? null : row.hours[drillDay]
+      const days = drilled !== null
+        ? Array.from({ length: 24 }, (_, hour) => {
+            const slot = drilled.find((item) => item.hour === hour) ?? null
+            return {
+              day: `${drillDay}|${hour}`,
+              hour,
+              entry: slot === null ? null : { ...slot, day: drillDay },
+              score: slot === null ? null : slot.score,
+              probe: null,
+            }
+          })
+        : dayList.map((day) => ({
         day,
         entry: health.get(day) ?? null,
         score: health.get(day)?.score ?? null,
@@ -9887,6 +9957,10 @@ window.__ModuleLoader__.load({
             'data-intel-hover': String(index),
             onMouseEnter: () => setIntelHover(entry.day),
             onMouseLeave: () => setHoverDay(null),
+            // v1.19.0: a daily bar drills into that day; in the hourly view a
+            // click returns to the daily curve.
+            onClick: () => setIntelDay(drilled === null ? entry.day : ''),
+            'data-intel-drill': drilled === null ? 'in' : 'out',
           },
           h('title', { key: 'tip' }, intelReadoutOf(entry, t)),
         ),
@@ -9946,7 +10020,9 @@ window.__ModuleLoader__.load({
               'data-intel-xlabel': String(index),
               style: { left: `${(xOf(index) / width) * 100}%` },
             },
-            (days[index]?.day ?? '').slice(5),
+            drilled !== null
+              ? `${String(days[index]?.hour ?? 0).padStart(2, '0')}:00`
+              : (days[index]?.day ?? '').slice(5),
           ),
         ),
       )

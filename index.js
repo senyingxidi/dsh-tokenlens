@@ -93,7 +93,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.18.0'
+export const PLUGIN_VERSION = '1.19.0'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -2071,6 +2071,7 @@ export function apply(ctx, rawConfig) {
           ...buildIntelligence({
             enabled: true,
             modelSpeed: stats.modelSpeed,
+            modelSpeedHours: stats.modelSpeedHours,
             models: stats.models,
             aaModels: Array.isArray(snapshot?.models) ? snapshot.models : [],
             // `hasKey` is not a secret: it lets the card distinguish "not

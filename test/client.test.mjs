@@ -2730,6 +2730,37 @@ test('the headline score is the newest day, even when the Host sent an average (
   }
 })
 
+test('clicking a health day drills into that day\'s hours and back (v1.19.0)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.rows[0].hours = {
+        '2026-10-23': [
+          { hour: 2, score: 80, tps: 42, ttftSeconds: 3, steps: 3 },
+          { hour: 3, score: 90, tps: 44, ttftSeconds: 2.5, steps: 3 },
+        ],
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    let tree = await settleDialog(plugin, 'opencode-go')
+    findElement(tree, (element) => element.props?.['data-intel-drill'] === 'in').props.onClick()
+    tree = renderDialog(plugin)
+    const labels = findAll(tree, (element) => typeof element.props?.['data-intel-xlabel'] === 'string')
+    assert.match(textOf(labels[0]), /00:00/, 'the axis switches to hours')
+    const out = findElement(tree, (element) => element.props?.['data-intel-drill'] === 'out')
+    assert.ok(out, 'an hourly bar returns to the daily view')
+    out.props.onClick()
+    tree = renderDialog(plugin)
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-drill'] === 'in'), 'back on the daily curve')
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('a configured canary probe shows its score, sparkline and manual button (v1.9.0)', async () => {
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }
