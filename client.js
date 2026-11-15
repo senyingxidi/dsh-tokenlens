@@ -305,6 +305,7 @@ window.__ModuleLoader__.load({
       intelSettingsModel: '探针模型',
       intelSettingsBaseURL: '推理端点',
       intelSettingsInterval: '间隔（小时）',
+      intelSettingsAtHour: '每天运行时刻（0–23，-1 = 按间隔）',
       intelSettingsRuns: '每天最多次数',
       intelSettingsProbeReady: '探针：可运行',
       intelSettingsProbeReason: '探针：{reason}',
@@ -319,13 +320,27 @@ window.__ModuleLoader__.load({
       intelSettingsModeFixed: '固定模型',
       intelSettingsTarget: '当前将测：{provider} / {model}（切换对话中的模型后会自动跟随）',
       intelSettingsBaseURLAuto: '留空 = 自动使用该通道的推理端点',
-      intelSettingsHint: 'Key 只存在本机（0600），不会回传浏览器；跟随模式直接复用 DSH 模型设置里该通道的推理端点与 Key，内置端点只作为兜底（deepseek / openrouter / moonshot / siliconflow / stepfun）。',
+      intelSettingsHint: 'Key 只存在本机（0600），不会回传浏览器；跟随模式直接复用 DSH 模型设置里该通道的推理端点与 Key，内置端点只作为兜底（deepseek / openrouter / moonshot / siliconflow / stepfun）。填了「每天运行时刻」后按该本地时刻每天跑一次（错过会在下次打开弹窗时补跑），-1 才按间隔小时数。',
       intelHoverProbe: '探针 {score}',
       intelHoverProbeOnly: '{day} · 无被动样本',
       intelHealthLegend: '健康分',
       intelProbeLegend: '探针分',
       intelProbeDrop: '探针 ↓{delta}',
       intelProbeRise: '探针 ↑{delta}',
+      intelVerdictNormal: '正常',
+      intelVerdictWatch: '观察',
+      intelVerdictBehavior: '行为变慢',
+      intelVerdictCapability: '能力下降',
+      intelVerdictBoth: '双双下降',
+      intelVerdictLow: '偏低',
+      intelVerdictUnknown: '数据不足',
+      intelVerdictHintNormal: '健康分与探针分都在正常区间：这条通道的行为与能力都没有明显退化。',
+      intelVerdictHintWatch: '至少一项落在观察区间，建议隔天复测；单项波动通常不是降智。',
+      intelVerdictHintBehavior: '健康分偏低但探针分正常：更像限流 / 排队 / 回答变短等行为问题，模型能力本身未见下降。',
+      intelVerdictHintCapability: '健康分正常但探针分偏低：能力可能被降级或替换（中转站常见），建议对比题集明细与模型指纹。',
+      intelVerdictHintBoth: '两项同时下降：先排查网络与套餐限流，再对比模型指纹与 AA 基线是否变化。',
+      intelVerdictHintLow: '健康分偏低（暂无探针分数）：先多积累几天带计时的样本。',
+      intelVerdictHintUnknown: '健康样本或探针记录还不够，暂时无法判断。',
       intelProbeChip: '探针 {score}',
       intelProbeAllPass: '12 道题全部通过',
       intelProbeFailedItems: '未通过：{items}',
@@ -690,6 +705,7 @@ window.__ModuleLoader__.load({
       intelSettingsModel: 'Probe model',
       intelSettingsBaseURL: 'Inference endpoint',
       intelSettingsInterval: 'Interval (hours)',
+      intelSettingsAtHour: 'Daily run hour (0-23, -1 = interval)',
       intelSettingsRuns: 'Max runs per day',
       intelSettingsProbeReady: 'Probe: ready',
       intelSettingsProbeReason: 'Probe: {reason}',
@@ -704,13 +720,27 @@ window.__ModuleLoader__.load({
       intelSettingsModeFixed: 'Pin a model',
       intelSettingsTarget: 'Currently probing: {provider} / {model} (follows model switches automatically)',
       intelSettingsBaseURLAuto: 'Empty = use this route\'s inference endpoint',
-      intelSettingsHint: 'The key stays on this machine (0600) and is never sent back to the browser. Follow mode reuses the route\'s inference endpoint and key from DSH model settings; the built-in endpoints (deepseek / openrouter / moonshot / siliconflow / stepfun) are only a fallback.',
+      intelSettingsHint: 'The key stays on this machine (0600) and is never sent back to the browser. Follow mode reuses the route\'s inference endpoint and key from DSH model settings; the built-in endpoints (deepseek / openrouter / moonshot / siliconflow / stepfun) are only a fallback. A daily run hour (0-23) runs once at that local time and catches up on the next dialog open; -1 keeps the interval in hours.',
       intelHoverProbe: 'probe {score}',
       intelHoverProbeOnly: '{day} · no passive sample',
       intelHealthLegend: 'Health',
       intelProbeLegend: 'Probe',
       intelProbeDrop: 'probe ↓{delta}',
       intelProbeRise: 'probe ↑{delta}',
+      intelVerdictNormal: 'Normal',
+      intelVerdictWatch: 'Watch',
+      intelVerdictBehavior: 'Slower',
+      intelVerdictCapability: 'Capability drop',
+      intelVerdictBoth: 'Both dropping',
+      intelVerdictLow: 'Low',
+      intelVerdictUnknown: 'Not enough data',
+      intelVerdictHintNormal: 'Both the health score and the probe are in their normal range: no visible regression in behaviour or capability.',
+      intelVerdictHintWatch: 'At least one score sits in the watch band; re-measure tomorrow — a single wobble is not a downgrade.',
+      intelVerdictHintBehavior: 'Health low but probe fine: rate limiting / queueing / shorter answers, not a capability drop.',
+      intelVerdictHintCapability: 'Health fine but probe low: capability may be degraded or swapped (common with relays); compare the task details and the fingerprint.',
+      intelVerdictHintBoth: 'Both dropped: check network and quota first, then compare the fingerprint and the AA baseline.',
+      intelVerdictHintLow: 'Health low with no probe score yet: collect a few more timed samples first.',
+      intelVerdictHintUnknown: 'Not enough health samples or probe runs to judge yet.',
       intelProbeChip: 'probe {score}',
       intelProbeAllPass: 'all 12 tasks passed',
       intelProbeFailedItems: 'failed: {items}',
@@ -1652,6 +1682,7 @@ window.__ModuleLoader__.load({
           modelId: stringOrEmpty(probe.modelId),
           baseURL: stringOrEmpty(probe.baseURL),
           intervalHours: num(probe.intervalHours, 24),
+          atHour: num(probe.atHour, -1),
           maxRunsPerDay: num(probe.maxRunsPerDay, 1),
           runnable: probe.runnable === true,
           reason: stringOrEmpty(probe.reason),
@@ -2489,6 +2520,7 @@ window.__ModuleLoader__.load({
             modelId: '',
             baseURL: '',
             intervalHours: 24,
+            atHour: -1,
             maxRunsPerDay: 1,
           },
         },
@@ -3022,6 +3054,7 @@ window.__ModuleLoader__.load({
                       modelId: intel.probe.modelId,
                       baseURL: intel.probe.baseURL,
                       intervalHours: intel.probe.intervalHours,
+                      atHour: intel.probe.atHour,
                       maxRunsPerDay: intel.probe.maxRunsPerDay,
                     },
                   },
@@ -4121,6 +4154,12 @@ window.__ModuleLoader__.load({
 /* v1.15.3: title + 「?」 help, and section blocks in the settings tab. */
 .dsh-tokenlens-intel-title-wrap{display:inline-flex;align-items:center;gap:5px;min-width:0}
 .dsh-tokenlens-intel-help{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;border:1px solid currentColor;font-size:10px;line-height:1;color:var(--dsw-alias-label-tertiary);cursor:help;opacity:.8;flex:0 0 auto}
+/* v1.16.0: the combined health × probe verdict. */
+.dsh-tokenlens-intel-verdict{border:1px solid currentColor;border-radius:999px;padding:0 7px;font-size:10px;line-height:16px;white-space:nowrap;cursor:help;flex:0 0 auto}
+.dsh-tokenlens-intel-verdict.is-normal{color:#2e9e5b}
+.dsh-tokenlens-intel-verdict.is-watch,.dsh-tokenlens-intel-verdict.is-behavior{color:#c98a1b}
+.dsh-tokenlens-intel-verdict.is-capability,.dsh-tokenlens-intel-verdict.is-both,.dsh-tokenlens-intel-verdict.is-low{color:#d05545}
+.dsh-tokenlens-intel-verdict.is-unknown{opacity:.75}
 .dsh-tokenlens-intel-section{display:flex;flex-direction:column;gap:6px;min-width:0;padding-top:6px;border-top:1px dashed var(--dsw-alias-border-subtle,rgba(127,127,127,.24))}
 .dsh-tokenlens-intel-section:first-child{border-top:0;padding-top:0}
 .dsh-tokenlens-intel-section-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;min-width:0}
@@ -8495,6 +8534,9 @@ window.__ModuleLoader__.load({
             modelId: String(probe.modelId ?? '').trim(),
             baseURL: String(probe.baseURL ?? '').trim(),
             intervalHours: Number(probe.intervalHours) || 24,
+            atHour: Number.isFinite(Number(probe.atHour))
+              ? Math.max(-1, Math.min(23, Math.trunc(Number(probe.atHour))))
+              : -1,
             maxRunsPerDay: Number(probe.maxRunsPerDay) || 1,
           },
         })
@@ -8612,6 +8654,13 @@ window.__ModuleLoader__.load({
             String(probe.intervalHours ?? 24),
             (value) => setProbe('intervalHours', value),
             { numeric: true },
+          ),
+          field(
+            'atHour',
+            t('intelSettingsAtHour'),
+            String(probe.atHour ?? -1),
+            (value) => setProbe('atHour', value),
+            { numeric: true, placeholder: '-1' },
           ),
           field(
             'maxRunsPerDay',
@@ -9318,6 +9367,65 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** i18n suffix per combined verdict kind (v1.16.0). */
+    const INTEL_VERDICT_SUFFIX = {
+      normal: 'Normal',
+      watch: 'Watch',
+      behavior: 'Behavior',
+      capability: 'Capability',
+      both: 'Both',
+      low: 'Low',
+      unknown: 'Unknown',
+    }
+
+    /**
+     * How the two scores corroborate each other (v1.16.0).
+     *
+     * `health` is behaviour against this model's own past; `probe` is capability
+     * on a fixed task set through this route. Health low + probe fine means the
+     * ROUTE got slower/lazier, not the model; health fine + probe low means
+     * capability dropped (swap / quantization / relay). Both low means look at
+     * network and quota first, then at the fingerprint.
+     */
+    function intelVerdictOf(row, probe) {
+      const health = row?.summary?.score ?? null
+      const probeScore = probe?.lastRun?.score ?? null
+      if (health === null) return 'unknown'
+      if (probeScore === null) {
+        const level = row?.summary?.level
+        if (level === 'normal') return 'normal'
+        if (level === 'watch') return 'watch'
+        if (level === 'insufficient') return 'unknown'
+        return 'low'
+      }
+      const healthOk = health >= 85
+      const healthLow = health < 70
+      const probeOk = probeScore >= 85
+      const probeLow = probeScore < 70
+      if (healthOk && probeOk) return 'normal'
+      if (healthLow && probeOk) return 'behavior'
+      if (healthOk && probeLow) return 'capability'
+      if (healthLow && probeLow) return 'both'
+      return 'watch'
+    }
+
+    /** The combined verdict pill in the card header. */
+    function buildIntelVerdict(row, probe, t) {
+      const kind = intelVerdictOf(row, probe)
+      const suffix = INTEL_VERDICT_SUFFIX[kind]
+      return h(
+        'span',
+        {
+          key: 'verdict',
+          className: `dsh-tokenlens-intel-verdict is-${kind}`,
+          'data-intel-verdict': kind,
+          role: 'status',
+          title: t(`intelVerdictHint${suffix}`),
+        },
+        t(`intelVerdict${suffix}`),
+      )
+    }
+
     /** Probe score trend: latest vs the mean of the previous same-set runs. */
     function probeTrendOf(probe) {
       if (probe === null || probe === undefined || !Array.isArray(probe.recent)) return null
@@ -10014,6 +10122,9 @@ window.__ModuleLoader__.load({
       const providerId = typeof state.providerId === 'string' ? state.providerId : ''
       const scoped = intelligence.rows.filter((row) => row.providerId === providerId)
       const rows = scoped.length > 0 ? scoped : intelligence.rows
+      const activeKey =
+        rows.length === 0 ? null : rows.some((row) => row.key === state.intelModel) ? state.intelModel : rows[0].key
+      const active = activeKey === null ? null : (rows.find((row) => row.key === activeKey) ?? rows[0])
       const head = h(
         'div',
         { key: 'head', className: 'dsh-tokenlens-section-head' },
@@ -10036,6 +10147,9 @@ window.__ModuleLoader__.load({
             '?',
           ),
         ),
+        // v1.16.0: one combined verdict that says how the health and probe
+        // scores corroborate each other.
+        active === null ? null : buildIntelVerdict(active, intelligence.probe, t),
         buildIntelBaselineBadge(intelligence, t),
       )
       if (rows.length === 0) {
@@ -10047,8 +10161,6 @@ window.__ModuleLoader__.load({
           h('div', { key: 'empty-hint', className: 'dsh-tokenlens-intel-hint' }, t('intelEmptyHint')),
         )
       }
-      const activeKey = rows.some((row) => row.key === state.intelModel) ? state.intelModel : rows[0].key
-      const active = rows.find((row) => row.key === activeKey) ?? rows[0]
       const children = [head]
       if (scoped.length === 0) {
         children.push(h('div', { key: 'other-providers', className: 'dsh-tokenlens-intel-hint' }, t('intelOtherProviders')))

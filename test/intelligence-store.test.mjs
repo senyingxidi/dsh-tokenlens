@@ -60,5 +60,7 @@ test('sanitize clamps the key length and the numeric ranges', () => {
   assert.equal(value.aaApiKey.length, 200)
   assert.equal(value.probe.intervalHours, 24 * 30)
   assert.equal(value.probe.maxRunsPerDay, 1)
+  assert.equal(sanitizeIntelligenceStore({ probe: { atHour: 30 } }).probe.atHour, -1)
+  assert.equal(sanitizeIntelligenceStore({ probe: { atHour: 6 } }).probe.atHour, 6)
   assert.deepEqual(emptyIntelligenceStore().probe.enabled, false)
 })

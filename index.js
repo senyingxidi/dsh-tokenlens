@@ -93,7 +93,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.15.3'
+export const PLUGIN_VERSION = '1.16.0'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -171,6 +171,8 @@ const DEFAULTS = {
         apiKey: '',
         apiKeyRef: '',
         intervalHours: 24,
+        // v1.16.0: run at this local hour once a day (-1 = use the interval).
+        atHour: -1,
         maxRunsPerDay: 1,
         // Replies per self-consistency item (2-3); other items are asked once.
         samples: 3,
@@ -319,6 +321,10 @@ function normalizeProbe(raw) {
     apiKey: text(value.apiKey, probe.apiKey),
     apiKeyRef: text(value.apiKeyRef, probe.apiKeyRef),
     intervalHours: Math.min(24 * 30, positive(value.intervalHours, probe.intervalHours)),
+    atHour:
+      Number.isSafeInteger(value.atHour) && value.atHour >= -1 && value.atHour <= 23
+        ? value.atHour
+        : probe.atHour,
     maxRunsPerDay: Math.min(24, positive(value.maxRunsPerDay, probe.maxRunsPerDay)),
     samples: Math.min(3, Math.max(2, positive(value.samples, probe.samples))),
     timeoutMs: Math.min(300_000, positive(value.timeoutMs, probe.timeoutMs)),
@@ -1026,6 +1032,7 @@ export function apply(ctx, rawConfig) {
           modelId: config.stats.intelligence.probe.modelId,
           baseURL: config.stats.intelligence.probe.baseURL,
           intervalHours: config.stats.intelligence.probe.intervalHours,
+          atHour: config.stats.intelligence.probe.atHour,
           maxRunsPerDay: config.stats.intelligence.probe.maxRunsPerDay,
           runnable: settingsProbe.configured,
           reason: settingsProbe.reason,
@@ -1860,11 +1867,25 @@ export function apply(ctx, rawConfig) {
     if (!plan.configured) return
     const now = Date.now()
     if (now - canary.lastAttemptAt < 30 * 60_000) return
-    // The interval is measured from the last SUCCESSFUL run: a failed attempt
-    // must not block the rest of the day, only the 30-minute backoff above.
-    const lastSuccess = [...canary.runs].reverse().find((run) => run.score !== null) ?? null
-    const lastAt = lastSuccess === null ? Number.NaN : Date.parse(lastSuccess.at)
-    if (Number.isFinite(lastAt) && now - lastAt < plan.probe.intervalHours * 3600_000) return
+    // v1.16.0: a fixed daily hour wins over the rolling interval. The probe then
+    // runs once, at/after that local hour, instead of drifting with every open.
+    const atHour = plan.probe.atHour
+    if (Number.isInteger(atHour) && atHour >= 0) {
+      const hour = new Date(now).getHours()
+      if (hour < atHour) return
+      const today = localDayOf(new Date(now).toISOString())
+      const alreadyRan = canary.runs.some((run) => {
+        if (run.score === null || localDayOf(run.at) !== today) return false
+        return new Date(run.at).getHours() >= atHour
+      })
+      if (alreadyRan) return
+    } else {
+      // The interval is measured from the last SUCCESSFUL run: a failed attempt
+      // must not block the rest of the day, only the 30-minute backoff above.
+      const lastSuccess = [...canary.runs].reverse().find((run) => run.score !== null) ?? null
+      const lastAt = lastSuccess === null ? Number.NaN : Date.parse(lastSuccess.at)
+      if (Number.isFinite(lastAt) && now - lastAt < plan.probe.intervalHours * 3600_000) return
+    }
     if (probeRunsToday(now) >= plan.probe.maxRunsPerDay) return
     void startProbe(stats)
   }
@@ -2437,6 +2458,7 @@ export function apply(ctx, rawConfig) {
             modelId: config.stats.intelligence.probe.modelId,
             baseURL: config.stats.intelligence.probe.baseURL,
             intervalHours: config.stats.intelligence.probe.intervalHours,
+            atHour: config.stats.intelligence.probe.atHour,
             maxRunsPerDay: config.stats.intelligence.probe.maxRunsPerDay,
           },
         }
@@ -2459,6 +2481,7 @@ export function apply(ctx, rawConfig) {
             modelId: merged.modelId,
             baseURL: merged.baseURL,
             intervalHours: merged.intervalHours,
+            atHour: merged.atHour,
             maxRunsPerDay: merged.maxRunsPerDay,
           }
           if (next.probe.baseURL !== '' && !/^https?:\/\//i.test(next.probe.baseURL)) {

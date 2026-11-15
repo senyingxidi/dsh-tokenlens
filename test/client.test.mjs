@@ -2764,6 +2764,11 @@ test('a configured canary probe shows its score, sparkline and manual button (v1
     const help = findElement(tree, (element) => element.props?.['data-intel-help'] === 'true')
     assert.ok(help, 'the card has a help marker')
     assert.equal(help.props.title, plugin.t('intelHint'), 'hovering it explains the card')
+    // v1.16.0: the combined verdict explains how the two scores relate. Here the
+    // health score is low (58) while the probe is fine (88) => behaviour issue.
+    const verdict = findElement(tree, (element) => element.props?.['data-intel-verdict'] === 'behavior')
+    assert.ok(verdict, 'a low health score with a good probe reads as 行为变慢')
+    assert.match(textOf(verdict), /行为变慢/)
     const probeBlock = findElement(tree, (element) => element.props?.['data-intel-group'] === 'probe')
     assert.ok(probeBlock, 'the header shows the latest probe score')
     assert.equal(probeBlock.props['data-intel-summary-probe'], '88')
@@ -7905,6 +7910,8 @@ test('the 模型能力监测 tab saves the AA key and probe target (v1.11.0, own
     // v1.15.3: the two settings are visually separated and the AA key links to
     // where the user actually obtains one.
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-section'] === 'aa'), 'the baseline section renders')
+    // v1.16.0: a probe run can be pinned to a local hour.
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-field'] === 'atHour'), 'the daily-hour field renders')
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-section'] === 'probe'), 'the probe section renders')
     const getKey = findElement(tree, (element) => element.props?.['data-intel-aa-get'] === 'true')
     assert.match(getKey.props.href, /^https:\/\/artificialanalysis\.ai\//, 'the key link points at Artificial Analysis')
@@ -7935,6 +7942,7 @@ test('the 模型能力监测 tab saves the AA key and probe target (v1.11.0, own
     await settle()
     const call = lastCallWith(plugin, 'intelligenceUpdate')
     assert.equal(call.intelligence.probe.mode, 'fixed')
+    assert.equal(call.intelligence.probe.atHour, -1, 'the daily hour defaults to interval mode')
     assert.equal(call.intelligence.probe.providerId, 'deepseek')
     assert.equal(call.intelligence.probe.modelId, 'deepseek-v4.1-flash')
     assert.equal('aaApiKey' in call.intelligence, false, 'an empty key field sends nothing')

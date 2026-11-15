@@ -1542,6 +1542,7 @@ test('normalize applies documented defaults and coerces raw values', () => {
         apiKey: '',
         apiKeyRef: '',
         intervalHours: 24,
+        atHour: -1,
         maxRunsPerDay: 1,
         samples: 3,
         timeoutMs: 90_000,
@@ -1599,6 +1600,9 @@ test('normalize applies documented defaults and coerces raw values', () => {
   assert.equal(custom.providers.commandcode.creditsPath, '/alpha/billing/credits', 'defaults survive a partial override')
   assert.equal(custom.stats.ttlMs, 5_000)
   assert.equal(custom.stats.enabled, true)
+  // v1.16.0: the probe's daily hour is clamped to -1..23.
+  assert.equal(normalize({ stats: { intelligence: { probe: { atHour: 3 } } } }).stats.intelligence.probe.atHour, 3)
+  assert.equal(normalize({ stats: { intelligence: { probe: { atHour: 25 } } } }).stats.intelligence.probe.atHour, -1)
 
   // A default provider that is disabled or unknown falls back to the first enabled one.
   assert.equal(normalize({ defaultProvider: 'nope' }).defaultProvider, 'opencode-go')

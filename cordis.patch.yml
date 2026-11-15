@@ -121,6 +121,9 @@
               apiKey: ''
               apiKeyRef: ''
               intervalHours: 24
+              # v1.16.0: run at this LOCAL hour once a day (0-23); -1 = use the
+              # interval above. A missed run catches up on the next dialog open.
+              atHour: -1
               maxRunsPerDay: 1
               # Replies per self-consistency item (2-3).
               samples: 3
