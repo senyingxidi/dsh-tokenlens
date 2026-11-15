@@ -2013,14 +2013,27 @@ window.__ModuleLoader__.load({
           if (!Array.isArray(list)) continue
           const slots = list
             .filter((item) => item !== null && typeof item === 'object' && Number.isFinite(item.hour))
-            .map((item) => ({
-              hour: Math.max(0, Math.min(23, Math.trunc(item.hour))),
-              score: num(item.score),
-              tps: num(item.tps),
-              ttftSeconds: num(item.ttftSeconds),
-              steps: Number.isFinite(item.steps) ? item.steps : 0,
-            }))
-          if (slots.length > 0) out[day] = slots.sort((left, right) => left.hour - right.hour)
+            .map((item) => {
+              const raw = Math.trunc(item.hour)
+              // v1.19.5: an older Host sends EPOCH hours. Clamping them to 0..23
+              // collapsed every sample into 23:00 (one lone dot); convert to the
+              // local clock instead so the hourly view is right either way.
+              return {
+                hour: raw > 23 ? new Date(raw * 3600_000).getHours() : Math.max(0, Math.min(23, raw)),
+                score: num(item.score),
+                tps: num(item.tps),
+                ttftSeconds: num(item.ttftSeconds),
+                steps: Number.isFinite(item.steps) ? item.steps : 0,
+              }
+            })
+          // Two epoch hours can fold into one local hour; keep the busiest slot.
+          const byHour = new Map()
+          for (const slot of slots) {
+            const previous = byHour.get(slot.hour)
+            if (previous === undefined || slot.steps > previous.steps) byHour.set(slot.hour, slot)
+          }
+          const merged = [...byHour.values()].sort((left, right) => left.hour - right.hour)
+          if (merged.length > 0) out[day] = merged
         }
         return out
       }

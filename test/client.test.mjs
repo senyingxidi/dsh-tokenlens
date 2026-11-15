@@ -2751,6 +2751,9 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
     tree = renderDialog(plugin)
     const labels = findAll(tree, (element) => typeof element.props?.['data-intel-xlabel'] === 'string')
     assert.match(textOf(labels[0]), /00:00/, 'the axis switches to hours')
+    // v1.19.5: older Hosts send EPOCH hours; they must convert to local clock
+    // instead of all collapsing into 23:00.
+    assert.equal(findAll(tree, (element) => element.props?.['data-intel-drill'] === 'out').length, 24, 'every hour has a column')
     const out = findElement(tree, (element) => element.props?.['data-intel-drill'] === 'out')
     assert.ok(out, 'an hourly bar returns to the daily view')
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-drill-back'] === 'true'), 'a back control renders')
