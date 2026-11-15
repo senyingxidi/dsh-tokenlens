@@ -4266,7 +4266,9 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-bar-fill{width:100%;background:#2e9e5b;border-radius:2px 2px 0 0;opacity:.95}
 .dsh-tokenlens-intel[data-intel-level=watch] .dsh-tokenlens-intel-bar-fill{background:#c98a1b}
 .dsh-tokenlens-intel[data-intel-level=low] .dsh-tokenlens-intel-bar-fill{background:#d05545}
-.dsh-tokenlens-intel-overlay{position:absolute;left:0;top:0;width:100%;height:160px;pointer-events:none}
+/* v1.21.3: the bars carry z-index 1 (TPS layout), so the overlay needs 2 or the
+   violet probe line/tick hides behind every bar it crosses. */
+.dsh-tokenlens-intel-overlay{position:absolute;left:0;top:0;width:100%;height:160px;pointer-events:none;z-index:2}
 .dsh-tokenlens-intel[data-intel-level=low] .dsh-tokenlens-intel-svg{color:#d05545}
 .dsh-tokenlens-intel[data-intel-level=watch] .dsh-tokenlens-intel-svg{color:#c98a1b}
 .dsh-tokenlens-intel-signals{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1.45;min-width:0}
