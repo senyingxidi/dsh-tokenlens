@@ -367,7 +367,7 @@ window.__ModuleLoader__.load({
       intelLatestLabel: '最近 {value}',
       intelScoreDay: '取最近一天（{day}）的分数',
       intelScoreAsof: '截至 {day}',
-      intelDrillTitle: '{day} · 小时级健康分（点柱子返回）',
+      intelDrillTitle: '{day} · 小时级健康分（全天 {daily}，点柱子返回）',
       intelDrillBack: '返回日视图',
       intelDrillNoData: '该日暂无小时级样本（需 Host v1.19.0 并重启 DSH 后生成）',
       intelDays: '{n} 天样本',
@@ -785,7 +785,7 @@ window.__ModuleLoader__.load({
       intelLatestLabel: 'latest {value}',
       intelScoreDay: 'Score of the latest day ({day})',
       intelScoreAsof: 'as of {day}',
-      intelDrillTitle: '{day} · hourly health (click a bar to go back)',
+      intelDrillTitle: '{day} · hourly health (whole day {daily}, click a bar to go back)',
       intelDrillBack: 'Back to daily',
       intelDrillNoData: 'No hourly samples for that day yet (needs Host v1.19.0 and a DSH restart)',
       intelDays: '{n} days',
@@ -10279,7 +10279,16 @@ window.__ModuleLoader__.load({
             ? lastEntry === null
               ? h('span', { key: 'static' }, t('intelLatestLabel', { value: '' }))
               : intelReadoutOf(lastEntry, t)
-            : h('span', { key: 'hour-title' }, t('intelDrillTitle', { day: chartDayLabel(drillDay) })),
+            : h(
+                'span',
+                { key: 'hour-title' },
+                // v1.21.4: the header number is the WHOLE DAY's score, so say so
+                // here — otherwise an 88 bar next to a 100 header looks wrong.
+                t('intelDrillTitle', {
+                  day: chartDayLabel(drillDay),
+                  daily: String(headlineOf(row).score ?? '—'),
+                }),
+              ),
           // v1.19.2: a click NEVER does nothing silently — either the hourly view
           // opens, or the card says why it cannot.
           drillRequested !== '' && drillDay === ''
