@@ -167,6 +167,8 @@ window.__ModuleLoader__.load({
     const NPM_PACKAGE_URL = 'https://www.npmjs.com/package/dsh-tokenlens'
     /** The source repository, linked to the left of the version (v1.7.6). */
     const REPO_URL = 'https://github.com/senyingxidi/dsh-tokenlens'
+    /** v1.15.3: where the user gets the free Artificial Analysis key. */
+    const AA_KEY_URL = 'https://artificialanalysis.ai/api-key-management-redirect'
 
     const zh = {
       title: '词元透镜（dsh-TokenLens）',
@@ -287,6 +289,11 @@ window.__ModuleLoader__.load({
       intelProbeHint: '固定题集 + 程序判分，同一题集内分数可跨天比较',
       intelProbeError: '无法启动：{error}',
       intelSettingsTitle: '模型能力监测',
+      intelSettingsAaTitle: '公开基线（Artificial Analysis）',
+      intelSettingsAaGet: '获取免费 Key ↗',
+      intelSettingsAaGetHint: '打开 Artificial Analysis 的 API Key 管理页（免费注册，免费档 100 次/24 小时）',
+      intelSettingsAaHint: '只拉取模型列表与综合分，用于卡片右上角的 AA 参考分；Key 只存在本机，不会回传浏览器。',
+      intelSettingsProbeTitle: '金丝雀探针',
       intelSettingsAaKey: 'AA 免费 Key',
       intelSettingsAaKeyPh: '粘贴 artificialanalysis.ai 的免费 Key',
       intelSettingsAaKeySaved: '已保存（留空则不改动）',
@@ -667,6 +674,11 @@ window.__ModuleLoader__.load({
       intelProbeHint: 'Fixed task set with code grading; scores compare across days within one set',
       intelProbeError: 'Could not start: {error}',
       intelSettingsTitle: 'Model capability monitoring',
+      intelSettingsAaTitle: 'Public baseline (Artificial Analysis)',
+      intelSettingsAaGet: 'Get a free key ↗',
+      intelSettingsAaGetHint: 'Open the Artificial Analysis API key page (free signup, 100 requests per 24 h)',
+      intelSettingsAaHint: 'Fetches only the model list and composite score for the card corner badge; the key stays on this machine and never travels back to the browser.',
+      intelSettingsProbeTitle: 'Canary probe',
       intelSettingsAaKey: 'AA free key',
       intelSettingsAaKeyPh: 'Paste the free key from artificialanalysis.ai',
       intelSettingsAaKeySaved: 'Saved (leave empty to keep)',
@@ -4106,6 +4118,14 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-body{display:flex;gap:6px;align-items:stretch;min-width:0}
 .dsh-tokenlens-intel-plotarea{flex:1 1 auto;min-width:0;position:relative}
 .dsh-tokenlens-intel-axis{margin-top:1px}
+/* v1.15.3: title + 「?」 help, and section blocks in the settings tab. */
+.dsh-tokenlens-intel-title-wrap{display:inline-flex;align-items:center;gap:5px;min-width:0}
+.dsh-tokenlens-intel-help{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;border:1px solid currentColor;font-size:10px;line-height:1;color:var(--dsw-alias-label-tertiary);cursor:help;opacity:.8;flex:0 0 auto}
+.dsh-tokenlens-intel-section{display:flex;flex-direction:column;gap:6px;min-width:0;padding-top:6px;border-top:1px dashed var(--dsw-alias-border-subtle,rgba(127,127,127,.24))}
+.dsh-tokenlens-intel-section:first-child{border-top:0;padding-top:0}
+.dsh-tokenlens-intel-section-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;min-width:0}
+.dsh-tokenlens-intel-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
+@media (max-width:560px){.dsh-tokenlens-intel-grid{grid-template-columns:1fr}}
 .dsh-tokenlens-intel-svg{display:block;width:100%;height:88px;color:#2e9e5b;overflow:visible}
 .dsh-tokenlens-intel[data-intel-level=low] .dsh-tokenlens-intel-svg{color:#d05545}
 .dsh-tokenlens-intel[data-intel-level=watch] .dsh-tokenlens-intel-svg{color:#c98a1b}
@@ -8478,10 +8498,28 @@ window.__ModuleLoader__.load({
             maxRunsPerDay: Number(probe.maxRunsPerDay) || 1,
           },
         })
-      return h(
+      const aaSection = h(
         'div',
-        { key: 'intel-settings', className: 'dsh-tokenlens-intel-settings', 'data-intel-settings': 'true' },
-        h('div', { key: 'title', className: 'dsh-tokenlens-subtitle' }, Icon('pulse', 13), t('intelSettingsTitle')),
+        { key: 'aa-section', className: 'dsh-tokenlens-intel-section', 'data-intel-section': 'aa' },
+        h(
+          'div',
+          { key: 'head', className: 'dsh-tokenlens-intel-section-head' },
+          h('span', { key: 'title', className: 'dsh-tokenlens-subtitle' }, Icon('coin', 13), t('intelSettingsAaTitle')),
+          h(
+            'a',
+            {
+              key: 'get',
+              className: 'dsh-tokenlens-link-button',
+              href: AA_KEY_URL,
+              target: '_blank',
+              rel: 'noreferrer noopener',
+              'data-intel-aa-get': 'true',
+              title: t('intelSettingsAaGetHint'),
+            },
+            t('intelSettingsAaGet'),
+          ),
+        ),
+        h('div', { key: 'hint', className: 'dsh-tokenlens-intel-hint' }, t('intelSettingsAaHint')),
         h(
           'div',
           {
@@ -8496,6 +8534,15 @@ window.__ModuleLoader__.load({
           password: true,
           placeholder: intel.aaConfigured ? t('intelSettingsAaKeySaved') : t('intelSettingsAaKeyPh'),
         }),
+      )
+      const probeSection = h(
+        'div',
+        { key: 'probe-section', className: 'dsh-tokenlens-intel-section', 'data-intel-section': 'probe' },
+        h(
+          'div',
+          { key: 'head', className: 'dsh-tokenlens-intel-section-head' },
+          h('span', { key: 'title', className: 'dsh-tokenlens-subtitle' }, Icon('pulse', 13), t('intelSettingsProbeTitle')),
+        ),
         h(
           'label',
           { key: 'enabled', className: 'dsh-tokenlens-settings-check' },
@@ -8556,19 +8603,23 @@ window.__ModuleLoader__.load({
         field('baseURL', t('intelSettingsBaseURL'), String(probe.baseURL ?? ''), (value) => setProbe('baseURL', value), {
           placeholder: t('intelSettingsBaseURLAuto'),
         }),
-        field(
-          'intervalHours',
-          t('intelSettingsInterval'),
-          String(probe.intervalHours ?? 24),
-          (value) => setProbe('intervalHours', value),
-          { numeric: true },
-        ),
-        field(
-          'maxRunsPerDay',
-          t('intelSettingsRuns'),
-          String(probe.maxRunsPerDay ?? 1),
-          (value) => setProbe('maxRunsPerDay', value),
-          { numeric: true },
+        h(
+          'div',
+          { key: 'grid', className: 'dsh-tokenlens-intel-grid' },
+          field(
+            'intervalHours',
+            t('intelSettingsInterval'),
+            String(probe.intervalHours ?? 24),
+            (value) => setProbe('intervalHours', value),
+            { numeric: true },
+          ),
+          field(
+            'maxRunsPerDay',
+            t('intelSettingsRuns'),
+            String(probe.maxRunsPerDay ?? 1),
+            (value) => setProbe('maxRunsPerDay', value),
+            { numeric: true },
+          ),
         ),
         probeStatus === null
           ? null
@@ -8583,6 +8634,12 @@ window.__ModuleLoader__.load({
               probeStatus,
             ),
         h('div', { key: 'hint', className: 'dsh-tokenlens-intel-hint' }, t('intelSettingsHint')),
+      )
+      return h(
+        'div',
+        { key: 'intel-settings', className: 'dsh-tokenlens-intel-settings', 'data-intel-settings': 'true' },
+        aaSection,
+        probeSection,
         h(
           'div',
           { key: 'actions', className: 'dsh-tokenlens-settings-actions' },
@@ -9670,9 +9727,12 @@ window.__ModuleLoader__.load({
                   },
                   intelReadoutOf(readoutEntry, t),
                 ),
+            // v1.15.3: the date row lives INSIDE the plot area (like the TPS
+            // card), so its width excludes the Y-axis column and both cards place
+            // every date at the same x.
+            xAxis,
           ),
         ),
-        xAxis,
         probeScores.size === 0
           ? null
           : h(
@@ -9957,7 +10017,25 @@ window.__ModuleLoader__.load({
       const head = h(
         'div',
         { key: 'head', className: 'dsh-tokenlens-section-head' },
-        h('span', { className: 'dsh-tokenlens-section-title' }, Icon('pulse', 14), t('intelTitle')),
+        h(
+          'span',
+          { key: 'title-wrap', className: 'dsh-tokenlens-intel-title-wrap' },
+          h('span', { className: 'dsh-tokenlens-section-title' }, Icon('pulse', 14), t('intelTitle')),
+          // v1.15.3: the long explanation is a 「?」 with a hover tooltip, not a
+          // permanent paragraph under the chart.
+          h(
+            'span',
+            {
+              key: 'help',
+              className: 'dsh-tokenlens-intel-help',
+              role: 'img',
+              title: t('intelHint'),
+              'aria-label': t('intelHint'),
+              'data-intel-help': 'true',
+            },
+            '?',
+          ),
+        ),
         buildIntelBaselineBadge(intelligence, t),
       )
       if (rows.length === 0) {
@@ -10004,7 +10082,6 @@ window.__ModuleLoader__.load({
       if (signals !== null) children.push(signals)
       const probeRow = buildIntelProbe(intelligence.probe, state, t)
       if (probeRow !== null) children.push(probeRow)
-      children.push(h('div', { key: 'hint', className: 'dsh-tokenlens-intel-hint' }, t('intelHint')))
       return h(
         'div',
         {

@@ -2760,6 +2760,10 @@ test('a configured canary probe shows its score, sparkline and manual button (v1
     assert.match(textOf(healthGroup), /偏低/)
     assert.match(textOf(healthGroup), /较前期/)
     assert.match(textOf(healthGroup), /3 天样本/)
+    // v1.15.3: the long explanation is a hover-only 「?」 instead of a paragraph.
+    const help = findElement(tree, (element) => element.props?.['data-intel-help'] === 'true')
+    assert.ok(help, 'the card has a help marker')
+    assert.equal(help.props.title, plugin.t('intelHint'), 'hovering it explains the card')
     const probeBlock = findElement(tree, (element) => element.props?.['data-intel-group'] === 'probe')
     assert.ok(probeBlock, 'the header shows the latest probe score')
     assert.equal(probeBlock.props['data-intel-summary-probe'], '88')
@@ -2981,6 +2985,14 @@ test('the TPS and health cards share one axis and one hovered day (v1.13.0)', as
       intelLabels.map((element) => String(element.props.children)),
       speedLabels.map((element) => String(element.props.children)),
       'both axes show the same dates',
+    )
+    // v1.15.3: the health date row sits INSIDE the plot area (like the TPS one),
+    // so it does not stretch across the Y-axis column.
+    const intelPlotarea = findElement(tree, (element) => element.props?.['data-intel-plotarea'] === 'true')
+    assert.equal(
+      findAll(intelPlotarea, (element) => element.props?.['data-intel-axis'] === 'true').length,
+      1,
+      'the health date row lives inside its plot area',
     )
 
     // Hover the health-only day from the TPS card: both readouts must switch to
@@ -7890,6 +7902,12 @@ test('the 模型能力监测 tab saves the AA key and probe target (v1.11.0, own
     let tree = await settleIntelligenceTab(plugin)
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-panel'] === 'true'), 'the panel renders')
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-settings'] === 'true'), 'the block renders')
+    // v1.15.3: the two settings are visually separated and the AA key links to
+    // where the user actually obtains one.
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-section'] === 'aa'), 'the baseline section renders')
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-section'] === 'probe'), 'the probe section renders')
+    const getKey = findElement(tree, (element) => element.props?.['data-intel-aa-get'] === 'true')
+    assert.match(getKey.props.href, /^https:\/\/artificialanalysis\.ai\//, 'the key link points at Artificial Analysis')
     assert.match(textOf(tree), /公开基线：未配置/)
     const keyInput = findElement(tree, (element) => element.props?.['data-intel-field'] === 'aaApiKey')
     assert.equal(keyInput.props.type, 'password', 'the AA key is write-only')
