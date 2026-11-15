@@ -4261,7 +4261,11 @@ window.__ModuleLoader__.load({
 /* v1.20.9: hourly bars reuse the TPS card's flex-bar layout verbatim. */
 .dsh-tokenlens-intel-bars{display:flex;align-items:flex-end;gap:2px;box-sizing:border-box;height:160px;min-width:0;padding:2px 1px 0;border-bottom:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24));position:relative;z-index:1;overflow:hidden}
 .dsh-tokenlens-intel-slot{flex:1 1 0;min-width:0;height:100%;display:flex;align-items:flex-end;justify-content:center;cursor:pointer}
-.dsh-tokenlens-intel-bar-fill{width:100%;background:currentColor;border-radius:2px 2px 0 0;opacity:.95}
+/* v1.21.1: HTML bars have no SVG color to inherit, so colour them by level
+   explicitly (the SVG view keeps using currentColor). */
+.dsh-tokenlens-intel-bar-fill{width:100%;background:#2e9e5b;border-radius:2px 2px 0 0;opacity:.95}
+.dsh-tokenlens-intel[data-intel-level=watch] .dsh-tokenlens-intel-bar-fill{background:#c98a1b}
+.dsh-tokenlens-intel[data-intel-level=low] .dsh-tokenlens-intel-bar-fill{background:#d05545}
 .dsh-tokenlens-intel-overlay{position:absolute;left:0;top:0;width:100%;height:160px;pointer-events:none}
 .dsh-tokenlens-intel[data-intel-level=low] .dsh-tokenlens-intel-svg{color:#d05545}
 .dsh-tokenlens-intel[data-intel-level=watch] .dsh-tokenlens-intel-svg{color:#c98a1b}
@@ -10182,9 +10186,17 @@ window.__ModuleLoader__.load({
         drilled === null
           ? null
           : days.map((entry) => ({ total: entry.score === null ? 0 : entry.score, entry, hour: entry.hour }))
+      // The shared builder drives its readout/crosshair from an index + onHover;
+      // wire those to the health card's day-keyed hover state so hovering an
+      // hourly bar shows the same readout the daily curve shows.
+      const hourlyHover = drilled === null ? null : dayIndexOf(days, state.hoverDay)
       const hourlySpec = {
         max: 100,
-        hoverIndex: null,
+        hoverIndex: hourlyHover,
+        onHover: (index) => {
+          const entry = index === null || index === undefined ? undefined : days[index]
+          setIntelHover(entry === undefined ? null : entry.day)
+        },
         skipEmptyHover: true,
         tickText: (value) => `${Math.round(value)}`,
         labelIndices: [0, 3, 6, 9, 12, 15, 18, 21, 23].filter((hour) => hour < days.length),
@@ -10200,6 +10212,7 @@ window.__ModuleLoader__.load({
               className: 'dsh-tokenlens-chart-bar-wrap',
               'data-intel-hover': String(index),
               'data-intel-drill': 'out',
+              'data-intel-hovered': meta.hovered ? 'true' : 'false',
               onMouseEnter: () => setIntelHover(point.entry.day),
               onClick: () => setIntelDay(''),
             },
