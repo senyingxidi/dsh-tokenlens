@@ -21,6 +21,7 @@ Everything is computed locally: zero runtime dependencies, no external database,
 - **Usage chip below the composer** — follows the selected model provider and shows its plan capacity; providers without an adapter or credentials stay hidden.
 - **Details dialog** — plan capacity windows with reset times (plus an optional "consumed · estimated consumable" hint) and local token stats for today / last 7 days / last 30 days / all-time, scoped to the current provider or all harnesses.
 - **Data and chart modes** — tables, a daily trend chart and ring charts with breakdowns by harness, provider, top model and unmapped providers. In chart mode, clicking a day's bar drills into that day's 24 hourly bars; the 明细 rings switch between today / last 7 days / last X days (or last 30 days) / all time.
+- **Model health curve** (v1.8.0) — compares three passive signals (decode speed, first-token wait, output per request) against each model's own history, producing a 0–100 health score with a normal / watch / low verdict, plus an optional Artificial Analysis public-baseline badge (free API key). It measures behavioural regression, not intelligence.
 - **Provider management page** — enabled / built-in / all filters, enable switches, credential status, console links, label editing, connection tests, subscription badges and plugin settings (label style, default view/scope, details expansion, default 明细 donut window, startup update check — on by default — with a "check now" action).
 - **Auto-discovery and agent tool** — providers configured in DSH Settings → Model Services are detected by route id or base-URL host and reuse their DSH credentials; `tokenlens_usage` lets the model query snapshots, local stats and diagnostics.
 - **Local-only** — 5 harnesses (DSH, ZCode, OpenCode CLI, WorkBuddy / CodeBuddy CLI, Qoder CN CLI), 28 built-in providers (19 with plan / balance adapters), read-only local data, no telemetry.
@@ -126,6 +127,15 @@ See the [Chinese README](README.md) for the full configuration reference, previe
 
 Host bridge route: `/api/tokenlens`; agent tool: `tokenlens_usage`.
 
+## Model health curve (v1.8.0)
+
+The card at the bottom of the dialog does not test intelligence — it answers "did this model get slower, lazier or flakier lately?".
+
+- **Passive signals**: decode speed (tok/s), first-token wait and output tokens per request, all folded from the local session logs the plugin already parses.
+- **Self-baseline**: each signal is compared against the same model's other days (leave-one-out median), so a harder question today cannot masquerade as a regression. The score is the weighted mean of the three ratios (output 0.4 / speed 0.35 / first token 0.25), capped at 100 per signal, smoothed over two days: ≥85 normal, 70–84 watch, below 70 low. Fewer than 3 timed steps on a day, or fewer than 3 scored days, shows "collecting".
+- **Optional public baseline**: set `stats.intelligence.apiKeyRef` (default `AA_API_KEY`) to fetch [Artificial Analysis](https://artificialanalysis.ai/)' free model list at most once a day and show an `AA xx.x` badge after an exact name/slug match. Their free tier allows 100 requests per 24 h; attribution is required by their [Data API terms](https://artificialanalysis.ai/data-api/docs). The score describes the model itself, not your route, so it never enters the health axis.
+- **No extra spend**: the card reads existing logs only — no probe requests are sent, and conversation contents are never inspected.
+
 ## Privacy and security
 
 - **Read-only**: only local session logs and harness databases are read; SQLite is opened read-only and only token counters, timestamps and provider / model fields are queried — never message contents.
@@ -144,7 +154,7 @@ Host bridge route: `/api/tokenlens`; agent tool: `tokenlens_usage`.
 
 ## Development
 
-Node.js ≥ 24, zero runtime dependencies: `node --test` runs the 387 tests.
+Node.js ≥ 24, zero runtime dependencies: `node --test` runs the 412 tests.
 
 Release: `node scripts/bump-version.mjs <version> "<note>"` updates `package.json`, `PLUGIN_VERSION` and `CHANGELOG.md`; see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 

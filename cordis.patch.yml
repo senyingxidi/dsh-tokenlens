@@ -86,6 +86,18 @@
             # Custom providers are resolved from settings.json base URLs first;
             # these aliases apply to the remaining provider ids.
             providerAliases: {}
+          # v1.8.0: the model health curve (passive signals only; no probe
+          # requests, no extra spend). The optional public baseline is the
+          # Artificial Analysis free-tier Intelligence Index, fetched at most
+          # once a day and cached in dsh-tokenlens/aa-baseline.json.
+          intelligence:
+            enabled: true
+            # A literal AA key; empty falls back to the env var named by apiKeyRef.
+            apiKey: ''
+            # Free key from https://artificialanalysis.ai/ (100 requests / 24 h).
+            apiKeyRef: 'AA_API_KEY'
+            # How many models the card may list (1-8).
+            maxModels: 4
         # Per-provider overrides merged over the built-in defaults.
         providers:
           opencode-go:

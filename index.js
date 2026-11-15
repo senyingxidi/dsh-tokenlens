@@ -22,6 +22,8 @@ import { buildSnapshot, asCacheHit, asStaleCache, classifyStatus, errorToWire, i
 import { ADAPTERS, PROVIDER_DEFAULTS, adapterFor, canonicalProviderId, providerConfig } from './lib/providers.mjs'
 import { DEFAULT_KEY_REF, dshHomeOf, resolveApiKey } from './lib/key-source.mjs'
 import { createUsageStats } from './lib/usage-stats.mjs'
+import { buildIntelligence } from './lib/intelligence.mjs'
+import { createAaBaseline } from './lib/aa-baseline.mjs'
 import {
   DEFAULT_SETTINGS,
   DETAILS_DEFAULTS,
@@ -84,7 +86,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.7.27'
+export const PLUGIN_VERSION = '1.8.0'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -94,6 +96,9 @@ export const PLUGIN_VERSION = '1.7.27'
  * would be pure waste.
  */
 const MODEL_SENSITIVE_ALLOWANCE = new Set(['commandcode'])
+
+/** Env var that holds a free Artificial Analysis key unless overridden (v1.8.0). */
+const DEFAULT_INTELLIGENCE_API_KEY_REF = 'AA_API_KEY'
 
 /** Documented defaults; every field of the raw row config is optional. */
 const DEFAULTS = {
@@ -138,6 +143,15 @@ const DEFAULTS = {
       // (api.commandcode.ai → commandcode) before these aliases apply.
       providerAliases: {},
     },
+    // v1.8.0: the model health card. Passive signals need no key at all; the
+    // public baseline (Artificial Analysis' Intelligence Index, attribution
+    // required) is only fetched when a free AA key is configured.
+    intelligence: {
+      enabled: true,
+      apiKey: '',
+      apiKeyRef: 'AA_API_KEY',
+      maxModels: 4,
+    },
   },
   providers: {},
 }
@@ -181,6 +195,8 @@ export function normalize(raw) {
   const workbuddyRaw =
     statsRaw.workbuddy !== null && typeof statsRaw.workbuddy === 'object' ? statsRaw.workbuddy : {}
   const qoderRaw = statsRaw.qoder !== null && typeof statsRaw.qoder === 'object' ? statsRaw.qoder : {}
+  const intelligenceRaw =
+    statsRaw.intelligence !== null && typeof statsRaw.intelligence === 'object' ? statsRaw.intelligence : {}
   const requestedDefault = text(value.defaultProvider, DEFAULTS.defaultProvider)
   const defaultProvider =
     providers[requestedDefault]?.enabled === true ? requestedDefault : firstEnabledProvider(providers)
@@ -235,6 +251,20 @@ export function normalize(raw) {
       qoder: {
         home: typeof qoderRaw.home === 'string' ? qoderRaw.home : DEFAULTS.stats.qoder.home,
         providerAliases: normalizeAliases(qoderRaw.providerAliases, DEFAULTS.stats.qoder.providerAliases),
+      },
+      // v1.8.0: the model health card (passive signals) and its optional public
+      // baseline. `apiKey` is a literal key, `apiKeyRef` names an env var; the
+      // card works without either (it simply shows no public baseline).
+      intelligence: {
+        enabled: intelligenceRaw.enabled !== false,
+        apiKey: typeof intelligenceRaw.apiKey === 'string' ? intelligenceRaw.apiKey.trim() : '',
+        apiKeyRef:
+          typeof intelligenceRaw.apiKeyRef === 'string' && intelligenceRaw.apiKeyRef.trim() !== ''
+            ? intelligenceRaw.apiKeyRef.trim()
+            : DEFAULT_INTELLIGENCE_API_KEY_REF,
+        maxModels: Number.isSafeInteger(intelligenceRaw.maxModels) && intelligenceRaw.maxModels > 0
+          ? Math.min(8, intelligenceRaw.maxModels)
+          : DEFAULTS.stats.intelligence.maxModels,
       },
     },
     providers,
@@ -1477,6 +1507,18 @@ export function apply(ctx, rawConfig) {
       })
     : null
 
+  /**
+   * The public baseline cache (v1.8.0). Created even when the card is disabled
+   * (cheap until used); it only touches the network when a key is configured and
+   * the on-disk snapshot is older than a day.
+   */
+  const aaBaseline = createAaBaseline({
+    dshHome: config.stats.dshHome !== '' ? config.stats.dshHome : dshHomeOf(process.env),
+    config: config.stats.intelligence,
+    env: process.env,
+    log: { warn: (message) => log('warn', message) },
+  })
+
   /** Token statistics for the dialog: today + all-time totals. */
   /**
    * Remember the local day the current plan period started (v1.7.2).
@@ -1630,6 +1672,41 @@ export function apply(ctx, rawConfig) {
    */
   let statsAnchorSignature = '[]'
 
+  /**
+   * Attach the model health payload (v1.8.0).
+   *
+   * The scoring itself is pure and local; the only network touch is the optional
+   * AA baseline refresh, which is fired in the background so the dialog never
+   * waits for it. A failure of either half leaves the statistics untouched: the
+   * health card is additive, not load-bearing.
+   */
+  function withIntelligence(stats) {
+    if (stats === null || typeof stats !== 'object') return stats
+    if (config.stats.intelligence.enabled !== true) return stats
+    if (aaBaseline.hasKey()) {
+      void aaBaseline.refreshIfStale().catch(() => {})
+    }
+    try {
+      const snapshot = aaBaseline.snapshot()
+      return {
+        ...stats,
+        intelligence: buildIntelligence({
+          enabled: true,
+          modelSpeed: stats.modelSpeed,
+          models: stats.models,
+          aaModels: Array.isArray(snapshot?.models) ? snapshot.models : [],
+          // `hasKey` is not a secret: it lets the card distinguish "not
+          // configured" from "configured but the refresh failed".
+          baseline: { ...aaBaseline.status(), hasKey: aaBaseline.hasKey() },
+          maxModels: config.stats.intelligence.maxModels,
+        }),
+      }
+    } catch (error) {
+      warn(`model health scoring failed: ${String(error?.message ?? error)}`)
+      return stats
+    }
+  }
+
   async function getStats(options = {}) {
     if (statsService === null) {
       return {
@@ -1662,7 +1739,7 @@ export function apply(ctx, rawConfig) {
               })),
             }
           : stats
-      return { ok: true, stats: sanitizeStatsForWire(decorated) }
+      return { ok: true, stats: sanitizeStatsForWire(withIntelligence(decorated)) }
     } catch (error) {
       const wire = errorToWire(error)
       warn(`token statistics failed: ${wire.code}: ${wire.message}`)
@@ -1718,6 +1795,12 @@ export function apply(ctx, rawConfig) {
           enabled: config.stats.enabled,
           ttlMs: config.stats.ttlMs,
           showUninstalled: config.stats.showUninstalled,
+          // v1.8.0: the health card and the public-baseline cache state.
+          intelligence: {
+            enabled: config.stats.intelligence.enabled,
+            hasKey: aaBaseline.hasKey(),
+            baseline: aaBaseline.status(),
+          },
           harnesses: { ...config.stats.harnesses },
           zcode: { dbPath: config.stats.zcode.dbPath },
           opencode: { dbPath: config.stats.opencode.dbPath },

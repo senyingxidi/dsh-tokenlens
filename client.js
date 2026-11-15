@@ -252,6 +252,40 @@ window.__ModuleLoader__.load({
       statsSpeedBack: '返回日视图',
       statsSpeedBarTitle: '{date} · {tps} tok/s（{tokens} 输出 ÷ {seconds}s）',
       statsSpeedDetail: '{tokens} 输出 ÷ {seconds}s',
+      // v1.8.0: model health card (passive signals, not an intelligence test).
+      intelTitle: '模型健康曲线',
+      intelHint:
+        '由本机行为信号推算：解码速度、首 token 等待、每请求输出长度，各自与本模型自己的历史基线比较。它不是智力测验，只回答「最近是否变慢、变懒、变卡」',
+      intelAttribution: '公开基线：{source} · {version}',
+      intelAttributionStale: '公开基线：{source} · {version} · 已过期',
+      intelAttributionNone: '未配置公开基线（可选：设置 AA_API_KEY）',
+      intelAttributionError: '公开基线暂不可用',
+      intelScore: '健康分',
+      intelLevelNormal: '正常',
+      intelLevelWatch: '观察',
+      intelLevelLow: '偏低',
+      intelLevelInsufficient: '数据不足',
+      intelDeltaBetter: '较前期 +{delta}',
+      intelDeltaWorse: '较前期 −{delta}',
+      intelDeltaSame: '与前期持平',
+      intelDeltaNone: '暂无前期对比',
+      intelBaselineScore: 'AA {score}',
+      intelBaselineTooltip: 'Artificial Analysis 综合分（只描述模型本身，不描述你的通道）',
+      intelModels: '模型',
+      intelOtherProviders: '当前供应商暂无带计时的样本，下面显示其它供应商的模型',
+      intelEmpty: '还没有可评估的模型',
+      intelEmptyHint: '需要至少 3 天、每天 3 个带计时数据的 step；闲聊式的零散请求不会出现在这里',
+      intelSignalTps: '解码速度',
+      intelSignalTtft: '首 token',
+      intelSignalOut: '每请求输出',
+      intelBaselineLabel: '基线 {value}',
+      intelLatestLabel: '最近 {value}',
+      intelDays: '{n} 天样本',
+      intelSteps: '{n} step',
+      intelHoverReadout: '{day} · 健康分 {score} · {tps} tok/s · 首 token {ttft}s · 每请求 {out} tok',
+      intelHoverNoScore: '{day} · 样本不足（{steps} step）',
+      intelGradeHigh: '参考线 {value}',
+      intelAria: '模型健康分曲线',
       statsLast7Days: '最近7天',
       stats7DaysShort: '7天',
       statsDaysShort: '{n}天',
@@ -545,6 +579,40 @@ window.__ModuleLoader__.load({
       statsSpeedBack: 'Back to daily',
       statsSpeedBarTitle: '{date} · {tps} tok/s ({tokens} output ÷ {seconds}s)',
       statsSpeedDetail: '{tokens} output ÷ {seconds}s',
+      // v1.8.0: model health card (passive signals, not an intelligence test).
+      intelTitle: 'Model health',
+      intelHint:
+        'Derived from local behaviour: decode speed, first-token wait and output per request, each against this model\'s own history. It is not an intelligence test — it answers "did it get slower, lazier or flakier".',
+      intelAttribution: 'Baseline: {source} · {version}',
+      intelAttributionStale: 'Baseline: {source} · {version} · stale',
+      intelAttributionNone: 'No public baseline (optional: set AA_API_KEY)',
+      intelAttributionError: 'Public baseline unavailable',
+      intelScore: 'Health',
+      intelLevelNormal: 'Normal',
+      intelLevelWatch: 'Watch',
+      intelLevelLow: 'Low',
+      intelLevelInsufficient: 'Collecting',
+      intelDeltaBetter: 'Up {delta} vs earlier',
+      intelDeltaWorse: 'Down {delta} vs earlier',
+      intelDeltaSame: 'Flat vs earlier',
+      intelDeltaNone: 'No earlier window',
+      intelBaselineScore: 'AA {score}',
+      intelBaselineTooltip: 'Artificial Analysis composite score (describes the model, not your route)',
+      intelModels: 'Models',
+      intelOtherProviders: 'No timed samples for the selected provider; showing other providers',
+      intelEmpty: 'No model can be scored yet',
+      intelEmptyHint: 'Needs at least 3 days with 3 timed steps each; casual one-off requests never show up here',
+      intelSignalTps: 'Decode speed',
+      intelSignalTtft: 'First token',
+      intelSignalOut: 'Output / request',
+      intelBaselineLabel: 'baseline {value}',
+      intelLatestLabel: 'latest {value}',
+      intelDays: '{n} days',
+      intelSteps: '{n} steps',
+      intelHoverReadout: '{day} · health {score} · {tps} tok/s · first token {ttft}s · {out} tok/request',
+      intelHoverNoScore: '{day} · too few samples ({steps} steps)',
+      intelGradeHigh: 'guide {value}',
+      intelAria: 'Model health score curve',
       statsLast7Days: 'Last 7 days',
       stats7DaysShort: '7d',
       statsDaysShort: '{n}d',
@@ -826,6 +894,8 @@ window.__ModuleLoader__.load({
       save: ['M3.1 3.1h7.5L13 5.4v7.5H3.1z', 'M5.6 3.1v3.1h4.6V3.1', 'M5.6 12.9V9.7h4.8v3.2'],
       trash: ['M3.4 4.4h9.2', 'M6 4.4V2.9h4v1.5', 'M4.5 4.4 5.2 13.1h5.6l.7-8.7', 'M6.7 7v3.6', 'M9.3 7v3.6'],
       bolt: ['M8.9 2 4.4 8.9h2.7L7.1 14l4.5-6.9H8.9z'],
+      // v1.8.0: the health card mark (a heartbeat line).
+      pulse: ['M2 8.4h2.6', 'M4.6 8.4 6.4 4.6 8.9 11.6 10.6 8.4H14'],
       plus: ['M8 3.2v9.6', 'M3.2 8h9.6'],
       edit: ['M3.2 12.8h2.4L13 5.4l-2.4-2.4L3.2 10.4z', 'M9.3 3.3l2.4 2.4'],
       info: ['M8 2.4a5.6 5.6 0 1 0 0 11.2A5.6 5.6 0 0 0 8 2.4Z', 'M8 7.2v4', 'M8 5.1h.01'],
@@ -1687,6 +1757,91 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** The four health levels the Host may report (v1.8.0). */
+    const INTEL_LEVELS = new Set(['normal', 'watch', 'low', 'insufficient'])
+
+    /**
+     * The model health payload (v1.8.0): passive signals per model plus the
+     * optional Artificial Analysis reference. Every field is optional and a
+     * malformed row is dropped, so an older Host (no `intelligence`) simply
+     * renders no card.
+     */
+    function normalizeIntelligence(raw) {
+      if (raw === null || raw === undefined || typeof raw !== 'object') return null
+      const num = (value) => (Number.isFinite(value) ? value : null)
+      const daysOf = (list) =>
+        Array.isArray(list)
+          ? list
+              .filter(
+                (entry) =>
+                  entry !== null && typeof entry === 'object' && typeof entry.day === 'string' && entry.day !== '',
+              )
+              .map((entry) => ({
+                day: entry.day,
+                score: num(entry.score),
+                tps: num(entry.tps),
+                ttftSeconds: num(entry.ttftSeconds),
+                outputPerRequest: num(entry.outputPerRequest),
+                steps: Number.isFinite(entry.steps) ? entry.steps : 0,
+              }))
+              .sort((left, right) => (left.day < right.day ? -1 : left.day > right.day ? 1 : 0))
+          : []
+      const rows = Array.isArray(raw.rows)
+        ? raw.rows
+            .filter((entry) => entry !== null && typeof entry === 'object')
+            .map((entry) => {
+              const summary = entry.summary !== null && typeof entry.summary === 'object' ? entry.summary : {}
+              const base = entry.baseline !== null && typeof entry.baseline === 'object' ? entry.baseline : {}
+              const aa =
+                entry.aa !== null && typeof entry.aa === 'object' && Number.isFinite(entry.aa.score)
+                  ? {
+                      score: entry.aa.score,
+                      name: stringOrEmpty(entry.aa.name),
+                      slug: stringOrEmpty(entry.aa.slug),
+                    }
+                  : null
+              return {
+                key: stringOrEmpty(entry.key),
+                providerId: stringOrEmpty(entry.providerId),
+                modelId: stringOrEmpty(entry.modelId),
+                label: stringOrEmpty(entry.label) || stringOrEmpty(entry.modelId) || stringOrEmpty(entry.key),
+                aa,
+                baseline: {
+                  tps: num(base.tps),
+                  ttftSeconds: num(base.ttftSeconds),
+                  outputPerRequest: num(base.outputPerRequest),
+                },
+                days: daysOf(entry.days),
+                summary: {
+                  level: INTEL_LEVELS.has(summary.level) ? summary.level : 'insufficient',
+                  score: num(summary.score),
+                  delta: num(summary.delta),
+                  days: Number.isFinite(summary.days) ? summary.days : 0,
+                  steps: Number.isFinite(summary.steps) ? summary.steps : 0,
+                  lastDay: stringOrEmpty(summary.lastDay),
+                },
+              }
+            })
+            .filter((entry) => entry.key !== '')
+        : []
+      const baseline = raw.baseline !== null && typeof raw.baseline === 'object' ? raw.baseline : {}
+      return {
+        enabled: raw.enabled !== false,
+        attribution: stringOrEmpty(raw.attribution) || 'Artificial Analysis',
+        baseline: {
+          available: baseline.available === true,
+          hasKey: baseline.hasKey === true,
+          source: stringOrEmpty(baseline.source),
+          indexVersion: stringOrEmpty(baseline.indexVersion),
+          fetchedAt: stringOrEmpty(baseline.fetchedAt),
+          ageMs: num(baseline.ageMs),
+          stale: baseline.stale === true,
+          error: baseline.error === null || baseline.error === undefined ? null : stringOrEmpty(baseline.error) || 'error',
+        },
+        rows,
+      }
+    }
+
     function normalizeStats(raw) {
       if (raw === null || typeof raw !== 'object') return null
       const version = Number.isFinite(raw.version) ? raw.version : 1
@@ -1816,6 +1971,8 @@ window.__ModuleLoader__.load({
         daily,
         // v1.7.0: output-speed (TPS) series across every harness.
         speed: normalizeSpeed(raw.speed),
+        // v1.8.0: the model health card payload (null on older Hosts).
+        intelligence: normalizeIntelligence(raw.intelligence),
         zcode,
       }
     }
@@ -2165,6 +2322,10 @@ window.__ModuleLoader__.load({
         // v1.7.7: the day whose 24 local hours the TPS card charts, or null
         // (daily trend). Clicking a point on the curve toggles it.
         speedDay: null,
+        // v1.8.0: the model the health card charts (`provider/model`) and the
+        // day index its curve is hovered on.
+        intelModel: null,
+        intelHover: null,
         // v1.2.0 chart drill-down: the clicked day whose 0..23 hour histogram
         // is charted instead of the daily trend, or null (daily trend).
         chartDay: null,
@@ -3588,6 +3749,37 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-speed-legend-swatch[data-sample-tier=mid]{background:rgba(46,158,91,.5)}
 .dsh-tokenlens-speed-legend-swatch[data-sample-tier=low]{background:rgba(46,158,91,.14);border:1px dashed #2e9e5b;box-sizing:border-box}
 .dsh-tokenlens-speed-axis>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* v1.8.0: the model health card (passive signals; its own full-width row). */
+.dsh-tokenlens-chart-layout-row>.dsh-tokenlens-section[data-intel-level]{flex:1 1 100%;min-width:0}
+.dsh-tokenlens-intel-baseline{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1.4;white-space:normal;overflow-wrap:anywhere;text-align:right;min-width:0}
+.dsh-tokenlens-intel-baseline[data-intel-baseline=none]{opacity:.8}
+.dsh-tokenlens-intel-summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;min-width:0}
+.dsh-tokenlens-intel-score{display:inline-flex;align-items:baseline;gap:1px;color:var(--dsw-alias-label-primary,currentColor);font-variant-numeric:tabular-nums}
+.dsh-tokenlens-intel-score-value{font-size:22px;font-weight:600;line-height:1.1}
+.dsh-tokenlens-intel-score-unit{font-size:11px;color:var(--dsw-alias-label-tertiary)}
+.dsh-tokenlens-intel-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1.4;min-width:0}
+.dsh-tokenlens-intel-level{border:1px solid currentColor;border-radius:999px;padding:0 6px;font-size:10px;line-height:16px;white-space:nowrap}
+.dsh-tokenlens-intel-level.is-normal{color:#2e9e5b}
+.dsh-tokenlens-intel-level.is-watch{color:#c98a1b}
+.dsh-tokenlens-intel-level.is-low{color:#d05545}
+.dsh-tokenlens-intel-level.is-insufficient{opacity:.75}
+.dsh-tokenlens-intel-aa{border:1px dashed currentColor;border-radius:999px;padding:0 6px;font-size:10px;line-height:16px;white-space:nowrap;opacity:.8}
+.dsh-tokenlens-intel-delta,.dsh-tokenlens-intel-days{white-space:nowrap}
+.dsh-tokenlens-intel-models{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
+.dsh-tokenlens-intel-models-label{color:var(--dsw-alias-label-tertiary);font-size:10px;margin-right:2px}
+.dsh-tokenlens-intel-model{border:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24));background:none;color:var(--dsw-alias-label-secondary,currentColor);border-radius:999px;padding:1px 8px;font:inherit;font-size:11px;line-height:16px;cursor:pointer;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsh-tokenlens-intel-model.is-active{border-color:currentColor;color:var(--dsw-alias-label-primary,currentColor);background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.08))}
+.dsh-tokenlens-intel-plot{display:flex;flex-direction:column;gap:2px;min-width:0}
+.dsh-tokenlens-intel-readout{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1.4;min-height:15px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dsh-tokenlens-intel-svg{display:block;width:100%;height:88px;color:#2e9e5b;overflow:visible}
+.dsh-tokenlens-intel[data-intel-level=low] .dsh-tokenlens-intel-svg{color:#d05545}
+.dsh-tokenlens-intel[data-intel-level=watch] .dsh-tokenlens-intel-svg{color:#c98a1b}
+.dsh-tokenlens-intel-signals{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1.45;min-width:0}
+.dsh-tokenlens-intel-signal{display:inline-flex;align-items:baseline;gap:4px;min-width:0;white-space:nowrap}
+.dsh-tokenlens-intel-signal-label{opacity:.85}
+.dsh-tokenlens-intel-signal-value{color:var(--dsw-alias-label-secondary,currentColor);font-variant-numeric:tabular-nums}
+.dsh-tokenlens-intel-signal-base{opacity:.75;font-variant-numeric:tabular-nums}
+.dsh-tokenlens-intel-hint{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1.45}
 @media (max-width:680px){.dsh-tokenlens-chart-layout-row>*{flex-basis:100%!important}}
 .dsh-tokenlens-details-charts{min-width:0}
 /* Data-mode 明细: three FULL-WIDTH blocks stacked vertically (v0.30.0 layout). */
@@ -4894,6 +5086,19 @@ window.__ModuleLoader__.load({
     function setSpeedHover(index) {
       const next = Number.isInteger(index) && index >= 0 ? index : null
       if (store.get().speedHover !== next) store.set({ speedHover: next })
+    }
+
+    /** The hovered day of the model health curve (v1.8.0). */
+    function setIntelHover(index) {
+      const next = Number.isInteger(index) && index >= 0 ? index : null
+      if (store.get().intelHover !== next) store.set({ intelHover: next })
+    }
+
+    /** Pick which model the health card charts (v1.8.0). */
+    function selectIntelModel(key) {
+      if (typeof key !== 'string' || key === '') return
+      if (store.get().intelModel === key) return
+      store.set({ intelModel: key, intelHover: null })
     }
 
     /**
@@ -8345,11 +8550,362 @@ window.__ModuleLoader__.load({
       return null
     }
 
+    /** Level → i18n key (v1.8.0). */
+    const INTEL_LEVEL_KEYS = {
+      normal: 'intelLevelNormal',
+      watch: 'intelLevelWatch',
+      low: 'intelLevelLow',
+      insufficient: 'intelLevelInsufficient',
+    }
+
+    /** The public-baseline line in the health header (v1.8.0). */
+    function buildIntelBaselineBadge(intelligence, t) {
+      const baseline = intelligence.baseline
+      if (baseline.available !== true) {
+        return h(
+          'span',
+          {
+            key: 'baseline',
+            className: 'dsh-tokenlens-intel-baseline',
+            'data-intel-baseline': baseline.hasKey === true ? 'unavailable' : 'none',
+          },
+          t(baseline.hasKey === true ? 'intelAttributionError' : 'intelAttributionNone'),
+        )
+      }
+      const version = baseline.indexVersion !== '' ? baseline.indexVersion : 'AA'
+      return h(
+        'span',
+        {
+          key: 'baseline',
+          className: 'dsh-tokenlens-intel-baseline',
+          'data-intel-baseline': baseline.stale === true ? 'stale' : 'fresh',
+          title: t('intelBaselineTooltip'),
+        },
+        t(baseline.stale === true ? 'intelAttributionStale' : 'intelAttribution', {
+          source: intelligence.attribution,
+          version,
+        }),
+      )
+    }
+
+    /** Score + level + AA reference + delta, one row above the curve. */
+    function buildIntelSummary(row, t) {
+      const summary = row.summary
+      const delta = summary.delta
+      const deltaText =
+        delta === null
+          ? t('intelDeltaNone')
+          : delta > 0
+            ? t('intelDeltaBetter', { delta })
+            : delta < 0
+              ? t('intelDeltaWorse', { delta: Math.abs(delta) })
+              : t('intelDeltaSame')
+      return h(
+        'div',
+        { key: 'summary', className: 'dsh-tokenlens-intel-summary' },
+        h(
+          'div',
+          { key: 'score', className: 'dsh-tokenlens-intel-score', 'data-intel-score': String(summary.score ?? '') },
+          h('span', { key: 'value', className: 'dsh-tokenlens-intel-score-value' }, summary.score === null ? '—' : String(summary.score)),
+          h('span', { key: 'unit', className: 'dsh-tokenlens-intel-score-unit' }, '/100'),
+        ),
+        h(
+          'div',
+          { key: 'meta', className: 'dsh-tokenlens-intel-meta' },
+          h(
+            'span',
+            {
+              key: 'level',
+              className: `dsh-tokenlens-intel-level is-${summary.level}`,
+              'data-intel-level': summary.level,
+            },
+            t(INTEL_LEVEL_KEYS[summary.level]),
+          ),
+          row.aa === null
+            ? null
+            : h(
+                'span',
+                {
+                  key: 'aa',
+                  className: 'dsh-tokenlens-intel-aa',
+                  title: t('intelBaselineTooltip'),
+                  'data-intel-aa': String(row.aa.score),
+                },
+                t('intelBaselineScore', { score: row.aa.score }),
+              ),
+          h('span', { key: 'delta', className: 'dsh-tokenlens-intel-delta', 'data-intel-delta': String(delta ?? '') }, deltaText),
+          h('span', { key: 'days', className: 'dsh-tokenlens-intel-days' }, t('intelDays', { n: summary.days })),
+        ),
+      )
+    }
+
+    /**
+     * The 0..100 health curve (v1.8.0).
+     *
+     * A day without a score keeps its slot but draws no point: the polyline is
+     * split into runs, exactly like the TPS card, so a gap never implies a drop
+     * to zero. The two dashed guides are the Host's own level thresholds.
+     */
+    function buildIntelPlot(row, state, t) {
+      const days = row.days
+      const count = days.length
+      const width = 320
+      const height = 88
+      const pad = 6
+      const stepX = count > 1 ? (width - pad * 2) / (count - 1) : 0
+      const xOf = (index) => (count > 1 ? pad + stepX * index : width / 2)
+      const yOf = (score) => height - pad - (Math.max(0, Math.min(100, score)) / 100) * (height - pad * 2)
+      const hovered =
+        Number.isInteger(state.intelHover) && state.intelHover >= 0 && state.intelHover < count ? state.intelHover : null
+
+      let run = []
+      const runs = []
+      const points = []
+      days.forEach((entry, index) => {
+        if (entry.score === null) {
+          if (run.length > 0) {
+            runs.push(run)
+            run = []
+          }
+          return
+        }
+        const point = { x: xOf(index), y: yOf(entry.score), index }
+        run.push(point)
+        points.push(point)
+      })
+      if (run.length > 0) runs.push(run)
+
+      const guides = [85, 70].map((value) =>
+        h('line', {
+          key: `guide-${value}`,
+          className: 'dsh-tokenlens-intel-guide',
+          x1: '0',
+          x2: String(width),
+          y1: yOf(value).toFixed(1),
+          y2: yOf(value).toFixed(1),
+          stroke: 'currentColor',
+          'stroke-width': '1',
+          'stroke-dasharray': '2 3',
+          'stroke-opacity': '.28',
+          'data-intel-guide': String(value),
+          'aria-hidden': 'true',
+        }),
+      )
+      const lines = runs.map((segment, index) =>
+        h('polyline', {
+          key: `line-${index}`,
+          className: 'dsh-tokenlens-intel-line',
+          points: segment.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
+          fill: 'none',
+          stroke: 'currentColor',
+          'stroke-width': '1.6',
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+          'vector-effect': 'non-scaling-stroke',
+          'aria-hidden': 'true',
+        }),
+      )
+      const dots = points.map((point) =>
+        h('circle', {
+          key: `dot-${point.index}`,
+          cx: point.x.toFixed(1),
+          cy: point.y.toFixed(1),
+          r: hovered === point.index ? '2.6' : '1.6',
+          fill: 'currentColor',
+          'data-intel-dot': String(point.index),
+          'aria-hidden': 'true',
+        }),
+      )
+      const columnWidth = count > 1 ? stepX : width - pad * 2
+      const hitAreas = days.map((entry, index) =>
+        h(
+          'rect',
+          {
+            key: `hit-${index}`,
+            x: Math.max(0, Math.min(width - 1, xOf(index) - columnWidth / 2)).toFixed(1),
+            y: '0',
+            width: Math.max(1, columnWidth).toFixed(1),
+            height: String(height),
+            fill: 'transparent',
+            'data-intel-hover': String(index),
+            onMouseEnter: () => setIntelHover(index),
+            onMouseLeave: () => setIntelHover(null),
+          },
+          h('title', { key: 'tip' }, intelReadoutOf(entry, t)),
+        ),
+      )
+      const svg = h(
+        'svg',
+        {
+          key: 'svg',
+          className: 'dsh-tokenlens-intel-svg',
+          viewBox: `0 0 ${width} ${height}`,
+          preserveAspectRatio: 'none',
+          role: 'img',
+          'aria-label': t('intelAria'),
+          'data-intel-chart': 'true',
+        },
+        guides,
+        lines,
+        dots,
+        hitAreas,
+      )
+      const readoutEntry = hovered === null ? null : days[hovered]
+      return h(
+        'div',
+        { key: 'plot', className: 'dsh-tokenlens-intel-plot' },
+        h(
+          'div',
+          { key: 'readout', className: 'dsh-tokenlens-intel-readout', 'data-intel-readout': hovered === null ? 'none' : String(hovered) },
+          readoutEntry === null
+            ? h('span', { key: 'static' }, t('intelLatestLabel', { value: `${row.days[row.days.length - 1]?.day ?? ''}` }))
+            : intelReadoutOf(readoutEntry, t),
+        ),
+        svg,
+      )
+    }
+
+    /** One hovered/last day as a readable line. */
+    function intelReadoutOf(entry, t) {
+      const day = chartDayLabel(entry.day)
+      if (entry.score === null) return t('intelHoverNoScore', { day, steps: entry.steps })
+      return t('intelHoverReadout', {
+        day,
+        score: entry.score,
+        tps: entry.tps === null ? '—' : entry.tps.toFixed(1),
+        ttft: entry.ttftSeconds === null ? '—' : entry.ttftSeconds.toFixed(1),
+        out: entry.outputPerRequest === null ? '—' : Math.round(entry.outputPerRequest),
+      })
+    }
+
+    /** Latest signal values beside the model's own baseline. */
+    function buildIntelSignals(row, t) {
+      const latest = [...row.days].reverse().find((entry) => entry.score !== null) ?? row.days[row.days.length - 1] ?? null
+      if (latest === null) return null
+      const baseline = row.baseline
+      const items = [
+        {
+          key: 'tps',
+          label: t('intelSignalTps'),
+          value: latest.tps === null ? '—' : `${latest.tps.toFixed(1)} tok/s`,
+          base: baseline.tps === null ? '' : t('intelBaselineLabel', { value: `${baseline.tps.toFixed(1)} tok/s` }),
+        },
+        {
+          key: 'ttft',
+          label: t('intelSignalTtft'),
+          value: latest.ttftSeconds === null ? '—' : `${latest.ttftSeconds.toFixed(1)}s`,
+          base:
+            baseline.ttftSeconds === null ? '' : t('intelBaselineLabel', { value: `${baseline.ttftSeconds.toFixed(1)}s` }),
+        },
+        {
+          key: 'out',
+          label: t('intelSignalOut'),
+          value: latest.outputPerRequest === null ? '—' : `${Math.round(latest.outputPerRequest)} tok`,
+          base:
+            baseline.outputPerRequest === null
+              ? ''
+              : t('intelBaselineLabel', { value: `${Math.round(baseline.outputPerRequest)} tok` }),
+        },
+      ]
+      return h(
+        'div',
+        { key: 'signals', className: 'dsh-tokenlens-intel-signals' },
+        items.map((item) =>
+          h(
+            'div',
+            { key: item.key, className: 'dsh-tokenlens-intel-signal', 'data-intel-signal': item.key },
+            h('span', { key: 'label', className: 'dsh-tokenlens-intel-signal-label' }, item.label),
+            h('span', { key: 'value', className: 'dsh-tokenlens-intel-signal-value' }, item.value),
+            item.base === ''
+              ? null
+              : h('span', { key: 'base', className: 'dsh-tokenlens-intel-signal-base' }, item.base),
+          ),
+        ),
+      )
+    }
+
+    /**
+     * The model health card (v1.8.0).
+     *
+     * Scoped to the selected provider when that provider has rows, otherwise the
+     * card falls back to every provider (the same rule the token sections use).
+     * Returns null when the Host sent no payload at all, so an older Host never
+     * gets an empty card.
+     */
+    function buildIntelligenceSection(state, t) {
+      const intelligence = normalizeIntelligence(state.stats?.intelligence ?? null)
+      if (intelligence === null || intelligence.enabled !== true) return null
+      const providerId = typeof state.providerId === 'string' ? state.providerId : ''
+      const scoped = intelligence.rows.filter((row) => row.providerId === providerId)
+      const rows = scoped.length > 0 ? scoped : intelligence.rows
+      const head = h(
+        'div',
+        { key: 'head', className: 'dsh-tokenlens-section-head' },
+        h('span', { className: 'dsh-tokenlens-section-title' }, Icon('pulse', 14), t('intelTitle')),
+        buildIntelBaselineBadge(intelligence, t),
+      )
+      if (rows.length === 0) {
+        return h(
+          'div',
+          { key: 'intel', className: 'dsh-tokenlens-section dsh-tokenlens-intel', 'data-intel-empty': 'true' },
+          head,
+          h('div', { key: 'empty', className: 'dsh-tokenlens-hint' }, t('intelEmpty')),
+          h('div', { key: 'empty-hint', className: 'dsh-tokenlens-intel-hint' }, t('intelEmptyHint')),
+        )
+      }
+      const activeKey = rows.some((row) => row.key === state.intelModel) ? state.intelModel : rows[0].key
+      const active = rows.find((row) => row.key === activeKey) ?? rows[0]
+      const children = [head]
+      if (scoped.length === 0) {
+        children.push(h('div', { key: 'other-providers', className: 'dsh-tokenlens-intel-hint' }, t('intelOtherProviders')))
+      }
+      if (rows.length > 1) {
+        children.push(
+          h(
+            'div',
+            { key: 'models', className: 'dsh-tokenlens-intel-models' },
+            h('span', { key: 'label', className: 'dsh-tokenlens-intel-models-label' }, t('intelModels')),
+            rows.map((row) =>
+              h(
+                'button',
+                {
+                  key: row.key,
+                  type: 'button',
+                  className: `dsh-tokenlens-intel-model${row.key === activeKey ? ' is-active' : ''}`,
+                  'data-intel-model': row.key,
+                  'aria-pressed': row.key === activeKey,
+                  onClick: () => selectIntelModel(row.key),
+                },
+                row.label,
+              ),
+            ),
+          ),
+        )
+      }
+      children.push(buildIntelSummary(active, t))
+      children.push(buildIntelPlot(active, state, t))
+      const signals = buildIntelSignals(active, t)
+      if (signals !== null) children.push(signals)
+      children.push(h('div', { key: 'hint', className: 'dsh-tokenlens-intel-hint' }, t('intelHint')))
+      return h(
+        'div',
+        {
+          key: 'intel',
+          className: 'dsh-tokenlens-section dsh-tokenlens-intel',
+          'data-intel-level': active.summary.level,
+        },
+        children,
+      )
+    }
+
     /** The dialog contents (body + footer); may throw, the caller guards it. */
     function buildDialog(state, now, t) {
       if (state.view === 'management') return buildManagementDialog(state, t)
       const snapshot = normalizeSnapshot(state.snapshot)
       const statsCtx = statsContextOf(state, t)
+      // v1.8.0: the model health card sits under the TPS card; it is omitted
+      // entirely when the Host sent no health payload (older Hosts).
+      const intelSection = buildIntelligenceSection(state, t)
       // v0.30.0: BOTH the 数据 and 图表 views use the same explicit two-row
       // layout — row 1 = provider capacity + local-token summary, row 2 = the
       // full-width 明细 card (the details tables get the whole width). The rows
@@ -8374,6 +8930,14 @@ window.__ModuleLoader__.load({
           { key: 'row-speed', className: 'dsh-tokenlens-chart-layout-row' },
           buildSpeedSection(state, statsCtx, t),
         ),
+        // v1.8.0: the model health curve, its own full-width row.
+        intelSection === null
+          ? null
+          : h(
+              'div',
+              { key: 'row-intel', className: 'dsh-tokenlens-chart-layout-row' },
+              intelSection,
+            ),
       )
       const body = [buildManageButton(state, t), statsArea]
       const displayVersion = currentPluginVersionOf(state)

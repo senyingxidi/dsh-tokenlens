@@ -328,9 +328,12 @@ TPS trend (v1.7.0, with 24 local-hour slots per day for the drill-down in
 v1.7.7), and the subscription window (`effectiveDay` is the plan's
 period start when the Host learned it, and `sinceEffective` is summed from the
 per-day buckets inside `[window start, today]` rather than borrowed from the
-30-day or all-time bucket — v1.7.2). Absolute local paths are
-stripped from the wire; free-form error messages have path substrings replaced
-with `[path]`.
+30-day or all-time bucket — v1.7.2), and (v1.8.0) the per-model speed samples
+(`modelSpeed`) plus the derived model-health payload (`intelligence`). The health
+payload is additive: an older Host omits it entirely and the client renders no
+card; a Host with `stats.intelligence.enabled: false` omits it too. Absolute
+local paths are stripped from the wire; free-form error messages have path
+substrings replaced with `[path]`.
 
 ```jsonc
 {
@@ -405,6 +408,40 @@ with `[path]`.
       ],
       "total": { "outputTokens": 939643, "seconds": 5819.8, "tps": 161.5,
                  "steps": 1424, "ttftSeconds": 7676.3 }
+    },
+    // v1.8.0: per-model speed samples, keyed "provider/model" then day. `tokens`
+    // is that day's total output and `messages` its settlement count, so output
+    // per request is `tokens / messages` (this is what "变懒" shows up in).
+    "modelSpeed": {
+      "opencode-go/deepseek-v4.1-flash": {
+        "2026-11-05": { "output": 516951, "seconds": 3201.4, "ttftSeconds": 4604.1,
+                        "steps": 859, "messages": 900, "tokens": 540000 }
+      }
+    },
+    // v1.8.0: derived health card. `score` is 0..100 or null (fewer than 3 timed
+    // steps that day); `level` is normal | watch | low | insufficient, judged on
+    // the last two scored days against the model's own leave-one-out baseline.
+    // `aa` is the optional Artificial Analysis reference and never feeds `score`.
+    "intelligence": {
+      "version": 1,
+      "enabled": true,
+      "attribution": "Artificial Analysis",
+      "baseline": { "available": false, "source": "Artificial Analysis",
+                    "indexVersion": "", "fetchedAt": null, "ageMs": null,
+                    "stale": true, "error": "not-fetched" },
+      "rows": [
+        { "key": "opencode-go/deepseek-v4.1-flash", "providerId": "opencode-go",
+          "modelId": "deepseek-v4.1-flash", "label": "deepseek-v4.1-flash",
+          "aa": { "name": "DeepSeek V4.1 Flash", "slug": "deepseek-v4-1-flash", "score": 61.4 },
+          "baseline": { "tps": 139, "ttftSeconds": 4.6, "outputPerRequest": 1062.2 },
+          "days": [
+            { "day": "2026-11-05", "score": 96, "tps": 161.5, "ttftSeconds": 4.4,
+              "outputPerRequest": 980, "steps": 859,
+              "parts": { "tps": 100, "ttftSeconds": 100, "outputPerRequest": 92.2 } }
+          ],
+          "summary": { "level": "normal", "score": 95, "delta": 1, "days": 12,
+                       "steps": 19703, "lastDay": "2026-11-05" } }
+      ]
     },
     "zcode": {                                  // extra-harness detail
       "dbPath": "C:\\Users\\…\\.zcode\\cli\\db\\db.sqlite",

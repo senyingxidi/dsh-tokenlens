@@ -2596,6 +2596,161 @@ test('hostile snapshots and stats render without throwing', async () => {
   }
 })
 
+/** The v1.8.0 health payload: two OpenCode models, one Command Code model. */
+function healthStatsFixture() {
+  const stats = statsFixture()
+  const day = (at, score, tps, ttftSeconds, outputPerRequest, steps) => ({
+    day: at,
+    score,
+    tps,
+    ttftSeconds,
+    outputPerRequest,
+    steps,
+  })
+  stats.intelligence = {
+    version: 1,
+    enabled: true,
+    attribution: 'Artificial Analysis',
+    baseline: {
+      available: true,
+      source: 'Artificial Analysis',
+      indexVersion: '5.0.1',
+      fetchedAt: '2026-11-14T00:00:00.000Z',
+      ageMs: 3600000,
+      stale: false,
+      error: null,
+    },
+    rows: [
+      {
+        key: 'opencode-go/deepseek-v4.1-flash',
+        providerId: 'opencode-go',
+        modelId: 'deepseek-v4.1-flash',
+        label: 'deepseek-v4.1-flash',
+        aa: { score: 61.4, name: 'DeepSeek V4.1 Flash', slug: 'deepseek-v4-1-flash' },
+        baseline: { tps: 100, ttftSeconds: 2, outputPerRequest: 500 },
+        days: [
+          day('2026-10-23', 100, 100, 2, 500, 10),
+          day('2026-10-24', 72, 60, 3, 380, 9),
+          day('2026-10-25', 58, 45, 5, 260, 8),
+        ],
+        summary: { level: 'low', score: 58, delta: -21, days: 3, steps: 27, lastDay: '2026-10-25' },
+      },
+      {
+        key: 'opencode-go/kimi-k3',
+        providerId: 'opencode-go',
+        modelId: 'kimi-k3',
+        label: 'kimi-k3',
+        aa: null,
+        baseline: { tps: 70, ttftSeconds: 2.5, outputPerRequest: 420 },
+        days: [day('2026-10-24', 98, 70, 2.5, 420, 6), day('2026-10-25', 96, 68, 2.6, 410, 7)],
+        summary: { level: 'normal', score: 96, delta: 0, days: 2, steps: 13, lastDay: '2026-10-25' },
+      },
+      {
+        key: 'commandcode/Kimi-K3',
+        providerId: 'commandcode',
+        modelId: 'Kimi-K3',
+        label: 'Kimi-K3',
+        aa: { score: 59, name: 'Kimi K3', slug: 'kimi-k3' },
+        baseline: { tps: 50, ttftSeconds: 3, outputPerRequest: 300 },
+        days: [day('2026-10-25', 40, 30, 6, 200, 5)],
+        summary: { level: 'low', score: 40, delta: null, days: 1, steps: 5, lastDay: '2026-10-25' },
+      },
+    ],
+  }
+  return stats
+}
+
+test('the model health card renders the score, level, AA reference and signals (v1.8.0)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') return { ok: true, stats: healthStatsFixture() }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    const text = textOf(tree)
+    assert.match(text, /模型健康曲线/)
+    assert.match(text, /健康分/)
+    assert.match(text, /偏低/)
+    assert.match(text, /AA 61\.4/)
+    assert.match(text, /较前期/)
+    assert.match(text, /Artificial Analysis/)
+    // Provider-scoped: the Command Code model must not appear under OpenCode.
+    const chips = findAll(tree, (element) => typeof element.props?.['data-intel-model'] === 'string')
+    assert.deepEqual(
+      chips.map((chip) => chip.props['data-intel-model']),
+      ['opencode-go/deepseek-v4.1-flash', 'opencode-go/kimi-k3'],
+    )
+    assert.ok(findElement(tree, (element) => element.props?.className?.includes('dsh-tokenlens-intel-svg')))
+    const score = findElement(tree, (element) => element.props?.['data-intel-score'] === '58')
+    assert.ok(score, 'the active model score drives the summary')
+  } finally {
+    plugin.dispose()
+  }
+})
+
+test('picking another model switches the health card without a Host round-trip', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') return { ok: true, stats: healthStatsFixture() }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    let tree = await settleDialog(plugin, 'opencode-go')
+    const before = plugin.calls.length
+    const chip = findElement(tree, (element) => element.props?.['data-intel-model'] === 'opencode-go/kimi-k3')
+    assert.ok(chip, 'the second model has a chip')
+    chip.props.onClick()
+    tree = renderDialog(plugin)
+    assert.equal(plugin.calls.length, before, 'switching models is a local, store-only change')
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-score'] === '96'))
+    assert.match(textOf(tree), /正常/)
+  } finally {
+    plugin.dispose()
+  }
+})
+
+test('the health card explains itself when no model can be scored yet', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = statsFixture()
+      stats.intelligence = {
+        version: 1,
+        enabled: true,
+        attribution: 'Artificial Analysis',
+        baseline: { available: false, source: 'Artificial Analysis', indexVersion: '', fetchedAt: null, ageMs: null, stale: true, error: 'not-fetched' },
+        rows: [],
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    const text = textOf(tree)
+    assert.match(text, /模型健康曲线/)
+    assert.match(text, /还没有可评估的模型/)
+    assert.match(text, /未配置公开基线/)
+  } finally {
+    plugin.dispose()
+  }
+})
+
+test('a Host without a health payload renders no health card', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') return { ok: true, stats: statsFixture() }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    assert.doesNotMatch(textOf(tree), /模型健康曲线/)
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('the plugin version line is omitted when the Host does not report one', async () => {
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }

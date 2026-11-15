@@ -1526,6 +1526,7 @@ test('normalize applies documented defaults and coerces raw values', () => {
     opencode: { dbPath: '', providerAliases: {} },
     workbuddy: { root: '', providerAliases: {} },
     qoder: { home: '', providerAliases: {} },
+    intelligence: { enabled: true, apiKey: '', apiKeyRef: 'AA_API_KEY', maxModels: 4 },
   })
   assert.deepEqual(defaults.providers['opencode-go'], {
     id: 'opencode-go',
@@ -2013,6 +2014,63 @@ test('the stats action serves today/all-time token totals from session logs', as
   const denied = await bridge(disabled.captured, { action: 'stats' })
   assert.equal(denied.body.ok, false)
   assert.equal(denied.body.error.code, 'stats-unavailable')
+})
+
+test('the stats action attaches the model health card payload (v1.8.0)', async (t) => {
+  const dshHome = await mkdtemp(join(tmpdir(), 'tokenlens-bridge-health-'))
+  t.after(() => rm(dshHome, { recursive: true, force: true }))
+  const now = Date.now()
+  const dayMs = 24 * 60 * 60 * 1000
+  const events = [{ type: 'session', id: 'session-health', createdAt: now, isSeeded: false, delegationDepth: 0 }]
+  let seq = 1
+  for (let index = 3; index >= 0; index -= 1) {
+    const at = now - index * dayMs
+    events.push({
+      type: 'request/header',
+      seq: seq++,
+      time: at,
+      data: { header: { config: { provider: 'deepseek-official', model: 'deepseek-v4.1-flash' } } },
+    })
+    for (let step = 1; step <= 3; step += 1) {
+      const start = at + step * 10_000
+      events.push({ type: 'step/start', seq: seq++, time: start, data: { turn: 1, step } })
+      events.push({
+        type: 'assistant/message',
+        seq: seq++,
+        time: start + 6000,
+        data: {
+          turn: 1,
+          step,
+          stream: [{ type: 'chunk', time: start + 1000, chunk: { type: 'text', index: 0 } }],
+          usage: { inputTokens: 100, outputTokens: 500, totalTokens: 600 },
+        },
+      })
+    }
+  }
+  await writeUsageSession(dshHome, 'session-health', events)
+  const { captured } = harness(t, {
+    credentials: okCredentials,
+    config: {
+      pollIntervalMs: 0,
+      stats: { enabled: true, ttlMs: 0, dshHome, harnesses: { dsh: true, zcode: false, opencode: false, workbuddy: false, qoder: false } },
+    },
+  })
+  stubFetch(t, () => jsonResponse(LIVE_PAYLOAD))
+
+  const result = await bridge(captured, { action: 'stats' })
+  assert.equal(result.body.ok, true)
+  const intelligence = result.body.stats.intelligence
+  assert.ok(intelligence, 'the health payload rides with the statistics')
+  assert.equal(intelligence.attribution, 'Artificial Analysis')
+  assert.equal(intelligence.baseline.available, false, 'no AA key configured: no public baseline')
+  assert.equal(intelligence.rows.length, 1)
+  const row = intelligence.rows[0]
+  assert.equal(row.key, 'deepseek-official/deepseek-v4.1-flash')
+  assert.equal(row.days.length, 4, 'one scored day per recorded day')
+  assert.equal(row.summary.level, 'normal')
+  assert.equal(row.summary.score, 100)
+  assert.equal(row.baseline.tps, 100, '500 tokens over 5s of decoding')
+  assert.equal(row.aa, null, 'no baseline entry without an AA snapshot')
 })
 
 test('the agent tool also exposes providerId and stats', async (t) => {

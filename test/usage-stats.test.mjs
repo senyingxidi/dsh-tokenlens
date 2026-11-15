@@ -466,7 +466,7 @@ test('cache file is written and reused by a second service instance', async (t) 
   const raw = JSON.parse(await readFile(join(dshHome, 'dsh-tokenlens', 'usage-cache.json'), 'utf8'))
   // v1.7.0 bumped the schema: the cache now carries per-day output-speed samples.
   // v1.7.7 added per-hour speed samples; v1.7.9 added the first-token wait.
-  assert.equal(raw.version, 9)
+  assert.equal(raw.version, 10)
   assert.ok(Object.keys(raw.files).length === 1)
 })
 
@@ -944,6 +944,51 @@ test('output speed uses the decode window and reports the first-token wait (v1.7
   assert.equal(provider.speed.total.tps, 400)
   // The unpaired 999-token message never appears: 400, not 1399.
   assert.equal(provider.speed.total.outputTokens, 400, 'a step without stream timing must not invent a duration')
+})
+
+test('per-model speed samples carry the health card data (v1.8.0)', async (t) => {
+  const dshHome = await mkdtemp(join(tmpdir(), 'tokenlens-modelspeed-'))
+  t.after(() => rm(dshHome, { recursive: true, force: true }))
+  const base = todayAt(10)
+  const streamAt = (at) => [{ type: 'chunk', time: at, chunk: { type: 'text', index: 0 } }]
+  await writeSession(dshHome, 'session-modelspeed', [
+    sessionHeader(),
+    headerEvent(1, 'commandcode', 'deepseek-v4.1-flash'),
+    // 200 tokens after 1s of decoding, one settlement.
+    stepStartEvent(2, base, 1, 1),
+    usageEvent(3, base + 2000, { inputTokens: 10, outputTokens: 200, totalTokens: 210 }, {
+      turn: 1,
+      step: 1,
+      stream: streamAt(base + 1000),
+    }),
+    // The route switches to a second model inside the same session.
+    headerEvent(4, 'commandcode', 'deepseek-v4.1'),
+    stepStartEvent(5, base + 3000, 1, 2),
+    usageEvent(6, base + 6000, { inputTokens: 10, outputTokens: 300, totalTokens: 310 }, {
+      turn: 1,
+      step: 2,
+      stream: streamAt(base + 4000),
+    }),
+  ])
+  const stats = createUsageStats({
+    dshHome,
+    config: { stats: { ttlMs: 0, harnesses: { dsh: true, zcode: false, opencode: false, workbuddy: false, qoder: false } } },
+    log: { info() {}, warn() {} },
+  })
+  const result = await stats.get()
+  const day = dayKey(base)
+  assert.ok(result.modelSpeed, 'the wire carries per-model samples')
+  const flash = result.modelSpeed['commandcode/deepseek-v4.1-flash']
+  const pro = result.modelSpeed['commandcode/deepseek-v4.1']
+  assert.ok(flash?.[day], 'the first model keeps its own day slot')
+  assert.equal(flash[day].output, 200)
+  assert.equal(flash[day].seconds, 1)
+  assert.equal(flash[day].steps, 1)
+  assert.equal(flash[day].messages, 1, 'settlements per day ride along')
+  assert.equal(flash[day].tokens, 200)
+  assert.equal(pro[day].output, 300)
+  // The two models must never be merged into one series.
+  assert.equal(pro[day].steps, 1)
 })
 
 test('output speed is also bucketed per local hour for the drill-down (v1.7.7)', async (t) => {
