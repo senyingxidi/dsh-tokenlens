@@ -9587,12 +9587,13 @@ window.__ModuleLoader__.load({
         .map((slot) => slot.score)
         .filter((score) => Number.isFinite(score))
       if (hourScores.length > 0) {
-        const average = Math.round(hourScores.reduce((total, score) => total + score, 0) / hourScores.length)
+        // v1.23.0: one decimal — an average of hourly integers is rarely whole.
+        const average = Math.round((hourScores.reduce((total, score) => total + score, 0) / hourScores.length) * 10) / 10
         return {
           score: average,
           day: today,
           level: average >= 85 ? 'normal' : average >= 70 ? 'watch' : 'low',
-          delta: previous === null ? null : average - previous,
+          delta: previous === null ? null : Math.round((average - previous) * 10) / 10,
           days: fallback.days,
           steps: fallback.steps,
           hours: hourScores.length,
@@ -9640,21 +9641,22 @@ window.__ModuleLoader__.load({
         bucket.push(run.score)
         byHour.set(hour, bucket)
       }
+      const round1 = (value) => Math.round(value * 10) / 10
       const hourAverages = [...byHour.values()].map((scores) =>
-        Math.round(scores.reduce((total, score) => total + score, 0) / scores.length),
+        round1(scores.reduce((total, score) => total + score, 0) / scores.length),
       )
       const score =
         hourAverages.length > 0
-          ? Math.round(hourAverages.reduce((total, value) => total + value, 0) / hourAverages.length)
+          ? round1(hourAverages.reduce((total, value) => total + value, 0) / hourAverages.length)
           : (probe.lastRun?.score ?? null)
       const previousRuns = runs.filter((run) => localDayOfIso(run.at) !== today).slice(-3)
       const previous =
         previousRuns.length === 0
           ? null
-          : Math.round(previousRuns.reduce((total, run) => total + run.score, 0) / previousRuns.length)
+          : round1(previousRuns.reduce((total, run) => total + run.score, 0) / previousRuns.length)
       return {
         score,
-        delta: previous === null || score === null ? null : score - previous,
+        delta: previous === null || score === null ? null : round1(score - previous),
         todayCount: hourAverages.length,
         todayScores: hourAverages,
       }
@@ -9766,7 +9768,11 @@ window.__ModuleLoader__.load({
               'data-intel-score-day': head.day,
               title: head.day === '' ? undefined : t('intelScoreDay', { day: chartDayLabel(head.day) }),
             },
-            h('span', { key: 'value', className: 'dsh-tokenlens-intel-score-value' }, summary.score === null ? '—' : String(summary.score)),
+            h(
+              'span',
+              { key: 'value', className: 'dsh-tokenlens-intel-score-value' },
+              summary.score === null ? '—' : Number(summary.score).toFixed(1),
+            ),
             h('span', { key: 'unit', className: 'dsh-tokenlens-intel-score-unit' }, '/100'),
             // v1.18.0: say so when the newest scored day is not today, instead of
             // letting an old number look like "today's score".
@@ -9840,15 +9846,12 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { key: 'score', className: 'dsh-tokenlens-intel-score' },
-                h('span', { key: 'value', className: 'dsh-tokenlens-intel-score-value' }, String(probeScore)),
+                h(
+                  'span',
+                  { key: 'value', className: 'dsh-tokenlens-intel-score-value' },
+                  Number(probeScore).toFixed(1),
+                ),
                 h('span', { key: 'unit', className: 'dsh-tokenlens-intel-score-unit' }, '/100'),
-                probeHead.todayCount > 1
-                  ? h(
-                      'span',
-                      { key: 'avg', className: 'dsh-tokenlens-intel-asof', 'data-intel-probe-avg': String(probeHead.todayCount) },
-                      t('intelProbeAverage', { n: probeHead.todayCount }),
-                    )
-                  : null,
               ),
               // v1.16.3: the probe gets the same normal/watch/low verdict chip the
               // health score has (85 / 70 thresholds, same as health).
@@ -10071,11 +10074,15 @@ window.__ModuleLoader__.load({
               'data-intel-crosshair': String(hovered),
               'aria-hidden': 'true',
             })
-      const lines = runs.map((segment, index) =>
-        h('polyline', {
-          key: `line-${index}`,
+      // v1.23.0: one continuous line across gaps — a day without samples simply
+      // has no dot, the line still joins its neighbours instead of breaking.
+      const lines =
+        points.length < 2
+          ? null
+          : h('polyline', {
+          key: 'line',
           className: 'dsh-tokenlens-intel-line',
-          points: segment.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
+          points: points.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
           fill: 'none',
           stroke: 'currentColor',
           'stroke-width': '1.6',
@@ -10083,8 +10090,7 @@ window.__ModuleLoader__.load({
           'stroke-linejoin': 'round',
           'vector-effect': 'non-scaling-stroke',
           'aria-hidden': 'true',
-        }),
-      )
+        })
       const dots = points.map((point) =>
         h('circle', {
           key: `dot-${point.index}`,
@@ -10096,11 +10102,13 @@ window.__ModuleLoader__.load({
           'aria-hidden': 'true',
         }),
       )
-      const probeLines = probeRuns.map((segment, index) =>
-        h('polyline', {
-          key: `probe-line-${index}`,
+      const probeLines =
+        probeDots.length < 2
+          ? null
+          : h('polyline', {
+          key: 'probe-line',
           className: 'dsh-tokenlens-intel-probe-line',
-          points: segment.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
+          points: probeDots.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
           fill: 'none',
           stroke: '#7a6ff0',
           'stroke-width': '1.4',
@@ -10108,8 +10116,7 @@ window.__ModuleLoader__.load({
           'stroke-linecap': 'round',
           'vector-effect': 'non-scaling-stroke',
           'aria-hidden': 'true',
-        }),
-      )
+        })
       const probeMarks = probeDots.map((point) =>
         h('rect', {
           key: `probe-${point.index}`,

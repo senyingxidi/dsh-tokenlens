@@ -2713,7 +2713,7 @@ test("the header shows today's hourly average for both scores (v1.22.0)", async 
       stats.intelligence.rows[0].hours = {
         [dayKey]: [
           { hour: 9, score: 80, tps: 40, steps: 4 },
-          { hour: 10, score: 90, tps: 41, steps: 4 },
+          { hour: 10, score: 91, tps: 41, steps: 4 },
         ],
       }
       stats.intelligence.probe = {
@@ -2736,10 +2736,10 @@ test("the header shows today's hourly average for both scores (v1.22.0)", async 
   })
   try {
     const tree = await settleDialog(plugin, 'opencode-go')
-    // health: (80 + 90) / 2 = 85, probe: (80 + 90) / 2 = 85.
+    // health: (80 + 91) / 2 = 85.5 — one decimal (v1.23.0); probe: 85.
     assert.equal(
       findElement(tree, (element) => element.props?.['data-intel-score'] !== undefined).props['data-intel-score'],
-      '85',
+      '85.5',
     )
     assert.equal(
       findElement(tree, (element) => element.props?.['data-intel-summary-probe'] !== undefined).props['data-intel-summary-probe'],
@@ -2977,7 +2977,7 @@ test('a configured canary probe shows its score, sparkline and manual button (v1
     const probeBlock = findElement(tree, (element) => element.props?.['data-intel-group'] === 'probe')
     assert.ok(probeBlock, 'the header shows the latest probe score')
     assert.equal(probeBlock.props['data-intel-summary-probe'], '88')
-    assert.match(textOf(probeBlock), /88\s*\/100/)
+    assert.match(textOf(probeBlock), /88(?:\.\d)?\s*\/100/)
     assert.equal(
       findElement(probeBlock, (element) => element.props?.className === 'dsh-tokenlens-intel-score-label'),
       undefined,
