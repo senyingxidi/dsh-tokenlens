@@ -2741,6 +2741,19 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
           { hour: 3, score: 90, tps: 44, ttftSeconds: 2.5, steps: 3 },
         ],
       }
+      // v1.20.1: a probe run with an exact instant lands on the hourly axis too.
+      const probeAt = new Date(2026, 9, 23, 2, 30).toISOString()
+      stats.intelligence.probe = {
+        enabled: true,
+        configured: true,
+        reason: null,
+        setVersion: 'canary-v1',
+        running: false,
+        runsToday: 1,
+        maxRunsPerDay: 1,
+        lastRun: { at: probeAt, score: 77, tokens: 900, error: null, fingerprint: '', items: [] },
+        recent: [{ at: probeAt, score: 77, setVersion: 'canary-v1', tokens: 900, error: null, fingerprint: '', items: [] }],
+      }
       return { ok: true, stats }
     }
     return { ok: true, snapshot: snapshotFixture(payload.providerId) }
@@ -2756,6 +2769,9 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
     assert.equal(findAll(tree, (element) => element.props?.['data-intel-drill'] === 'out').length, 24, 'every hour has a column')
     // v1.20.0: the hourly view is drawn as bars (one per hour with a score).
     assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-bar'] === 'string').length, 2, 'two bars for two scored hours')
+    // v1.20.1: the probe score appears as a violet bar on the same hour axis.
+    assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-probe-bar'] === 'string').length, 1)
+    assert.match(textOf(tree), /探针分/, 'the hourly legend names the probe colour')
     const out = findElement(tree, (element) => element.props?.['data-intel-drill'] === 'out')
     assert.ok(out, 'an hourly bar returns to the daily view')
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-drill-back'] === 'true'), 'a back control renders')

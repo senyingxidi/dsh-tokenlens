@@ -9825,6 +9825,17 @@ window.__ModuleLoader__.load({
           ? drillRequested
           : ''
       const drilled = drillDay === '' ? null : row.hours[drillDay]
+      // v1.20.1: probe runs carry an exact instant, so their score can be placed
+      // on the SAME hourly axis (violet) next to the health bars.
+      const probeByHour = new Map()
+      if (drilled !== null && probe !== null && probe.enabled === true && Array.isArray(probe.recent)) {
+        for (const run of probe.recent) {
+          if (run.score === null || run.at === '') continue
+          if (probe.setVersion !== '' && run.setVersion !== '' && run.setVersion !== probe.setVersion) continue
+          if (localDayOfIso(run.at) !== drillDay) continue
+          probeByHour.set(new Date(run.at).getHours(), run.score)
+        }
+      }
       const days = drilled !== null
         ? Array.from({ length: 24 }, (_, hour) => {
             const slot = drilled.find((item) => item.hour === hour) ?? null
@@ -9833,7 +9844,7 @@ window.__ModuleLoader__.load({
               hour,
               entry: slot === null ? null : { ...slot, day: drillDay },
               score: slot === null ? null : slot.score,
-              probe: null,
+              probe: probeByHour.has(hour) ? probeByHour.get(hour) : null,
             }
           })
         : dayList.map((day) => ({
@@ -9983,13 +9994,31 @@ window.__ModuleLoader__.load({
               h('rect', {
                 key: `bar-${point.index}`,
                 className: 'dsh-tokenlens-intel-bar',
-                x: (point.x - barWidth / 2).toFixed(1),
+                x: (point.x - barWidth * 0.55).toFixed(1),
                 y: point.y.toFixed(1),
-                width: barWidth.toFixed(1),
+                width: (barWidth * 0.5).toFixed(1),
                 height: Math.max(0.5, height - pad - point.y).toFixed(1),
                 rx: '1',
                 fill: 'currentColor',
                 'data-intel-bar': String(point.index),
+                'aria-hidden': 'true',
+              }),
+            )
+      // Violet probe bar sits right of the health bar for the same hour.
+      const probeBars =
+        drilled === null
+          ? null
+          : probeDots.map((point) =>
+              h('rect', {
+                key: `probe-bar-${point.index}`,
+                className: 'dsh-tokenlens-intel-probe-bar',
+                x: (point.x + barWidth * 0.05).toFixed(1),
+                y: point.y.toFixed(1),
+                width: (barWidth * 0.4).toFixed(1),
+                height: Math.max(0.5, height - pad - point.y).toFixed(1),
+                rx: '1',
+                fill: '#7a6ff0',
+                'data-intel-probe-bar': String(point.index),
                 'aria-hidden': 'true',
               }),
             )
@@ -10029,7 +10058,7 @@ window.__ModuleLoader__.load({
         guides,
         crosshair,
         drilled === null ? lines : bars,
-        drilled === null ? probeLines : null,
+        drilled === null ? probeLines : probeBars,
         drilled === null ? dots : null,
         drilled === null ? probeMarks : null,
         hitAreas,
@@ -10163,7 +10192,7 @@ window.__ModuleLoader__.load({
         ),
         // v1.19.6: the probe has no hourly granularity, so its legend would be a
         // lie in the hourly view.
-        probeScores.size === 0 || drilled !== null
+        (drilled === null ? probeScores.size === 0 : probeDots.length === 0)
           ? null
           : h(
               'div',
