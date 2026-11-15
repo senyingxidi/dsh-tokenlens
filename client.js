@@ -10105,7 +10105,15 @@ window.__ModuleLoader__.load({
       // align across the cards.
       const yAxis = h(
         'div',
-        { key: 'y', className: 'dsh-tokenlens-intel-yaxis dsh-tokenlens-speed-yaxis', 'aria-hidden': 'true' },
+        {
+          key: 'y',
+          className: 'dsh-tokenlens-intel-yaxis dsh-tokenlens-speed-yaxis',
+          // v1.20.8: the TPS hourly chart's y-axis column is 58px wide, so the
+          // health hourly plot must reserve the same width or the two plot
+          // areas start at different x.
+          style: drilled === null ? undefined : { width: '58px', minWidth: '58px' },
+          'aria-hidden': 'true',
+        },
         [100, 85, 70, 0].map((value) =>
           h(
             'span',
