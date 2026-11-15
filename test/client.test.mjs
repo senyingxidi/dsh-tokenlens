@@ -2753,10 +2753,27 @@ test('a configured canary probe shows its score, sparkline and manual button (v1
     assert.match(score.props.title, /long-context-12k/)
     // v1.15.0: the probe score is also stated in the header row above the chart.
     // v1.15.1: it uses the same "value /100" treatment as the health score.
-    const probeBlock = findElement(tree, (element) => element.props?.['data-intel-summary-probe'] === '88')
+    // v1.15.2: two groups — health keeps its verdict/delta/days, the probe group
+    // has no leading label and ends with its own trend (`探针 ↓3`).
+    const healthGroup = findElement(tree, (element) => element.props?.['data-intel-group'] === 'health')
+    assert.ok(healthGroup, 'the health group renders')
+    assert.match(textOf(healthGroup), /偏低/)
+    assert.match(textOf(healthGroup), /较前期/)
+    assert.match(textOf(healthGroup), /3 天样本/)
+    const probeBlock = findElement(tree, (element) => element.props?.['data-intel-group'] === 'probe')
     assert.ok(probeBlock, 'the header shows the latest probe score')
-    assert.match(probeBlock.props.className, /dsh-tokenlens-intel-score/, 'same score block as the health score')
+    assert.equal(probeBlock.props['data-intel-summary-probe'], '88')
     assert.match(textOf(probeBlock), /88\s*\/100/)
+    assert.equal(
+      findElement(probeBlock, (element) => element.props?.className === 'dsh-tokenlens-intel-score-label'),
+      undefined,
+      'no leading 探针分 label',
+    )
+    assert.ok(
+      findElement(probeBlock, (element) => typeof element.props?.['data-intel-summary-probe-delta'] === 'string'),
+      'the probe group shows its own trend',
+    )
+    assert.match(textOf(probeBlock), /探针 ↓3/)
     assert.equal(
       findAll(probeBlock, (element) => element.props?.className === 'dsh-tokenlens-intel-score-value').length,
       1,

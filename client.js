@@ -4089,10 +4089,10 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-level.is-low{color:#d05545}
 .dsh-tokenlens-intel-level.is-insufficient{opacity:.75}
 .dsh-tokenlens-intel-aa{border:1px dashed currentColor;border-radius:999px;padding:0 6px;font-size:10px;line-height:16px;white-space:nowrap;opacity:.8}
-/* v1.15.1: the probe score is a second score block, using the same value/unit
-   treatment as the health score; only the small label carries the accent. */
-.dsh-tokenlens-intel-score-label{align-self:center;margin-right:3px;font-size:11px;line-height:1;color:#7a6ff0;white-space:nowrap}
-.dsh-tokenlens-intel-score-probe{padding-left:10px;margin-left:2px;border-left:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24))}
+/* v1.15.2: health and probe are two baseline-aligned groups; a 1px divider
+   separates them and each group keeps its own verdict/trend inside. */
+.dsh-tokenlens-intel-group{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;min-width:0}
+.dsh-tokenlens-intel-group-probe{padding-left:10px;margin-left:2px;border-left:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24))}
 .dsh-tokenlens-intel-bubble{z-index:3;pointer-events:none;max-width:calc(100% - 8px)}
 .dsh-tokenlens-intel-delta,.dsh-tokenlens-intel-days{white-space:nowrap}
 .dsh-tokenlens-intel-models{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
@@ -9261,7 +9261,24 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** Score + level + AA reference + delta + probe, one row above the curve. */
+    /** Probe score trend: latest vs the mean of the previous same-set runs. */
+    function probeTrendOf(probe) {
+      if (probe === null || probe === undefined || !Array.isArray(probe.recent)) return null
+      const scored = probe.recent.filter(
+        (run) => probe.setVersion === '' || run.setVersion === '' || run.setVersion === probe.setVersion,
+      )
+      if (scored.length < 2) return null
+      const earlier = scored.slice(-4, -1)
+      if (earlier.length === 0) return null
+      const latest = scored[scored.length - 1].score
+      return latest - Math.round(earlier.reduce((sum, run) => sum + run.score, 0) / earlier.length)
+    }
+
+    /**
+     * Two clearly separated groups above the curve (v1.15.2):
+     *   - health: score + verdict + its own delta + sample days;
+     *   - probe:  score + its own trend (`探针 ↓12`), with no left label.
+     */
     function buildIntelSummary(row, t, probe) {
       const summary = row.summary
       const delta = summary.delta
@@ -9273,59 +9290,83 @@ window.__ModuleLoader__.load({
             : delta < 0
               ? t('intelDeltaWorse', { delta: Math.abs(delta) })
               : t('intelDeltaSame')
+      const probeScore =
+        probe !== null && probe !== undefined && probe.lastRun !== null ? probe.lastRun.score : null
+      const probeDelta = probeTrendOf(probe)
       return h(
         'div',
         { key: 'summary', className: 'dsh-tokenlens-intel-summary' },
         h(
           'div',
-          { key: 'score', className: 'dsh-tokenlens-intel-score', 'data-intel-score': String(summary.score ?? '') },
-          h('span', { key: 'value', className: 'dsh-tokenlens-intel-score-value' }, summary.score === null ? '—' : String(summary.score)),
-          h('span', { key: 'unit', className: 'dsh-tokenlens-intel-score-unit' }, '/100'),
+          { key: 'health', className: 'dsh-tokenlens-intel-group', 'data-intel-group': 'health' },
+          h(
+            'div',
+            { key: 'score', className: 'dsh-tokenlens-intel-score', 'data-intel-score': String(summary.score ?? '') },
+            h('span', { key: 'value', className: 'dsh-tokenlens-intel-score-value' }, summary.score === null ? '—' : String(summary.score)),
+            h('span', { key: 'unit', className: 'dsh-tokenlens-intel-score-unit' }, '/100'),
+          ),
+          h(
+            'div',
+            { key: 'meta', className: 'dsh-tokenlens-intel-meta' },
+            // The verdict (正常 / 观察 / 偏低) and the sample window belong to the
+            // HEALTH score, so they sit inside this group, right after it.
+            h(
+              'span',
+              {
+                key: 'level',
+                className: `dsh-tokenlens-intel-level is-${summary.level}`,
+                'data-intel-level': summary.level,
+              },
+              t(INTEL_LEVEL_KEYS[summary.level]),
+            ),
+            row.aa === null
+              ? null
+              : h(
+                  'span',
+                  {
+                    key: 'aa',
+                    className: 'dsh-tokenlens-intel-aa',
+                    title: t('intelBaselineTooltip'),
+                    'data-intel-aa': String(row.aa.score),
+                  },
+                  t('intelBaselineScore', { score: row.aa.score }),
+                ),
+            h('span', { key: 'delta', className: 'dsh-tokenlens-intel-delta', 'data-intel-delta': String(delta ?? '') }, deltaText),
+            h('span', { key: 'days', className: 'dsh-tokenlens-intel-days' }, t('intelDays', { n: summary.days })),
+          ),
         ),
-        // v1.15.1: the probe score uses the SAME number + `/100` treatment as the
-        // health score (label small, value at the health-score size), instead of
-        // a dashed chip of a different shape.
-        probe !== null && probe !== undefined && probe.lastRun !== null && probe.lastRun.score !== null
-          ? h(
+        // v1.15.1: same number + `/100` treatment as the health score.
+        // v1.15.2: no leading label; the group ends with the probe's own trend
+        // (`探针 ↓12`), which is the only thing that needs naming here.
+        probeScore === null
+          ? null
+          : h(
               'div',
               {
                 key: 'probe',
-                className: 'dsh-tokenlens-intel-score dsh-tokenlens-intel-score-probe',
-                'data-intel-summary-probe': String(probe.lastRun.score),
+                className: 'dsh-tokenlens-intel-group dsh-tokenlens-intel-group-probe',
+                'data-intel-group': 'probe',
+                'data-intel-summary-probe': String(probeScore),
                 title: t('intelProbeLegend'),
               },
-              h('span', { key: 'label', className: 'dsh-tokenlens-intel-score-label' }, t('intelProbeLegend')),
-              h('span', { key: 'value', className: 'dsh-tokenlens-intel-score-value' }, String(probe.lastRun.score)),
-              h('span', { key: 'unit', className: 'dsh-tokenlens-intel-score-unit' }, '/100'),
-            )
-          : null,
-        h(
-          'div',
-          { key: 'meta', className: 'dsh-tokenlens-intel-meta' },
-          h(
-            'span',
-            {
-              key: 'level',
-              className: `dsh-tokenlens-intel-level is-${summary.level}`,
-              'data-intel-level': summary.level,
-            },
-            t(INTEL_LEVEL_KEYS[summary.level]),
-          ),
-          row.aa === null
-            ? null
-            : h(
-                'span',
-                {
-                  key: 'aa',
-                  className: 'dsh-tokenlens-intel-aa',
-                  title: t('intelBaselineTooltip'),
-                  'data-intel-aa': String(row.aa.score),
-                },
-                t('intelBaselineScore', { score: row.aa.score }),
+              h(
+                'div',
+                { key: 'score', className: 'dsh-tokenlens-intel-score' },
+                h('span', { key: 'value', className: 'dsh-tokenlens-intel-score-value' }, String(probeScore)),
+                h('span', { key: 'unit', className: 'dsh-tokenlens-intel-score-unit' }, '/100'),
               ),
-          h('span', { key: 'delta', className: 'dsh-tokenlens-intel-delta', 'data-intel-delta': String(delta ?? '') }, deltaText),
-          h('span', { key: 'days', className: 'dsh-tokenlens-intel-days' }, t('intelDays', { n: summary.days })),
-        ),
+              probeDelta === null || probeDelta === 0
+                ? null
+                : h(
+                    'span',
+                    {
+                      key: 'trend',
+                      className: `dsh-tokenlens-intel-probe-delta${probeDelta < 0 ? ' is-down' : ' is-up'}`,
+                      'data-intel-summary-probe-delta': String(probeDelta),
+                    },
+                    t(probeDelta < 0 ? 'intelProbeDrop' : 'intelProbeRise', { delta: Math.abs(probeDelta) }),
+                  ),
+            ),
       )
     }
 
