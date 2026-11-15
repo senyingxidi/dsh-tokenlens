@@ -2769,8 +2769,8 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
     assert.equal(findAll(tree, (element) => element.props?.['data-intel-drill'] === 'out').length, 24, 'every hour has a column')
     // v1.20.0: the hourly view is drawn as bars (one per hour with a score).
     assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-bar'] === 'string').length, 2, 'two bars for two scored hours')
-    // v1.20.1: the probe score appears as a violet bar on the same hour axis.
-    assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-probe-bar'] === 'string').length, 1)
+    // v1.20.4: the probe rides on top of the bars as a violet dot, not a second bar.
+    assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-probe-dot'] === 'string').length, 1)
     assert.match(textOf(tree), /探针分/, 'the hourly legend names the probe colour')
     const out = findElement(tree, (element) => element.props?.['data-intel-drill'] === 'out')
     assert.ok(out, 'an hourly bar returns to the daily view')
