@@ -2750,6 +2750,50 @@ test("the header shows today's hourly average for both scores (v1.22.0)", async 
   }
 })
 
+test('the probe headline averages the hourly marks, not the raw runs (v1.22.3)', async () => {
+  const today = new Date()
+  const at = (hour, minute = 0) => new Date(today.getFullYear(), today.getMonth(), today.getDate(), hour, minute).toISOString()
+  const run = (hour, score, minute = 0) => ({
+    at: at(hour, minute),
+    score,
+    setVersion: 'canary-v1',
+    tokens: 900,
+    error: null,
+    fingerprint: '',
+    items: [],
+  })
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.probe = {
+        enabled: true,
+        configured: true,
+        reason: null,
+        setVersion: 'canary-v1',
+        running: false,
+        runsToday: 5,
+        maxRunsPerDay: 6,
+        lastRun: run(12, 100),
+        // 5 runs over 4 hours: 88 / 100 / 88 / 100 (+100 merged into 12:00).
+        recent: [run(9, 88), run(10, 100), run(11, 88), run(12, 100), run(12, 100, 30)],
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    // Marks are 88 / 100 / 88 / 100 → the header shows their average, 94.
+    assert.equal(
+      findElement(tree, (element) => element.props?.['data-intel-summary-probe'] !== undefined).props['data-intel-summary-probe'],
+      '94',
+    )
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('the headline score is the newest day, even when the Host sent an average (v1.18.0)', async () => {
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }

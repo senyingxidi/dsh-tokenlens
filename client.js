@@ -369,9 +369,9 @@ window.__ModuleLoader__.load({
         '当天（{day}）小时级样本的平均分：每小时先按 解码速度 0.4 + 首 token 0.35 + 每请求输出 0.25 求加权比值（各自相对自身历史中位数、封顶 100），再取当天各小时的平均；当天没有小时样本时回退到日分数',
       intelProbeScoreHint:
         '当天探针运行的平均分：12 道固定题全自动判分的加权通过率（0–100），同一题集版本内可比；当天没有运行时回退到最近一次',
-      intelProbeTodayRuns: '今天 {n} 次：{list}',
+      intelProbeTodayRuns: '今天 {n} 个小时刻度：{list}',
       intelHoverProbeAvg: '探针 {score}（{n} 次均）',
-      intelProbeAverage: '均{n}次',
+      intelProbeAverage: '均{n}段',
       intelScoreAsof: '截至 {day}',
       intelDrillTitle: '{day} · 小时级健康分（全天 {daily}，点柱子返回）',
       intelDrillBack: '返回日视图',
@@ -793,9 +793,9 @@ window.__ModuleLoader__.load({
         'Average of today\'s ({day}) hourly samples: each hour scores 0.4 decode speed + 0.35 first token + 0.25 output per request against this model\'s own historical median (capped at 100), then the day averages its hours; falls back to the day score when no hourly samples exist',
       intelProbeScoreHint:
         "Average of today's probe runs: weighted pass rate of 12 fixed, code-graded tasks (0-100), comparable within one question-set version; falls back to the latest run when none ran today",
-      intelProbeTodayRuns: 'today {n} runs: {list}',
+      intelProbeTodayRuns: "today's {n} hourly marks: {list}",
       intelHoverProbeAvg: 'probe {score} (avg of {n})',
-      intelProbeAverage: 'avg of {n}',
+      intelProbeAverage: 'avg of {n} marks',
       intelScoreAsof: 'as of {day}',
       intelDrillTitle: '{day} · hourly health (whole day {daily}, click a bar to go back)',
       intelDrillBack: 'Back to daily',
@@ -9630,9 +9630,22 @@ window.__ModuleLoader__.load({
       )
       const today = localDayOfIso(new Date().toISOString())
       const todayRuns = runs.filter((run) => localDayOfIso(run.at) === today)
+      // v1.22.3: average the HOURLY AVERAGES, not the raw runs. The hourly chart
+      // collapses same-hour runs into one mark, so averaging raw runs would give
+      // a different number from the marks on screen (88/100/88/100 → 94).
+      const byHour = new Map()
+      for (const run of todayRuns) {
+        const hour = new Date(run.at).getHours()
+        const bucket = byHour.get(hour) ?? []
+        bucket.push(run.score)
+        byHour.set(hour, bucket)
+      }
+      const hourAverages = [...byHour.values()].map((scores) =>
+        Math.round(scores.reduce((total, score) => total + score, 0) / scores.length),
+      )
       const score =
-        todayRuns.length > 0
-          ? Math.round(todayRuns.reduce((total, run) => total + run.score, 0) / todayRuns.length)
+        hourAverages.length > 0
+          ? Math.round(hourAverages.reduce((total, value) => total + value, 0) / hourAverages.length)
           : (probe.lastRun?.score ?? null)
       const previousRuns = runs.filter((run) => localDayOfIso(run.at) !== today).slice(-3)
       const previous =
@@ -9642,8 +9655,8 @@ window.__ModuleLoader__.load({
       return {
         score,
         delta: previous === null || score === null ? null : score - previous,
-        todayCount: todayRuns.length,
-        todayScores: todayRuns.map((run) => run.score),
+        todayCount: hourAverages.length,
+        todayScores: hourAverages,
       }
     }
 
