@@ -10157,7 +10157,14 @@ window.__ModuleLoader__.load({
 
     /** One hovered day as a readable line (health and/or probe). */
     function intelReadoutOf(entry, t) {
-      const day = chartDayLabel(entry.day)
+      // v1.19.4: hourly entries carry a synthetic `YYYY-MM-DD|H` key; show the
+      // date plus the hour instead of the raw key.
+      const raw = String(entry.day ?? '')
+      const baseDay = raw.includes('|') ? raw.slice(0, raw.indexOf('|')) : raw
+      const day =
+        Number.isFinite(entry.hour) && entry.hour !== undefined
+          ? `${chartDayLabel(baseDay)} ${String(entry.hour).padStart(2, '0')}:00`
+          : chartDayLabel(entry.day)
       const parts = []
       if (entry.score !== null && entry.score !== undefined) {
         const health = entry.entry ?? {}
