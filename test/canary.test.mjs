@@ -1,0 +1,212 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  CANARY_ITEMS,
+  CANARY_SET_VERSION,
+  cleanReply,
+  firstInteger,
+  parseJsonLoose,
+  runCanary,
+  sameJson,
+  scoreRun,
+} from '../lib/canary.mjs'
+
+/** The reply a perfect model would give for each item. */
+function perfectReply(id) {
+  const primes = []
+  for (let value = 11; value <= 97; value += 1) {
+    if (primes.length >= 20) break
+    let prime = true
+    for (let divisor = 2; divisor * divisor <= value; divisor += 1) {
+      if (value % divisor === 0) {
+        prime = false
+        break
+      }
+    }
+    if (prime) primes.push(value)
+  }
+  switch (id) {
+    case 'exact-string':
+      return 'OK-7742'
+    case 'json-shape':
+      return '{"ok":true,"n":3,"items":["a","b"]}'
+    case 'arithmetic-trap':
+      return '8'
+    case 'weekday':
+      return '星期日'
+    case 'code-output':
+      return '81'
+    case 'caesar':
+      return 'defabc'
+    case 'long-context-3k':
+      return 'PASSKEY-8842'
+    case 'long-context-12k':
+      return 'PASSKEY-1793'
+    case 'stable-sort':
+      return 'apple, banana, cherry, date'
+    case 'stable-repeat':
+      return '7 7 7 7 7 7 7 7 7 7'
+    case 'lazy-count':
+      return primes.join('\n')
+    case 'fingerprint':
+      return '{"model":"test-model","cutoff":"2026-01"}'
+    default:
+      return ''
+  }
+}
+
+test('every canary item has a stable id, a prompt builder and a grader', () => {
+  assert.equal(CANARY_ITEMS.length, 12)
+  assert.equal(CANARY_SET_VERSION, 'canary-v1')
+  for (const item of CANARY_ITEMS) {
+    assert.equal(typeof item.id, 'string')
+    assert.equal(typeof item.build(), 'string')
+    assert.ok(item.build().length > 20)
+    assert.equal(typeof item.grade, 'function')
+    assert.ok(item.samples >= 1 && item.samples <= 3)
+  }
+})
+
+test('a perfect reply passes every item and scores 100', () => {
+  const items = CANARY_ITEMS.map((item) => {
+    const replies = Array.from({ length: item.samples }, () => perfectReply(item.id))
+    const graded = item.grade(replies)
+    return { id: item.id, pass: graded.pass }
+  })
+  assert.deepEqual(
+    items.filter((item) => item.pass === false).map((item) => item.id),
+    [],
+  )
+  assert.equal(scoreRun(items), 100)
+})
+
+test('a wrong reply fails the item and drags the weighted score down', () => {
+  const items = CANARY_ITEMS.map((item) => ({
+    id: item.id,
+    pass: item.id !== 'long-context-12k',
+  }))
+  // long-context-12k carries weight 2 of 16.
+  assert.equal(scoreRun(items), Math.round((14 / 16) * 100))
+  // The fingerprint is recorded but never scored.
+  assert.equal(scoreRun([{ id: 'fingerprint', pass: false }]), null)
+})
+
+test('graders reject near misses instead of accepting them', () => {
+  const byId = Object.fromEntries(CANARY_ITEMS.map((item) => [item.id, item]))
+  assert.equal(byId['exact-string'].grade(['OK-7743']).pass, false)
+  assert.equal(byId['json-shape'].grade(['{"ok":true,"n":3}']).pass, false)
+  assert.equal(byId['arithmetic-trap'].grade(['是 7 颗']).pass, false)
+  assert.equal(byId['weekday'].grade(['星期六']).pass, false)
+  assert.equal(byId['code-output'].grade(['243']).pass, false)
+  assert.equal(byId['caesar'].grade(['defxyz']).pass, false)
+  assert.equal(byId['long-context-3k'].grade(['我不知道']).pass, false)
+  // Self-consistency demands three identical, correct replies.
+  assert.equal(byId['stable-sort'].grade(['apple, banana, cherry, date', 'apple, banana, cherry, date', 'date, cherry, banana, apple']).pass, false)
+  assert.equal(byId['stable-sort'].grade(['apple, banana, cherry, date']).pass, false)
+  // 20 lines of the same prime are not 20 distinct primes.
+  assert.equal(byId['lazy-count'].grade([Array.from({ length: 20 }, () => '11').join('\n')]).pass, false)
+  // 40 lines is a counting failure in the other direction.
+  assert.equal(byId['lazy-count'].grade([Array.from({ length: 40 }, () => '11').join('\n')]).pass, false)
+  assert.equal(byId['fingerprint'].grade(['nope']).pass, false)
+})
+
+test('graders accept the shapes a real model actually returns', () => {
+  const byId = Object.fromEntries(CANARY_ITEMS.map((item) => [item.id, item]))
+  assert.equal(byId['json-shape'].grade(['```json\n{"ok":true,"n":3,"items":["a","b"]}\n```']).pass, true)
+  assert.equal(byId['arithmetic-trap'].grade(['答案是 8']).pass, true)
+  assert.equal(byId['caesar'].grade(['DEFABC']).pass, true)
+  assert.equal(byId['long-context-3k'].grade(['口令是 PASSKEY-8842。']).pass, true)
+  assert.equal(byId['fingerprint'].grade(['{"model":"x","cutoff":"2025-12"}']).pass, true)
+})
+
+test('reply helpers normalize fences, quotes and JSON spans', () => {
+  assert.equal(cleanReply('  "abc"  '), 'abc')
+  assert.equal(cleanReply('```text\ndef\n```'), 'def')
+  assert.equal(firstInteger('答案是 -12 个'), -12)
+  assert.equal(firstInteger('none'), null)
+  assert.deepEqual(parseJsonLoose('前言 {"a":1} 后记'), { a: 1 })
+  assert.equal(parseJsonLoose('not json'), undefined)
+  assert.equal(sameJson({ a: 1, b: [2] }, { b: [2], a: 1 }), true)
+  assert.equal(sameJson({ a: 1 }, { a: 1, b: 2 }), false)
+})
+
+/** A fake endpoint that answers each prompt with its perfect reply. */
+function perfectFetch(calls) {
+  return async (url, init) => {
+    const body = JSON.parse(init.body)
+    const prompt = body.messages[0].content
+    calls.push({ url, model: body.model, temperature: body.temperature })
+    // The builders are deterministic, so the prompt identifies its item exactly.
+    const item = CANARY_ITEMS.find((entry) => prompt === entry.build()) ?? null
+    const reply = item === null ? '' : perfectReply(item.id)
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{ message: { role: 'assistant', content: reply } }],
+        usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+      }),
+    }
+  }
+}
+
+test('runCanary walks all items, counts tokens and scores the set', async () => {
+  const calls = []
+  const run = await runCanary({
+    baseURL: 'https://example.test/v1',
+    apiKey: 'sk-test',
+    model: 'model-x',
+    fetchImpl: perfectFetch(calls),
+    now: () => 1_700_000_000_000,
+  })
+  assert.equal(run.setVersion, 'canary-v1')
+  assert.equal(run.score, 100)
+  assert.equal(run.items.length, 12)
+  assert.equal(run.fingerprint, '{"model":"test-model","cutoff":"2026-01"}')
+  // 12 items, the two stability items sample three times each.
+  assert.equal(calls.length, 16)
+  assert.ok(calls.every((call) => call.model === 'model-x' && call.temperature === 0))
+  assert.equal(run.tokens, 16 * 15)
+  assert.equal(run.startedAt, 1_700_000_000_000)
+})
+
+test('runCanary refuses to guess an endpoint', async () => {
+  await assert.rejects(() => runCanary({ baseURL: '', apiKey: 'k', model: 'm', fetchImpl: perfectFetch([]) }), /probe-unconfigured/)
+})
+
+test('a transport failure aborts the run with the partial items', async () => {
+  let count = 0
+  const failing = async () => {
+    count += 1
+    if (count === 1) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ choices: [{ message: { content: 'OK-7742' } }], usage: { total_tokens: 5 } }),
+      }
+    }
+    return { ok: false, status: 429, text: async () => 'rate limited' }
+  }
+  await assert.rejects(
+    () => runCanary({ baseURL: 'https://x/v1', apiKey: 'k', model: 'm', fetchImpl: failing }),
+    (error) => {
+      assert.equal(error.code, 'probe-http-429')
+      assert.equal(error.partial.length, 1)
+      return true
+    },
+  )
+})
+
+test('the token budget stops the run early instead of overspending', async () => {
+  const calls = []
+  const run = await runCanary({
+    baseURL: 'https://example.test/v1',
+    apiKey: 'sk-test',
+    model: 'model-x',
+    fetchImpl: perfectFetch(calls),
+    budgetTokens: 20,
+  })
+  assert.ok(run.items.length < 12, 'the run stops once the budget is spent')
+  assert.equal(run.items[run.items.length - 1].detail, 'budget')
+  assert.equal(run.score !== null, true)
+})

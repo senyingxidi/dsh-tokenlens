@@ -272,6 +272,19 @@ window.__ModuleLoader__.load({
       intelBaselineScore: 'AA {score}',
       intelBaselineTooltip: 'Artificial Analysis 综合分（只描述模型本身，不描述你的通道）',
       intelModels: '模型',
+      // v1.9.0: the canary probe row.
+      intelProbeTitle: '金丝雀探针',
+      intelProbeOff: '未启用（可选：在你的通道上跑 12 道固定题，产生少量 token 费用）',
+      intelProbeUnconfigured: '未配置可用的推理端点',
+      intelProbeNoModel: '没有可测的模型',
+      intelProbeRun: '立即测一次',
+      intelProbeRunning: '测量中…',
+      intelProbeLast: '{time} · {score}/100',
+      intelProbeNever: '还没有探针记录',
+      intelProbeFailed: '上次失败：{error}',
+      intelProbeRecords: '{n} 次记录',
+      intelProbeHint: '固定题集 + 程序判分，同一题集内分数可跨天比较',
+      intelProbeError: '无法启动：{error}',
       intelOtherProviders: '当前供应商暂无带计时的样本，下面显示其它供应商的模型',
       intelEmpty: '还没有可评估的模型',
       intelEmptyHint: '需要至少 3 天、每天 3 个带计时数据的 step；闲聊式的零散请求不会出现在这里',
@@ -599,6 +612,18 @@ window.__ModuleLoader__.load({
       intelBaselineScore: 'AA {score}',
       intelBaselineTooltip: 'Artificial Analysis composite score (describes the model, not your route)',
       intelModels: 'Models',
+      intelProbeTitle: 'Canary probe',
+      intelProbeOff: 'Off (optional: runs 12 fixed tasks on your route and spends a few tokens)',
+      intelProbeUnconfigured: 'No usable inference endpoint configured',
+      intelProbeNoModel: 'No model to probe',
+      intelProbeRun: 'Measure now',
+      intelProbeRunning: 'Measuring…',
+      intelProbeLast: '{time} · {score}/100',
+      intelProbeNever: 'No probe run yet',
+      intelProbeFailed: 'Last run failed: {error}',
+      intelProbeRecords: '{n} runs',
+      intelProbeHint: 'Fixed task set with code grading; scores compare across days within one set',
+      intelProbeError: 'Could not start: {error}',
       intelOtherProviders: 'No timed samples for the selected provider; showing other providers',
       intelEmpty: 'No model can be scored yet',
       intelEmptyHint: 'Needs at least 3 days with 3 timed steps each; casual one-off requests never show up here',
@@ -1825,9 +1850,43 @@ window.__ModuleLoader__.load({
             .filter((entry) => entry.key !== '')
         : []
       const baseline = raw.baseline !== null && typeof raw.baseline === 'object' ? raw.baseline : {}
+      const probeRaw = raw.probe !== null && typeof raw.probe === 'object' ? raw.probe : null
+      const runOf = (value) =>
+        value !== null && typeof value === 'object'
+          ? {
+              at: stringOrEmpty(value.at),
+              score: num(value.score),
+              tokens: Number.isFinite(value.tokens) ? value.tokens : 0,
+              error: value.error === null || value.error === undefined ? null : stringOrEmpty(value.error) || 'error',
+              fingerprint: stringOrEmpty(value.fingerprint),
+            }
+          : null
+      const probe =
+        probeRaw === null
+          ? null
+          : {
+              enabled: probeRaw.enabled === true,
+              configured: probeRaw.configured === true,
+              reason: stringOrEmpty(probeRaw.reason),
+              providerId: stringOrEmpty(probeRaw.providerId),
+              modelId: stringOrEmpty(probeRaw.modelId),
+              setVersion: stringOrEmpty(probeRaw.setVersion),
+              running: probeRaw.running === true,
+              runsToday: Number.isFinite(probeRaw.runsToday) ? probeRaw.runsToday : 0,
+              maxRunsPerDay: Number.isFinite(probeRaw.maxRunsPerDay) ? probeRaw.maxRunsPerDay : 1,
+              lastRun: runOf(probeRaw.lastRun),
+              recent: Array.isArray(probeRaw.recent)
+                ? probeRaw.recent
+                    .filter((entry) => entry !== null && typeof entry === 'object' && Number.isFinite(entry.score))
+                    .slice(-20)
+                    .map((entry) => ({ at: stringOrEmpty(entry.at), score: entry.score }))
+                : [],
+              error: probeRaw.error === null || probeRaw.error === undefined ? null : stringOrEmpty(probeRaw.error) || 'error',
+            }
       return {
         enabled: raw.enabled !== false,
         attribution: stringOrEmpty(raw.attribution) || 'Artificial Analysis',
+        probe,
         baseline: {
           available: baseline.available === true,
           hasKey: baseline.hasKey === true,
@@ -2326,6 +2385,10 @@ window.__ModuleLoader__.load({
         // day index its curve is hovered on.
         intelModel: null,
         intelHover: null,
+        // v1.9.0: a manual canary run is in flight (the Host runs it in the
+        // background, so this only disables the button while polling).
+        probeInFlight: false,
+        probeError: null,
         // v1.2.0 chart drill-down: the clicked day whose 0..23 hour histogram
         // is charted instead of the daily trend, or null (daily trend).
         chartDay: null,
@@ -2614,6 +2677,43 @@ window.__ModuleLoader__.load({
         statsPhase: 'error',
       })
       return { kind: 'transport' }
+    }
+
+    /**
+     * Ask the Host to start one canary run, then re-read statistics until the
+     * run appears (v1.9.0).
+     *
+     * The Host answers immediately and runs in the background because a full
+     * set takes tens of seconds; polling stops as soon as the probe reports it is
+     * no longer running, and gives up after six minutes so a dead endpoint cannot
+     * spin forever.
+     */
+    async function requestProbeRun() {
+      if (store.get().probeInFlight === true) return
+      store.set({ probeInFlight: true, probeError: null })
+      try {
+        const data = await call({ action: 'probeRun' })
+        if (data === null || typeof data !== 'object' || data.ok !== true) {
+          store.set({ probeError: normalizeError(data?.error) })
+          return
+        }
+        if (data.started !== true) {
+          store.set({
+            probeError: { code: String(data.reason ?? 'probe'), message: `probe not started: ${String(data.reason ?? 'unknown')}` },
+          })
+          return
+        }
+        for (let attempt = 0; attempt < 90; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 4000))
+          const result = await requestStats({ fresh: true })
+          const probe = store.get().stats?.intelligence?.probe ?? null
+          if (result.kind === 'ok' && probe !== null && probe.running !== true) return
+        }
+      } catch (error) {
+        store.set({ probeError: transportError(error) })
+      } finally {
+        store.set({ probeInFlight: false })
+      }
     }
 
     // ---------------------------------------------------------------------
@@ -3780,6 +3880,14 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-signal-value{color:var(--dsw-alias-label-secondary,currentColor);font-variant-numeric:tabular-nums}
 .dsh-tokenlens-intel-signal-base{opacity:.75;font-variant-numeric:tabular-nums}
 .dsh-tokenlens-intel-hint{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1.45}
+/* v1.9.0: the canary probe row. */
+.dsh-tokenlens-intel-probe{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0;border-top:1px dashed var(--dsw-alias-border-subtle,rgba(127,127,127,.24));padding-top:6px;margin-top:2px}
+.dsh-tokenlens-intel-probe-title{color:var(--dsw-alias-label-secondary,currentColor);font-size:11px;font-weight:600;white-space:nowrap}
+.dsh-tokenlens-intel-probe-score{color:var(--dsw-alias-label-secondary,currentColor);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dsh-tokenlens-intel-probe-records{color:var(--dsw-alias-label-tertiary);font-size:10px;white-space:nowrap}
+.dsh-tokenlens-intel-probe .dsh-tokenlens-link-button{padding:0;font-size:11px}
+.dsh-tokenlens-intel-spark{width:96px;height:14px;flex:0 0 auto;color:#2e9e5b;opacity:.85}
+.dsh-tokenlens-intel-probe .dsh-tokenlens-intel-hint{flex:1 1 100%;min-width:0}
 @media (max-width:680px){.dsh-tokenlens-chart-layout-row>*{flex-basis:100%!important}}
 .dsh-tokenlens-details-charts{min-width:0}
 /* Data-mode 明细: three FULL-WIDTH blocks stacked vertically (v0.30.0 layout). */
@@ -8825,6 +8933,107 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * The optional canary-probe row (v1.9.0).
+     *
+     * Three states: off (opt-in, explains the cost), enabled but unresolvable
+     * (names the missing piece), and ready (last score, a sparkline of recent
+     * runs, and a manual "measure now").
+     */
+    function buildIntelProbe(probe, state, t) {
+      if (probe === null) return null
+      const title = h('span', { key: 'title', className: 'dsh-tokenlens-intel-probe-title' }, t('intelProbeTitle'))
+      const hint = (text) => h('span', { key: 'hint', className: 'dsh-tokenlens-intel-hint' }, text)
+      if (probe.enabled !== true) {
+        return h(
+          'div',
+          { key: 'probe', className: 'dsh-tokenlens-intel-probe', 'data-intel-probe': 'off' },
+          title,
+          hint(t('intelProbeOff')),
+        )
+      }
+      if (probe.configured !== true) {
+        return h(
+          'div',
+          { key: 'probe', className: 'dsh-tokenlens-intel-probe', 'data-intel-probe': 'unconfigured' },
+          title,
+          hint(probe.reason === 'no-model' ? t('intelProbeNoModel') : t('intelProbeUnconfigured')),
+        )
+      }
+      const last = probe.lastRun
+      const scoreText =
+        last === null
+          ? t('intelProbeNever')
+          : last.score === null
+            ? t('intelProbeFailed', { error: String(last.error ?? 'error') })
+            : t('intelProbeLast', { time: formatClock(last.at), score: String(last.score) })
+      const busy = probe.running === true || state.probeInFlight === true
+      const error = state.probeError === null || state.probeError === undefined
+        ? null
+        : t('intelProbeError', { error: String(state.probeError.code ?? 'error') })
+      return h(
+        'div',
+        { key: 'probe', className: 'dsh-tokenlens-intel-probe', 'data-intel-probe': 'ready' },
+        title,
+        buildIntelSpark(probe.recent),
+        h('span', { key: 'score', className: 'dsh-tokenlens-intel-probe-score', 'data-intel-probe-score': String(last?.score ?? '') }, scoreText),
+        h(
+          'button',
+          {
+            key: 'run',
+            type: 'button',
+            className: 'dsh-tokenlens-link-button',
+            'data-intel-probe-run': 'true',
+            disabled: busy,
+            onClick: () => {
+              void requestProbeRun()
+            },
+          },
+          busy ? t('intelProbeRunning') : t('intelProbeRun'),
+        ),
+        probe.recent.length > 0
+          ? h('span', { key: 'records', className: 'dsh-tokenlens-intel-probe-records' }, t('intelProbeRecords', { n: probe.recent.length }))
+          : null,
+        error === null ? null : hint(error),
+        hint(t('intelProbeHint')),
+      )
+    }
+
+    /** The recent probe scores as a tiny line (v1.9.0); hidden below two runs. */
+    function buildIntelSpark(recent) {
+      if (!Array.isArray(recent) || recent.length < 2) return null
+      const width = 96
+      const height = 14
+      const pad = 1
+      const scores = recent.map((entry) => entry.score)
+      const min = Math.min(...scores)
+      const max = Math.max(...scores)
+      const span = max - min || 1
+      const stepX = (width - pad * 2) / (scores.length - 1)
+      const points = scores
+        .map((score, index) => `${(pad + stepX * index).toFixed(1)},${(height - pad - ((score - min) / span) * (height - pad * 2)).toFixed(1)}`)
+        .join(' ')
+      return h(
+        'svg',
+        {
+          key: 'spark',
+          className: 'dsh-tokenlens-intel-spark',
+          viewBox: `0 0 ${width} ${height}`,
+          preserveAspectRatio: 'none',
+          'aria-hidden': 'true',
+          'data-intel-spark': String(scores.length),
+        },
+        h('polyline', {
+          key: 'line',
+          points,
+          fill: 'none',
+          stroke: 'currentColor',
+          'stroke-width': '1.4',
+          'vector-effect': 'non-scaling-stroke',
+        }),
+      )
+    }
+
+    /**
      * The model health card (v1.8.0).
      *
      * Scoped to the selected provider when that provider has rows, otherwise the
@@ -8886,6 +9095,8 @@ window.__ModuleLoader__.load({
       children.push(buildIntelPlot(active, state, t))
       const signals = buildIntelSignals(active, t)
       if (signals !== null) children.push(signals)
+      const probeRow = buildIntelProbe(intelligence.probe, state, t)
+      if (probeRow !== null) children.push(probeRow)
       children.push(h('div', { key: 'hint', className: 'dsh-tokenlens-intel-hint' }, t('intelHint')))
       return h(
         'div',

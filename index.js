@@ -24,6 +24,8 @@ import { DEFAULT_KEY_REF, dshHomeOf, resolveApiKey } from './lib/key-source.mjs'
 import { createUsageStats } from './lib/usage-stats.mjs'
 import { buildIntelligence } from './lib/intelligence.mjs'
 import { createAaBaseline } from './lib/aa-baseline.mjs'
+import { CANARY_BASE_URLS, CANARY_SET_VERSION, runCanary } from './lib/canary.mjs'
+import { appendCanaryRun, defaultCanaryFile, loadCanaryRuns, normalizeRun } from './lib/canary-store.mjs'
 import {
   DEFAULT_SETTINGS,
   DETAILS_DEFAULTS,
@@ -74,6 +76,8 @@ export const ACTIONS = [
   'customProviderSave',
   'customProviderDelete',
   'updateCheck',
+  // v1.9.0: manual "measure now" for the canary probe.
+  'probeRun',
 ]
 
 /** The tool-facing subset (a model has no reason to announce a browser). */
@@ -86,7 +90,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.8.0'
+export const PLUGIN_VERSION = '1.9.0'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -151,6 +155,22 @@ const DEFAULTS = {
       apiKey: '',
       apiKeyRef: 'AA_API_KEY',
       maxModels: 4,
+      // v1.9.0: the canary probe. OFF by default because it spends the user's
+      // tokens; enabling it is an explicit opt-in through the profile config.
+      probe: {
+        enabled: false,
+        providerId: '',
+        modelId: '',
+        baseURL: '',
+        apiKey: '',
+        apiKeyRef: '',
+        intervalHours: 24,
+        maxRunsPerDay: 1,
+        // Replies per self-consistency item (2-3); other items are asked once.
+        samples: 3,
+        timeoutMs: 90_000,
+        budgetTokens: 120_000,
+      },
     },
   },
   providers: {},
@@ -265,9 +285,37 @@ export function normalize(raw) {
         maxModels: Number.isSafeInteger(intelligenceRaw.maxModels) && intelligenceRaw.maxModels > 0
           ? Math.min(8, intelligenceRaw.maxModels)
           : DEFAULTS.stats.intelligence.maxModels,
+        probe: normalizeProbe(intelligenceRaw.probe),
       },
     },
     providers,
+  }
+}
+
+/**
+ * The canary probe config (v1.9.0).
+ *
+ * Every field is optional. Empty `providerId` / `modelId` mean "the busiest
+ * local model"; empty `baseURL` falls back to the known inference host for that
+ * provider; empty key fields reuse the provider's own credential reference.
+ */
+function normalizeProbe(raw) {
+  const value = raw !== null && typeof raw === 'object' ? raw : {}
+  const probe = DEFAULTS.stats.intelligence.probe
+  const text = (input, fallback) => (typeof input === 'string' ? input.trim() : fallback)
+  const positive = (input, fallback) => (Number.isSafeInteger(input) && input > 0 ? input : fallback)
+  return {
+    enabled: value.enabled === true,
+    providerId: text(value.providerId, probe.providerId),
+    modelId: text(value.modelId, probe.modelId),
+    baseURL: text(value.baseURL, probe.baseURL),
+    apiKey: text(value.apiKey, probe.apiKey),
+    apiKeyRef: text(value.apiKeyRef, probe.apiKeyRef),
+    intervalHours: Math.min(24 * 30, positive(value.intervalHours, probe.intervalHours)),
+    maxRunsPerDay: Math.min(24, positive(value.maxRunsPerDay, probe.maxRunsPerDay)),
+    samples: Math.min(3, Math.max(2, positive(value.samples, probe.samples))),
+    timeoutMs: Math.min(300_000, positive(value.timeoutMs, probe.timeoutMs)),
+    budgetTokens: Math.min(1_000_000, positive(value.budgetTokens, probe.budgetTokens)),
   }
 }
 
@@ -1512,12 +1560,198 @@ export function apply(ctx, rawConfig) {
    * (cheap until used); it only touches the network when a key is configured and
    * the on-disk snapshot is older than a day.
    */
+  const statsHome = config.stats.dshHome !== '' ? config.stats.dshHome : dshHomeOf(process.env)
   const aaBaseline = createAaBaseline({
-    dshHome: config.stats.dshHome !== '' ? config.stats.dshHome : dshHomeOf(process.env),
+    dshHome: statsHome,
     config: config.stats.intelligence,
     env: process.env,
     log: { warn: (message) => log('warn', message) },
   })
+
+  /**
+   * The canary probe runtime (v1.9.0): on-disk history plus one in-flight run.
+   *
+   * A probe spends the user's tokens, so nothing runs unless the config opts in
+   * and the endpoint/model/credential all resolve. The scheduler is lazy: it is
+   * consulted when the dialog asks for statistics, not on a timer of its own.
+   */
+  const canaryFile = defaultCanaryFile(statsHome)
+  const canary = {
+    file: canaryFile,
+    runs: loadCanaryRuns(canaryFile, 60),
+    running: false,
+    pending: null,
+    lastError: null,
+    lastAttemptAt: 0,
+  }
+
+  /** The local `YYYY-MM-DD` of an ISO instant (the plan's calendar day). */
+  function localDayOf(iso) {
+    const date = new Date(iso)
+    if (Number.isNaN(date.getTime())) return ''
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  }
+
+  /** Successful runs recorded on the local day `now` falls in. */
+  function probeRunsToday(now = Date.now()) {
+    const today = localDayOf(new Date(now).toISOString())
+    return canary.runs.filter((run) => run.score !== null && localDayOf(run.at) === today).length
+  }
+
+  /**
+   * Which endpoint/model/credential the probe would use, and why it cannot.
+   *
+   * Default target = the busiest local model, because that is the one the user
+   * actually consumes; `providerId`/`modelId`/`baseURL` in the config override it.
+   */
+  function probePlan(stats) {
+    const probe = config.stats.intelligence.probe
+    const models = Array.isArray(stats?.models) ? stats.models : []
+    const first = models.find((row) => typeof row?.key === 'string' && row.key.includes('/')) ?? null
+    const firstProvider = first === null ? '' : first.key.slice(0, first.key.indexOf('/'))
+    const providerId = probe.providerId !== '' ? probe.providerId : firstProvider
+    let modelId = probe.modelId
+    if (modelId === '') {
+      const sameProvider = models.find((row) => typeof row?.key === 'string' && row.key.startsWith(`${providerId}/`))
+      modelId = sameProvider === undefined ? '' : sameProvider.key.slice(providerId.length + 1)
+    }
+    const baseURL = probe.baseURL !== '' ? probe.baseURL : (CANARY_BASE_URLS[providerId] ?? '')
+    const providerConfig = config.providers[providerId] ?? {}
+    const apiKey = probe.apiKey !== '' ? probe.apiKey : (providerConfig.apiKey ?? '')
+    const apiKeyRef = probe.apiKeyRef !== '' ? probe.apiKeyRef : (providerConfig.apiKeyRef ?? '')
+    const reason =
+      probe.enabled !== true
+        ? 'disabled'
+        : providerId === '' || modelId === ''
+          ? 'no-model'
+          : baseURL === ''
+            ? 'no-endpoint'
+            : null
+    return {
+      enabled: probe.enabled === true,
+      configured: reason === null,
+      reason,
+      providerId,
+      modelId,
+      baseURL,
+      apiKey,
+      apiKeyRef,
+      probe,
+    }
+  }
+
+  /** The wire description of the probe state (no secrets). */
+  function probeStatus(stats) {
+    const plan = probePlan(stats)
+    const last = canary.runs.length === 0 ? null : canary.runs[canary.runs.length - 1]
+    return {
+      enabled: plan.enabled,
+      configured: plan.configured,
+      reason: plan.reason,
+      providerId: plan.providerId,
+      modelId: plan.modelId,
+      setVersion: CANARY_SET_VERSION,
+      running: canary.running,
+      runsToday: probeRunsToday(),
+      maxRunsPerDay: plan.probe.maxRunsPerDay,
+      intervalHours: plan.probe.intervalHours,
+      lastRun:
+        last === null
+          ? null
+          : { at: last.at, score: last.score, tokens: last.tokens, error: last.error, fingerprint: last.fingerprint },
+      recent: canary.runs
+        .filter((run) => run.score !== null)
+        .slice(-20)
+        .map((run) => ({ at: run.at, score: run.score })),
+      error: canary.lastError,
+    }
+  }
+
+  /** Start one probe in the background; returns immediately. */
+  async function startProbe(stats) {
+    if (canary.running) return { started: false, reason: 'running' }
+    const plan = probePlan(stats)
+    if (!plan.configured) return { started: false, reason: plan.reason }
+    canary.running = true
+    canary.lastAttemptAt = Date.now()
+    canary.pending = (async () => {
+      try {
+        const key = await resolveApiKey({
+          config: { apiKey: plan.apiKey, apiKeyRef: plan.apiKeyRef },
+          credentials: ctx.get('credentials'),
+          env: process.env,
+        })
+        if (typeof key.value !== 'string' || key.value.trim() === '') {
+          throw new UsageError('missing-key', `no credential resolved for ${plan.providerId}`, { retryable: false })
+        }
+        const result = await runCanary({
+          baseURL: plan.baseURL,
+          apiKey: key.value,
+          model: plan.modelId,
+          timeoutMs: plan.probe.timeoutMs,
+          budgetTokens: plan.probe.budgetTokens,
+          samples: plan.probe.samples,
+        })
+        const run = normalizeRun({
+          at: new Date(result.finishedAt).toISOString(),
+          providerId: plan.providerId,
+          model: plan.modelId,
+          setVersion: result.setVersion,
+          score: result.score,
+          tokens: result.tokens,
+          fingerprint: result.fingerprint ?? '',
+          items: result.items,
+        })
+        if (run !== null) {
+          appendCanaryRun(canary.file, run)
+          canary.runs = loadCanaryRuns(canary.file, 60)
+        }
+        canary.lastError = null
+        noteStatus('probe', { at: run?.at ?? null, score: run?.score ?? null, tokens: run?.tokens ?? 0 })
+        return run
+      } catch (error) {
+        canary.lastError = String(error?.code ?? error?.message ?? error)
+        const partial = Array.isArray(error?.partial) ? error.partial : []
+        appendCanaryRun(canary.file, {
+          at: new Date().toISOString(),
+          providerId: plan.providerId,
+          model: plan.modelId,
+          setVersion: CANARY_SET_VERSION,
+          score: null,
+          error: canary.lastError,
+          tokens: 0,
+          items: partial,
+        })
+        canary.runs = loadCanaryRuns(canary.file, 60)
+        warn(`canary probe failed: ${canary.lastError}`)
+        return null
+      } finally {
+        canary.running = false
+        canary.pending = null
+      }
+    })()
+    return { started: true }
+  }
+
+  /**
+   * Run a probe when it is due: opted in, resolvable, inside the daily budget and
+   * interval, and at least 30 minutes after the previous attempt (so a broken
+   * endpoint is not retried on every dialog open).
+   */
+  function maybeRunProbe(stats) {
+    if (canary.running) return
+    const plan = probePlan(stats)
+    if (!plan.configured) return
+    const now = Date.now()
+    if (now - canary.lastAttemptAt < 30 * 60_000) return
+    // The interval is measured from the last SUCCESSFUL run: a failed attempt
+    // must not block the rest of the day, only the 30-minute backoff above.
+    const lastSuccess = [...canary.runs].reverse().find((run) => run.score !== null) ?? null
+    const lastAt = lastSuccess === null ? Number.NaN : Date.parse(lastSuccess.at)
+    if (Number.isFinite(lastAt) && now - lastAt < plan.probe.intervalHours * 3600_000) return
+    if (probeRunsToday(now) >= plan.probe.maxRunsPerDay) return
+    void startProbe(stats)
+  }
 
   /** Token statistics for the dialog: today + all-time totals. */
   /**
@@ -1687,19 +1921,25 @@ export function apply(ctx, rawConfig) {
       void aaBaseline.refreshIfStale().catch(() => {})
     }
     try {
+      // One lazy scheduler tick: a due probe starts in the background and the
+      // request below still answers immediately with the previous history.
+      maybeRunProbe(stats)
       const snapshot = aaBaseline.snapshot()
       return {
         ...stats,
-        intelligence: buildIntelligence({
-          enabled: true,
-          modelSpeed: stats.modelSpeed,
-          models: stats.models,
-          aaModels: Array.isArray(snapshot?.models) ? snapshot.models : [],
-          // `hasKey` is not a secret: it lets the card distinguish "not
-          // configured" from "configured but the refresh failed".
-          baseline: { ...aaBaseline.status(), hasKey: aaBaseline.hasKey() },
-          maxModels: config.stats.intelligence.maxModels,
-        }),
+        intelligence: {
+          ...buildIntelligence({
+            enabled: true,
+            modelSpeed: stats.modelSpeed,
+            models: stats.models,
+            aaModels: Array.isArray(snapshot?.models) ? snapshot.models : [],
+            // `hasKey` is not a secret: it lets the card distinguish "not
+            // configured" from "configured but the refresh failed".
+            baseline: { ...aaBaseline.status(), hasKey: aaBaseline.hasKey() },
+            maxModels: config.stats.intelligence.maxModels,
+          }),
+          probe: probeStatus(stats),
+        },
       }
     } catch (error) {
       warn(`model health scoring failed: ${String(error?.message ?? error)}`)
@@ -1800,6 +2040,14 @@ export function apply(ctx, rawConfig) {
             enabled: config.stats.intelligence.enabled,
             hasKey: aaBaseline.hasKey(),
             baseline: aaBaseline.status(),
+            probe: {
+              enabled: config.stats.intelligence.probe.enabled,
+              reason: config.stats.intelligence.probe.enabled ? null : 'disabled',
+              runs: canary.runs.length,
+              running: canary.running,
+              lastError: canary.lastError,
+              file: canary.file,
+            },
           },
           harnesses: { ...config.stats.harnesses },
           zcode: { dbPath: config.stats.zcode.dbPath },
@@ -2053,6 +2301,24 @@ export function apply(ctx, rawConfig) {
         return json(await get(requestProvider(body), { force: true }))
       }
       if (action === 'stats') return json(await getStats({ fresh: body?.fresh === true }))
+      if (action === 'probeRun') {
+        // Answers immediately: the run itself continues in the background and
+        // shows up in the next stats payload (the card polls while it runs).
+        if (statsService === null) {
+          return json({
+            ok: false,
+            error: { code: 'stats-unavailable', message: 'token statistics are disabled', retryable: false },
+          })
+        }
+        const current = await statsService.get({})
+        const outcome = await startProbe(current)
+        return json({
+          ok: true,
+          started: outcome.started === true,
+          reason: outcome.reason ?? null,
+          probe: probeStatus(current),
+        })
+      }
       if (action === 'providers') return json(await providersPayload())
       if (action === 'updateCheck') return json({ ok: true, update: await runUpdateCheck() })
       if (action === 'customProviderSave') {

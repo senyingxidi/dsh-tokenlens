@@ -136,6 +136,12 @@ The card at the bottom of the dialog does not test intelligence — it answers "
 - **Optional public baseline**: set `stats.intelligence.apiKeyRef` (default `AA_API_KEY`) to fetch [Artificial Analysis](https://artificialanalysis.ai/)' free model list at most once a day and show an `AA xx.x` badge after an exact name/slug match. Their free tier allows 100 requests per 24 h; attribution is required by their [Data API terms](https://artificialanalysis.ai/data-api/docs). The score describes the model itself, not your route, so it never enters the health axis.
 - **No extra spend**: the card reads existing logs only — no probe requests are sent, and conversation contents are never inspected.
 
+### Canary probe (v1.9.0, opt-in, off by default)
+
+Passive signals cannot tell you that your route swapped in a weaker model. The probe sends twelve fixed tasks through your own endpoint and grades them with code (no LLM judge, and generated code is never executed): exact strings, a JSON shape, an arithmetic trap, a weekday calculation, a code-output question, a Caesar shift, two long-context passkeys (3k and 12k tokens of filler), two self-consistency questions asked three times, a "list 20 two-digit primes" laziness check, and a recorded (unscored) model fingerprint.
+
+One run is 12–16 requests (~15k–20k tokens), capped by a daily count, a per-run token budget and a 30-minute failure backoff. Results append to `$DSH_HOME/dsh-tokenlens/canary.jsonl` and the card shows the last score, a sparkline of recent runs and a "measure now" button. Enable it explicitly with `stats.intelligence.probe.enabled: true`; built-in endpoints exist only for deepseek / openrouter / moonshot / siliconflow / stepfun, anything else needs an explicit `baseURL`.
+
 ## Privacy and security
 
 - **Read-only**: only local session logs and harness databases are read; SQLite is opened read-only and only token counters, timestamps and provider / model fields are queried — never message contents.
@@ -154,7 +160,7 @@ The card at the bottom of the dialog does not test intelligence — it answers "
 
 ## Development
 
-Node.js ≥ 24, zero runtime dependencies: `node --test` runs the 412 tests.
+Node.js ≥ 24, zero runtime dependencies: `node --test` runs the 427 tests.
 
 Release: `node scripts/bump-version.mjs <version> "<note>"` updates `package.json`, `PLUGIN_VERSION` and `CHANGELOG.md`; see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 

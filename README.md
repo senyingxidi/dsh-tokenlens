@@ -290,6 +290,15 @@ Control Key 是 **Open Design 桌面端/CLI 登录时写入本机的会话凭据
         apiKey: ''                      # 留空则读 apiKeyRef 指定的环境变量
         apiKeyRef: AA_API_KEY           # Artificial Analysis 免费 Key（可选，仅用于公开基线）
         maxModels: 4                    # 卡片里最多列几个模型
+        probe:                          # v1.9.0 金丝雀探针（默认关闭，会花你自己的 token）
+          enabled: false
+          providerId: ''                # 空 = 本机用量最高的模型
+          modelId: ''                   # 空 = 该供应商用量最高的模型
+          baseURL: ''                   # 空 = 内置推理端点（仅 deepseek/openrouter/moonshot/siliconflow/stepfun）
+          intervalHours: 24
+          maxRunsPerDay: 1
+          samples: 3
+          budgetTokens: 120000
     providers:                          # 按供应商覆盖（合并到内置默认值上）
       opencode-go: { enabled: true, apiKeyRef: OPENCODE_GO_API_KEY }
       commandcode: { enabled: true, apiKeyRef: COMMANDCODE_API_KEY }
@@ -413,6 +422,41 @@ Control Key 是 **Open Design 桌面端/CLI 登录时写入本机的会话凭据
 - 判定全部是「相对自己」，任务类型剧变（长文改短问答）会出现正常波动；
 - 未配置 AA Key 时卡片照常工作，只是没有公开基线徽标。
 
+## 金丝雀探针（v1.9.0，默认关闭）
+
+被动信号只能看「行为变了没有」，抓不到**被换成更弱的模型**或**偷偷降低推理力度**。探针用一套固定的 12 道题，通过你自己的通道实打实跑一次，全部由代码判分：
+
+| 类别 | 题目 | 判分 |
+|---|---|---|
+| 指令遵循 | 只输出 `OK-7742` / 只输出指定 JSON | 精确匹配、JSON 结构 |
+| 算术与推理 | 糖果题、星期推算 | 数字/文字精确匹配 |
+| 代码 | 代码输出、Caesar 移位 | 精确匹配（**不执行模型生成的代码**） |
+| 长上下文 | 3k / 12k token 无关文本中埋口令 | 是否复述出口令 |
+| 自一致性 | 同题 3 次（排序、重复数字） | 3 次是否完全一致且正确 |
+| 抗变懒 | 列出 20 个不同的两位质数 | 行数 + 是否全为质数 + 是否去重 |
+| 指纹 | 模型自述名称与训练截止 | **只记录不计分**，两次不同即提示通道变了 |
+
+- 判分不用 LLM 当裁判：裁判模型自己也可能降智，程序判分没有这个问题。
+- 一次运行 12–16 个请求、约 **1.5–2 万 token**；每天最多 1 次、有单次 token 预算上限、失败后 30 分钟退避。
+- 记录写 `$DSH_HOME/dsh-tokenlens/canary.jsonl`（保留最近 400 条），卡片显示上次分数、最近 20 次 sparkline 和「立即测一次」。
+- 题集版本 `canary-v1` 会写进每条记录：以后换题，曲线自动分段，不会把两套题混成一条线。
+
+开启方式（profile patch）：
+
+```yaml
+stats:
+  intelligence:
+    probe:
+      enabled: true          # 会花你自己的 token
+      providerId: deepseek   # 空 = 本机用量最高的模型
+      modelId: deepseek-v4.1-flash
+      baseURL: ''            # 空 = 内置端点；其它供应商必须显式填写
+      intervalHours: 24
+      maxRunsPerDay: 1
+```
+
+边界：只发送这 12 道固定题，**不读你的对话内容**；Key 只发给你配置的 `baseURL`；不执行模型返回的任何代码。内置推理端点只覆盖 deepseek / openrouter / moonshot / siliconflow / stepfun，其余供应商请显式配置 `baseURL`（插件不会猜地址、不会乱发请求）。
+
 ## 架构
 
 ```
@@ -475,12 +519,13 @@ Host 半注册 `tokenlens_usage`，参数 `action`（默认 `snapshot`）与可�
 - 多个 composer 同时挂载时，详情对话框只归属发起点击的会话。
 - 模型健康曲线是**行为信号**（速度 / 首 token / 每请求输出），不是智力测验：任务类型剧变、网络抖动、供应商临时限流都会让分数波动。判定阈值（≥85 正常、70–84 观察、<70 偏低）刻意保守，只用于提示「值得复测」，不能作为任何形式的模型质量结论。
 - 公开基线（Artificial Analysis 免费档）只评模型本体、有更新延迟，且免费档没有历史序列；插件靠每天落盘一次快照累积曲线，因此换模型名或换供应商后曲线会重新开始。
+- 金丝雀探针同样不是智力测验：12 道题只覆盖指令遵循、基础推理、短代码、长上下文与一致性，分数下降说明「值得复测」，不构成模型质量的定论；题集变化后旧分数不可直接比较（记录里带题集版本）。
 
 **商标声明**：OpenCode、Command Code、DeepSeek、ZCode、WorkBuddy、CodeBuddy、Qoder 等名称与商标归各自权利人所有。本插件为独立第三方项目，与上述公司无关联，也未获得其背书。
 
 ## 验证
 
-- `node --test`：**412 个自动化用例**，覆盖 Host 数据层、供应商适配器（含小米 MiMo 控制台 Cookie 适配器、Command Code 月度额度反推）、统计折叠、各 harness 读取、Design Plan 周期账本与额度计价、TPS 速度序列、模型健康评分与 AA 基线匹配、窗口锚点切片、工作区自动识别、插件集成与浏览器端渲染 / 交互。
+- `node --test`：**427 个自动化用例**，覆盖 Host 数据层、供应商适配器（含小米 MiMo 控制台 Cookie 适配器、Command Code 月度额度反推）、统计折叠、各 harness 读取、Design Plan 周期账本与额度计价、TPS 速度序列、模型健康评分与 AA 基线匹配、窗口锚点切片、工作区自动识别、插件集成与浏览器端渲染 / 交互。
 - 在真实环境中验证过 **5 个 harness** 的数据源；本机统计与独立的 SQLite 查询、独立的日志解析逐项对账（差额为 0），跨 harness 合并与供应商映射算术自洽。
 - 供应商接口按各官方文档与参考客户端行为验证；未配置凭据时 chip 静默隐藏，接口异常时按可重试错误降级。
 
@@ -491,7 +536,7 @@ Host 半注册 `tokenlens_usage`，参数 `action`（默认 `snapshot`）与可�
 ```powershell
 git clone https://github.com/senyingxidi/dsh-tokenlens.git
 cd dsh-tokenlens
-node --test        # 412 个用例
+node --test        # 427 个用例
 ```
 
 本地联调安装方式见[方式 C](#方式-c本地开发从源码-link)。

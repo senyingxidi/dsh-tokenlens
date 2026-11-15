@@ -98,6 +98,27 @@
             apiKeyRef: 'AA_API_KEY'
             # How many models the card may list (1-8).
             maxModels: 4
+            # v1.9.0: the canary probe. OFF by default: it spends YOUR tokens
+            # (about 15k-20k per run) on the route below. Opt in explicitly.
+            probe:
+              enabled: false
+              # Empty = the busiest local model and its provider.
+              providerId: ''
+              modelId: ''
+              # Empty = the known inference host for that provider. Only
+              # deepseek / openrouter / moonshot / siliconflow / stepfun are
+              # built in; any other provider needs an explicit baseURL.
+              baseURL: ''
+              # Empty = reuse that provider's own credential reference.
+              apiKey: ''
+              apiKeyRef: ''
+              intervalHours: 24
+              maxRunsPerDay: 1
+              # Replies per self-consistency item (2-3).
+              samples: 3
+              timeoutMs: 90000
+              # Hard stop for one run, in tokens.
+              budgetTokens: 120000
         # Per-provider overrides merged over the built-in defaults.
         providers:
           opencode-go:

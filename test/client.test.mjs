@@ -2689,6 +2689,81 @@ test('the model health card renders the score, level, AA reference and signals (
   }
 })
 
+test('a configured canary probe shows its score, sparkline and manual button (v1.9.0)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.probe = {
+        enabled: true,
+        configured: true,
+        reason: null,
+        providerId: 'opencode-go',
+        modelId: 'deepseek-v4.1-flash',
+        setVersion: 'canary-v1',
+        running: false,
+        runsToday: 1,
+        maxRunsPerDay: 1,
+        lastRun: { at: '2026-11-15T02:00:00.000Z', score: 88, tokens: 1234, error: null, fingerprint: 'test-model' },
+        recent: [
+          { at: '2026-11-13T02:00:00.000Z', score: 92 },
+          { at: '2026-11-14T02:00:00.000Z', score: 90 },
+          { at: '2026-11-15T02:00:00.000Z', score: 88 },
+        ],
+        error: null,
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    const text = textOf(tree)
+    assert.match(text, /金丝雀探针/)
+    assert.match(text, /88\/100/)
+    assert.match(text, /立即测一次/)
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-probe'] === 'ready'))
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-spark'] === '3'))
+    const button = findElement(tree, (element) => element.props?.['data-intel-probe-run'] === 'true')
+    assert.equal(typeof button.props.onClick, 'function')
+  } finally {
+    plugin.dispose()
+  }
+})
+
+test('the probe row explains why it is not running when it is off or unconfigured', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.probe = {
+        enabled: false,
+        configured: false,
+        reason: 'disabled',
+        providerId: '',
+        modelId: '',
+        setVersion: 'canary-v1',
+        running: false,
+        runsToday: 0,
+        maxRunsPerDay: 1,
+        lastRun: null,
+        recent: [],
+        error: null,
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    assert.match(textOf(tree), /金丝雀探针/)
+    assert.match(textOf(tree), /未启用/)
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-probe'] === 'off'))
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('picking another model switches the health card without a Host round-trip', async () => {
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }

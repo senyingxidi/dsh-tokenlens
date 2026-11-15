@@ -441,7 +441,22 @@ substrings replaced with `[path]`.
           ],
           "summary": { "level": "normal", "score": 95, "delta": 1, "days": 12,
                        "steps": 19703, "lastDay": "2026-11-05" } }
-      ]
+      ],
+      // v1.9.0: the canary probe state. `reason` is null when runnable, or
+      // "disabled" / "no-model" / "no-endpoint". `recent` is the score series
+      // the card sparklines; a failed run appears as lastRun.error with a null
+      // score. The Host never includes the endpoint or the key here.
+      "probe": {
+        "enabled": true, "configured": true, "reason": null,
+        "providerId": "opencode-go", "modelId": "deepseek-v4.1-flash",
+        "setVersion": "canary-v1", "running": false,
+        "runsToday": 1, "maxRunsPerDay": 1, "intervalHours": 24,
+        "lastRun": { "at": "2026-11-15T02:00:00.000Z", "score": 88, "tokens": 18342,
+                     "error": null, "fingerprint": "{\"model\":\"…\",\"cutoff\":\"2026-06\"}" },
+        "recent": [ { "at": "2026-11-14T02:00:00.000Z", "score": 90 },
+                    { "at": "2026-11-15T02:00:00.000Z", "score": 88 } ],
+        "error": null
+      }
     },
     "zcode": {                                  // extra-harness detail
       "dbPath": "C:\\Users\\…\\.zcode\\cli\\db\\db.sqlite",

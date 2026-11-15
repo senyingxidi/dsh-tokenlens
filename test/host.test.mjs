@@ -1467,6 +1467,7 @@ test('unknown actions are refused with the legal list', async (t) => {
     'customProviderSave',
     'customProviderDelete',
     'updateCheck',
+    'probeRun',
   ])
 })
 
@@ -1526,7 +1527,25 @@ test('normalize applies documented defaults and coerces raw values', () => {
     opencode: { dbPath: '', providerAliases: {} },
     workbuddy: { root: '', providerAliases: {} },
     qoder: { home: '', providerAliases: {} },
-    intelligence: { enabled: true, apiKey: '', apiKeyRef: 'AA_API_KEY', maxModels: 4 },
+    intelligence: {
+      enabled: true,
+      apiKey: '',
+      apiKeyRef: 'AA_API_KEY',
+      maxModels: 4,
+      probe: {
+        enabled: false,
+        providerId: '',
+        modelId: '',
+        baseURL: '',
+        apiKey: '',
+        apiKeyRef: '',
+        intervalHours: 24,
+        maxRunsPerDay: 1,
+        samples: 3,
+        timeoutMs: 90_000,
+        budgetTokens: 120_000,
+      },
+    },
   })
   assert.deepEqual(defaults.providers['opencode-go'], {
     id: 'opencode-go',
@@ -2071,6 +2090,109 @@ test('the stats action attaches the model health card payload (v1.8.0)', async (
   assert.equal(row.summary.score, 100)
   assert.equal(row.baseline.tps, 100, '500 tokens over 5s of decoding')
   assert.equal(row.aa, null, 'no baseline entry without an AA snapshot')
+})
+
+test('the canary probe is off by default and says why (v1.9.0)', async (t) => {
+  const dshHome = await mkdtemp(join(tmpdir(), 'tokenlens-probe-off-'))
+  t.after(() => rm(dshHome, { recursive: true, force: true }))
+  const { captured } = harness(t, {
+    credentials: okCredentials,
+    config: {
+      pollIntervalMs: 0,
+      stats: { enabled: true, ttlMs: 0, dshHome, harnesses: { dsh: true, zcode: false, opencode: false, workbuddy: false, qoder: false } },
+    },
+  })
+  stubFetch(t, () => jsonResponse(LIVE_PAYLOAD))
+
+  const stats = await bridge(captured, { action: 'stats' })
+  const probe = stats.body.stats.intelligence.probe
+  assert.equal(probe.enabled, false)
+  assert.equal(probe.configured, false)
+  assert.equal(probe.reason, 'disabled')
+  assert.equal(probe.lastRun, null)
+  assert.deepEqual(probe.recent, [])
+
+  const run = await bridge(captured, { action: 'probeRun' })
+  assert.equal(run.body.ok, true)
+  assert.equal(run.body.started, false)
+  assert.equal(run.body.reason, 'disabled')
+})
+
+test('an enabled probe without a known endpoint refuses to guess (v1.9.0)', async (t) => {
+  const dshHome = await mkdtemp(join(tmpdir(), 'tokenlens-probe-noendpoint-'))
+  t.after(() => rm(dshHome, { recursive: true, force: true }))
+  const { captured } = harness(t, {
+    credentials: okCredentials,
+    config: {
+      pollIntervalMs: 0,
+      stats: {
+        enabled: true,
+        ttlMs: 0,
+        dshHome,
+        harnesses: { dsh: true, zcode: false, opencode: false, workbuddy: false, qoder: false },
+        intelligence: { probe: { enabled: true, providerId: 'opencode-go', modelId: 'deepseek-v4.1-flash' } },
+      },
+    },
+  })
+  stubFetch(t, () => jsonResponse(LIVE_PAYLOAD))
+  const run = await bridge(captured, { action: 'probeRun' })
+  assert.equal(run.body.started, false)
+  assert.equal(run.body.reason, 'no-endpoint')
+})
+
+test('the canary probe records a run in the background and reports it (v1.9.0)', async (t) => {
+  const dshHome = await mkdtemp(join(tmpdir(), 'tokenlens-probe-run-'))
+  t.after(() => rm(dshHome, { recursive: true, force: true }))
+  const { captured } = harness(t, {
+    credentials: okCredentials,
+    config: {
+      pollIntervalMs: 0,
+      stats: {
+        enabled: true,
+        ttlMs: 0,
+        dshHome,
+        harnesses: { dsh: true, zcode: false, opencode: false, workbuddy: false, qoder: false },
+        intelligence: {
+          probe: {
+            enabled: true,
+            providerId: 'deepseek',
+            modelId: 'deepseek-v4.1-flash',
+            baseURL: 'https://probe.test/v1',
+            apiKey: 'sk-test',
+            intervalHours: 24,
+            maxRunsPerDay: 1,
+          },
+        },
+      },
+    },
+  })
+  const calls = stubFetch(t, (count, url) => {
+    if (String(url).includes('chat/completions')) {
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'OK-7742' } }], usage: { total_tokens: 9 } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
+    return jsonResponse(LIVE_PAYLOAD)
+  })
+
+  const started = await bridge(captured, { action: 'probeRun' })
+  assert.equal(started.body.ok, true)
+  assert.equal(started.body.started, true)
+
+  let probe = null
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    const stats = await bridge(captured, { action: 'stats' })
+    probe = stats.body.stats.intelligence.probe
+    if (probe.running !== true) break
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  assert.equal(probe.running, false)
+  assert.ok(probe.lastRun, 'the run was recorded')
+  assert.equal(typeof probe.lastRun.score, 'number')
+  assert.equal(probe.lastRun.tokens > 0, true)
+  assert.equal(probe.recent.length, 1)
+  assert.ok(calls.some((call) => String(call.url).includes('chat/completions')), 'the probe used the configured endpoint')
 })
 
 test('the agent tool also exposes providerId and stats', async (t) => {
