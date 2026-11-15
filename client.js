@@ -287,6 +287,7 @@ window.__ModuleLoader__.load({
       intelProbeRun: '立即测一次',
       intelProbeRunning: '测量中…',
       intelProbeLast: '{time} · {score}/100',
+      intelProbeLastPlanned: '计划 {planned} · 实际 {time} · {score}/100',
       intelProbeNever: '还没有探针记录',
       intelProbeFailed: '上次失败：{error}',
       intelProbeRecords: '{n} 次记录',
@@ -704,6 +705,7 @@ window.__ModuleLoader__.load({
       intelProbeRun: 'Measure now',
       intelProbeRunning: 'Measuring…',
       intelProbeLast: '{time} · {score}/100',
+      intelProbeLastPlanned: 'planned {planned} · ran {time} · {score}/100',
       intelProbeNever: 'No probe run yet',
       intelProbeFailed: 'Last run failed: {error}',
       intelProbeRecords: '{n} runs',
@@ -2109,6 +2111,8 @@ window.__ModuleLoader__.load({
               setVersion: stringOrEmpty(probeRaw.setVersion),
               running: probeRaw.running === true,
               runsToday: Number.isFinite(probeRaw.runsToday) ? probeRaw.runsToday : 0,
+              // v1.20.2: the slot the scheduler considered due.
+              plannedAt: stringOrEmpty(probeRaw.plannedAt),
               maxRunsPerDay: Number.isFinite(probeRaw.maxRunsPerDay) ? probeRaw.maxRunsPerDay : 1,
               lastRun: runOf(probeRaw.lastRun),
               recent: Array.isArray(probeRaw.recent)
@@ -10327,12 +10331,20 @@ window.__ModuleLoader__.load({
         )
       }
       const last = probe.lastRun
+      // v1.20.2: show the planned slot vs the actual run time — a catch-up run
+      // (computer asleep / dialog closed at the slot) is not a bug.
+      const plannedClock =
+        typeof probe.plannedAt === 'string' && probe.plannedAt !== '' ? formatClock(probe.plannedAt) : ''
       const scoreText =
         last === null
           ? t('intelProbeNever')
           : last.score === null
             ? t('intelProbeFailed', { error: String(last.error ?? 'error') })
-            : t('intelProbeLast', { time: formatClock(last.at), score: String(last.score) })
+            : t(plannedClock === '' ? 'intelProbeLast' : 'intelProbeLastPlanned', {
+                time: formatClock(last.at),
+                score: String(last.score),
+                planned: plannedClock,
+              })
       const busy = probe.running === true || state.probeInFlight === true
       const error = state.probeError === null || state.probeError === undefined
         ? null

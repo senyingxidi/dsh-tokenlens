@@ -93,7 +93,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.20.1'
+export const PLUGIN_VERSION = '1.20.2'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -1752,10 +1752,32 @@ export function apply(ctx, rawConfig) {
   }
 
   /** The wire description of the probe state (no secrets). */
+  /**
+   * The instant the scheduler considered due (v1.20.2): the newest slot at/after
+   * the configured start hour, or last success + interval. The UI shows it next
+   * to the actual run time so a late catch-up never looks like a bug.
+   */
+  function probePlannedAt(now = Date.now()) {
+    const probe = config.stats.intelligence.probe
+    const intervalMs = Math.max(1, Math.min(24, Number(probe.intervalHours) || 24)) * 3600_000
+    if (Number.isInteger(probe.atHour) && probe.atHour >= 0) {
+      const anchor = new Date(now)
+      anchor.setHours(probe.atHour, 0, 0, 0)
+      if (now < anchor.getTime()) return anchor.toISOString()
+      const slot = anchor.getTime() + Math.floor((now - anchor.getTime()) / intervalMs) * intervalMs
+      return new Date(slot).toISOString()
+    }
+    const last = [...canary.runs].reverse().find((run) => run.score !== null) ?? null
+    if (last === null) return null
+    const at = Date.parse(last.at)
+    return Number.isFinite(at) ? new Date(at + intervalMs).toISOString() : null
+  }
+
   function probeStatus(stats) {
     const plan = probePlan(stats)
     const last = canary.runs.length === 0 ? null : canary.runs[canary.runs.length - 1]
     return {
+      plannedAt: probePlannedAt(),
       enabled: plan.enabled,
       mode: plan.mode,
       configured: plan.configured,
