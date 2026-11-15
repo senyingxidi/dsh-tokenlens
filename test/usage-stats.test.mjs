@@ -986,6 +986,12 @@ test('per-model speed samples carry the health card data (v1.8.0)', async (t) =>
   assert.equal(flash[day].seconds, 1)
   assert.equal(flash[day].steps, 1)
   assert.equal(flash[day].messages, 1, 'settlements per day ride along')
+  // v1.19.0: the same sample exists per (day, hour, model) for the drill-down.
+  const hourSlots = result.modelSpeedHours?.['commandcode/deepseek-v4.1-flash']?.[day]
+  assert.ok(hourSlots, 'the wire carries per-model hourly samples')
+  const hourKey = Object.keys(hourSlots)[0]
+  assert.equal(hourSlots[hourKey].output, 200)
+  assert.equal(hourSlots[hourKey].seconds, 1)
   assert.equal(flash[day].tokens, 200)
   assert.equal(pro[day].output, 300)
   // The two models must never be merged into one series.

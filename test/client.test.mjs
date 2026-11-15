@@ -2753,6 +2753,7 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
     assert.match(textOf(labels[0]), /00:00/, 'the axis switches to hours')
     const out = findElement(tree, (element) => element.props?.['data-intel-drill'] === 'out')
     assert.ok(out, 'an hourly bar returns to the daily view')
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-drill-back'] === 'true'), 'a back control renders')
     out.props.onClick()
     tree = renderDialog(plugin)
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-drill'] === 'in'), 'back on the daily curve')

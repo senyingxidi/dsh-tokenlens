@@ -366,6 +366,9 @@ window.__ModuleLoader__.load({
       intelLatestLabel: '最近 {value}',
       intelScoreDay: '取最近一天（{day}）的分数',
       intelScoreAsof: '截至 {day}',
+      intelDrillTitle: '{day} · 小时级健康分（点柱子返回）',
+      intelDrillBack: '返回日视图',
+      intelDrillNoData: '该日暂无小时级样本（需 Host v1.19.0 并重启 DSH 后生成）',
       intelDays: '{n} 天样本',
       intelSteps: '{n} step',
       intelHoverReadout: '{day} · 健康分 {score} · {tps} tok/s · 首 token {ttft}s · 每请求 {out} tok',
@@ -780,6 +783,9 @@ window.__ModuleLoader__.load({
       intelLatestLabel: 'latest {value}',
       intelScoreDay: 'Score of the latest day ({day})',
       intelScoreAsof: 'as of {day}',
+      intelDrillTitle: '{day} · hourly health (click a bar to go back)',
+      intelDrillBack: 'Back to daily',
+      intelDrillNoData: 'No hourly samples for that day yet (needs Host v1.19.0 and a DSH restart)',
       intelDays: '{n} days',
       intelSteps: '{n} steps',
       intelHoverReadout: '{day} · health {score} · {tps} tok/s · first token {ttft}s · {out} tok/request',
@@ -4203,6 +4209,8 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-delta.is-up{color:#2e9e5b;background:rgba(46,158,91,.12)}
 .dsh-tokenlens-intel-delta.is-same,.dsh-tokenlens-intel-delta.is-none{color:var(--dsw-alias-label-tertiary);background:rgba(127,127,127,.12)}
 .dsh-tokenlens-intel-bubble{z-index:3;pointer-events:none;max-width:calc(100% - 8px)}
+.dsh-tokenlens-intel-back{margin-left:8px;padding:0 6px;font-size:11px;line-height:18px;border-radius:4px;border:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.4));background:transparent;color:inherit;cursor:pointer}
+.dsh-tokenlens-intel-back:hover{background:rgba(127,127,127,.12)}
 .dsh-tokenlens-intel-delta,.dsh-tokenlens-intel-days{white-space:nowrap}
 .dsh-tokenlens-intel-models{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
 .dsh-tokenlens-intel-models-label{color:var(--dsw-alias-label-tertiary);font-size:10px;margin-right:2px}
@@ -9797,9 +9805,10 @@ window.__ModuleLoader__.load({
           : [...new Set([...health.keys(), ...probeScores.keys()])].sort()
       // v1.19.0: clicking a day drills into that day's 24 hours of the SAME
       // model, scored against the same baseline as the daily curve.
+      const drillRequested = typeof state.intelDay === 'string' ? state.intelDay : ''
       const drillDay =
-        typeof state.intelDay === 'string' && Array.isArray(row.hours?.[state.intelDay]) && row.hours[state.intelDay].length > 0
-          ? state.intelDay
+        drillRequested !== '' && Array.isArray(row.hours?.[drillRequested]) && row.hours[drillRequested].length > 0
+          ? drillRequested
           : ''
       const drilled = drillDay === '' ? null : row.hours[drillDay]
       const days = drilled !== null
@@ -10050,12 +10059,35 @@ window.__ModuleLoader__.load({
         { key: 'plot', className: 'dsh-tokenlens-intel-plot' },
         h(
           'div',
-          { key: 'readout', className: 'dsh-tokenlens-intel-readout', 'data-intel-readout': hovered === null ? 'none' : String(hovered) },
-          // The line above the chart never jumps: it is the latest day. The
-          // hovered day is read from the bubble over the point (v1.15.0).
-          lastEntry === null
-            ? h('span', { key: 'static' }, t('intelLatestLabel', { value: '' }))
-            : intelReadoutOf(lastEntry, t),
+          {
+            key: 'readout',
+            className: 'dsh-tokenlens-intel-readout',
+            'data-intel-readout': hovered === null ? 'none' : String(hovered),
+            'data-intel-view': drillDay === '' ? 'day' : 'hour',
+          },
+          drillDay === ''
+            ? lastEntry === null
+              ? h('span', { key: 'static' }, t('intelLatestLabel', { value: '' }))
+              : intelReadoutOf(lastEntry, t)
+            : h('span', { key: 'hour-title' }, t('intelDrillTitle', { day: chartDayLabel(drillDay) })),
+          // v1.19.2: a click NEVER does nothing silently — either the hourly view
+          // opens, or the card says why it cannot.
+          drillRequested !== '' && drillDay === ''
+            ? h('span', { key: 'nodata', className: 'dsh-tokenlens-intel-asof', 'data-intel-drill-empty': 'true' }, t('intelDrillNoData'))
+            : null,
+          drillRequested === ''
+            ? null
+            : h(
+                'button',
+                {
+                  key: 'back',
+                  type: 'button',
+                  className: 'dsh-tokenlens-intel-back',
+                  'data-intel-drill-back': 'true',
+                  onClick: () => setIntelDay(''),
+                },
+                t('intelDrillBack'),
+              ),
         ),
         h(
           'div',
