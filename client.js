@@ -319,6 +319,7 @@ window.__ModuleLoader__.load({
       intelProbeLegend: '探针分',
       intelProbeDrop: '探针 ↓{delta}',
       intelProbeRise: '探针 ↑{delta}',
+      intelProbeChip: '探针 {score}',
       intelProbeAllPass: '12 道题全部通过',
       intelProbeFailedItems: '未通过：{items}',
       intelOtherProviders: '当前供应商暂无带计时的样本，下面显示其它供应商的模型',
@@ -488,6 +489,10 @@ window.__ModuleLoader__.load({
       labelStyleHint: '选择输入框上方用量提词器显示短标签还是供应商全名',
       manageTabProviders: '供应商配置',
       manageTabSettings: '插件设置',
+      manageTabIntelligence: '模型能力监测',
+      intelligencePanelHint:
+        '公开基线（可选）与金丝雀探针都只影响这张健康卡片：基线给一个业界参考分，探针用你自己的通道跑固定题集。两者都不读你的对话内容。',
+      intelligencePanelUnsupported: '当前 Host 版本不提供这些设置（需要 v1.11.0 以上）。',
       manageTabsLabel: '管理分区',
       settingsHint: '修改后立即保存；默认值在下次打开用量详情时生效',
       settingsLabelStyle: '标签样式',
@@ -694,6 +699,7 @@ window.__ModuleLoader__.load({
       intelProbeLegend: 'Probe',
       intelProbeDrop: 'probe ↓{delta}',
       intelProbeRise: 'probe ↑{delta}',
+      intelProbeChip: 'probe {score}',
       intelProbeAllPass: 'all 12 tasks passed',
       intelProbeFailedItems: 'failed: {items}',
       intelOtherProviders: 'No timed samples for the selected provider; showing other providers',
@@ -865,6 +871,10 @@ window.__ModuleLoader__.load({
       labelStyleHint: 'Choose whether the usage chip above the composer shows the short label or the full provider name',
       manageTabProviders: 'Provider config',
       manageTabSettings: 'Plugin settings',
+      manageTabIntelligence: 'Model monitoring',
+      intelligencePanelHint:
+        'Both settings only affect the health card: the baseline gives an industry reference score, the probe runs a fixed task set through your own route. Neither reads your conversations.',
+      intelligencePanelUnsupported: 'This Host version does not expose these settings (needs v1.11.0+).',
       manageTabsLabel: 'Management sections',
       settingsHint: 'Changes save immediately; the defaults apply the next time the usage dialog opens',
       settingsLabelStyle: 'Label style',
@@ -3605,9 +3615,9 @@ window.__ModuleLoader__.load({
       stopManagementSync()
     }
 
-    /** Switch the management section tab: 'providers' | 'settings' (v0.29.0). */
+    /** Switch the management section tab: 'providers' | 'settings' | 'intelligence' (v1.15.0). */
     function setManagementTab(tab) {
-      const next = tab === 'settings' ? 'settings' : 'providers'
+      const next = tab === 'settings' ? 'settings' : tab === 'intelligence' ? 'intelligence' : 'providers'
       if (store.get().management.tab !== next) patchManagement({ tab: next })
     }
 
@@ -4079,6 +4089,9 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-level.is-low{color:#d05545}
 .dsh-tokenlens-intel-level.is-insufficient{opacity:.75}
 .dsh-tokenlens-intel-aa{border:1px dashed currentColor;border-radius:999px;padding:0 6px;font-size:10px;line-height:16px;white-space:nowrap;opacity:.8}
+/* v1.15.0: the probe score chip in the header + the hover bubble. */
+.dsh-tokenlens-intel-probe-chip{border:1px dashed #7a6ff0;color:#7a6ff0;border-radius:999px;padding:0 6px;font-size:10px;line-height:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dsh-tokenlens-intel-bubble{z-index:3;pointer-events:none;max-width:calc(100% - 8px)}
 .dsh-tokenlens-intel-delta,.dsh-tokenlens-intel-days{white-space:nowrap}
 .dsh-tokenlens-intel-models{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
 .dsh-tokenlens-intel-models-label{color:var(--dsw-alias-label-tertiary);font-size:10px;margin-right:2px}
@@ -8627,10 +8640,7 @@ window.__ModuleLoader__.load({
       // 「更新检查」 is its own block (own status + own in-flight flag), kept
       // apart from the display-defaults rows and their reset button.
       children.push(buildUpdateSection(state, t))
-      // v1.11.0: the AI-settings block (AA key + canary probe), omitted on an
-      // older Host that does not send the `intelligence` payload.
-      const intelligenceSettings = buildIntelligenceSettings(state, t)
-      if (intelligenceSettings !== null) children.push(intelligenceSettings)
+      // v1.15.0: the AI settings (AA key + canary probe) live on their own tab.
       const actions = h(
         'div',
         { key: 'actions', className: 'dsh-tokenlens-settings-actions' },
@@ -8679,7 +8689,12 @@ window.__ModuleLoader__.load({
 
     /** The 供应商配置 / 插件设置 tabs of the management page (v0.29.0). */
     function buildManagementTabs(state, t) {
-      const active = state.management.tab === 'settings' ? 'settings' : 'providers'
+      const active =
+        state.management.tab === 'settings'
+          ? 'settings'
+          : state.management.tab === 'intelligence'
+            ? 'intelligence'
+            : 'providers'
       const option = (id, label, iconName) =>
         h(
           'button',
@@ -8705,6 +8720,34 @@ window.__ModuleLoader__.load({
         },
         option('providers', t('manageTabProviders'), 'server'),
         option('settings', t('manageTabSettings'), 'gear'),
+        // v1.15.0: the AA key and the canary probe get their own tab instead of
+        // being appended under the display defaults.
+        option('intelligence', t('manageTabIntelligence'), 'pulse'),
+      )
+    }
+
+    /**
+     * The 「模型能力监测」 tab (v1.15.0): the optional public baseline key and the
+     * canary probe settings, moved out of the 插件设置 tab.
+     */
+    function buildIntelligencePanel(state, t) {
+      const management = state.management
+      const children = [
+        h('div', { key: 'hint', className: 'dsh-tokenlens-subtitle' }, t('intelligencePanelHint')),
+      ]
+      const block = buildIntelligenceSettings(state, t)
+      if (block === null) {
+        children.push(h('div', { key: 'unsupported', className: 'dsh-tokenlens-hint' }, t('intelligencePanelUnsupported')))
+      } else {
+        children.push(block)
+      }
+      if (management.intelMessage === null || management.intelMessage === 'saved') {
+        // The save feedback lives inside the block already; nothing extra here.
+      }
+      return h(
+        'div',
+        { key: 'intel-panel', className: 'dsh-tokenlens-settings', 'data-intel-panel': 'true' },
+        children,
       )
     }
 
@@ -9035,9 +9078,11 @@ window.__ModuleLoader__.load({
     /** The management page body: back toolbar, section tabs, then the active tab. */
     function buildManagementSection(state, t) {
       const management = state.management
-      const tab = management.tab === 'settings' ? 'settings' : 'providers'
+      const tab =
+        management.tab === 'settings' ? 'settings' : management.tab === 'intelligence' ? 'intelligence' : 'providers'
       const children = [buildManagementToolbar(t), buildManagementTabs(state, t)]
       if (tab === 'settings') children.push(buildSettingsPanel(state, t))
+      else if (tab === 'intelligence') children.push(buildIntelligencePanel(state, t))
       else children.push(...buildProviderConfigTab(state, t))
       return h('div', { className: 'dsh-tokenlens-manage-view' }, children)
     }
@@ -9214,8 +9259,8 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** Score + level + AA reference + delta, one row above the curve. */
-    function buildIntelSummary(row, t) {
+    /** Score + level + AA reference + delta + probe, one row above the curve. */
+    function buildIntelSummary(row, t, probe) {
       const summary = row.summary
       const delta = summary.delta
       const deltaText =
@@ -9259,6 +9304,20 @@ window.__ModuleLoader__.load({
                 },
                 t('intelBaselineScore', { score: row.aa.score }),
               ),
+          // v1.15.0: the latest probe score belongs to the header row, next to
+          // the health score — not only in the probe row under the chart.
+          probe !== null && probe !== undefined && probe.lastRun !== null && probe.lastRun.score !== null
+            ? h(
+                'span',
+                {
+                  key: 'probe',
+                  className: 'dsh-tokenlens-intel-probe-chip',
+                  'data-intel-summary-probe': String(probe.lastRun.score),
+                  title: t('intelProbeLegend'),
+                },
+                t('intelProbeChip', { score: probe.lastRun.score }),
+              )
+            : null,
           h('span', { key: 'delta', className: 'dsh-tokenlens-intel-delta', 'data-intel-delta': String(delta ?? '') }, deltaText),
           h('span', { key: 'days', className: 'dsh-tokenlens-intel-days' }, t('intelDays', { n: summary.days })),
         ),
@@ -9510,21 +9569,62 @@ window.__ModuleLoader__.load({
         ),
       )
       const readoutEntry = hovered === null ? null : days[hovered]
+      // The line above the chart is the static latest-day summary; hovering the
+      // plot puts the same information in a bubble over the point (v1.15.0),
+      // exactly like the TPS card.
+      const lastEntry = days.length === 0 ? null : days[days.length - 1]
+      const plotMove = (event) => {
+        const index = chartIndexFromEvent(event, count)
+        if (index === null) return
+        const entry = days[index]
+        if (entry !== undefined) setIntelHover(entry.day)
+      }
+      const clearHover = () => setHoverDay(null)
       return h(
         'div',
         { key: 'plot', className: 'dsh-tokenlens-intel-plot' },
         h(
           'div',
           { key: 'readout', className: 'dsh-tokenlens-intel-readout', 'data-intel-readout': hovered === null ? 'none' : String(hovered) },
-          readoutEntry === null
-            ? h('span', { key: 'static' }, t('intelLatestLabel', { value: chartDayLabel(days[days.length - 1]?.day ?? '') }))
-            : intelReadoutOf(readoutEntry, t),
+          // The line above the chart never jumps: it is the latest day. The
+          // hovered day is read from the bubble over the point (v1.15.0).
+          lastEntry === null
+            ? h('span', { key: 'static' }, t('intelLatestLabel', { value: '' }))
+            : intelReadoutOf(lastEntry, t),
         ),
         h(
           'div',
-          { key: 'body', className: 'dsh-tokenlens-intel-body' },
+          {
+            key: 'body',
+            className: 'dsh-tokenlens-intel-body',
+          },
           yAxis,
-          h('div', { key: 'plotarea', className: 'dsh-tokenlens-intel-plotarea' }, svg),
+          h(
+            'div',
+            {
+              key: 'plotarea',
+              className: 'dsh-tokenlens-intel-plotarea',
+              'data-intel-plotarea': 'true',
+              onMouseMove: plotMove,
+              onPointerMove: plotMove,
+              onMouseLeave: clearHover,
+              onPointerLeave: clearHover,
+            },
+            svg,
+            readoutEntry === null
+              ? null
+              : h(
+                  'div',
+                  {
+                    key: 'bubble',
+                    className: 'dsh-tokenlens-chart-readout dsh-tokenlens-intel-bubble',
+                    'data-intel-bubble': 'true',
+                    role: 'status',
+                    style: chartReadoutStyle(hovered, count),
+                  },
+                  intelReadoutOf(readoutEntry, t),
+                ),
+          ),
         ),
         xAxis,
         probeScores.size === 0
@@ -9852,7 +9952,7 @@ window.__ModuleLoader__.load({
           ),
         )
       }
-      children.push(buildIntelSummary(active, t))
+      children.push(buildIntelSummary(active, t, intelligence.probe))
       children.push(buildIntelPlot(active, state, t, intelligence.probe, axisDays))
       const signals = buildIntelSignals(active, t)
       if (signals !== null) children.push(signals)

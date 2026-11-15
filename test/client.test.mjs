@@ -934,6 +934,12 @@ async function settleSettingsTab(plugin, providerId = 'opencode-go') {
   return switchManageTab(plugin, tree, 'settings')
 }
 
+/** Render the management page, then open the 模型能力监测 tab (v1.15.0). */
+async function settleIntelligenceTab(plugin, providerId = 'opencode-go') {
+  const tree = await settleManagement(plugin, providerId)
+  return switchManageTab(plugin, tree, 'intelligence')
+}
+
 /** One 插件设置 row by its field name (v0.29.0). */
 function settingsRowOf(tree, field) {
   return findElement(tree, (element) => element.props?.['data-settings-row'] === field)
@@ -2727,7 +2733,7 @@ test('a configured canary probe shows its score, sparkline and manual button (v1
     return { ok: true, snapshot: snapshotFixture(payload.providerId) }
   })
   try {
-    const tree = await settleDialog(plugin, 'opencode-go')
+    let tree = await settleDialog(plugin, 'opencode-go')
     const text = textOf(tree)
     assert.match(text, /金丝雀探针/)
     assert.match(text, /88\/100/)
@@ -2745,6 +2751,24 @@ test('a configured canary probe shows its score, sparkline and manual button (v1
     // The failing task is named, so "88" is actionable rather than opaque.
     const score = findElement(tree, (element) => element.props?.['data-intel-probe-score'] === '88')
     assert.match(score.props.title, /long-context-12k/)
+    // v1.15.0: the probe score is also stated in the header row above the chart.
+    assert.ok(
+      findElement(tree, (element) => element.props?.['data-intel-summary-probe'] === '88'),
+      'the header shows the latest probe score',
+    )
+    // v1.15.0: hovering the plot area pops a readout bubble (like the TPS card).
+    const plotarea = findElement(tree, (element) => element.props?.['data-intel-plotarea'] === 'true')
+    plotarea.props.onMouseMove({ currentTarget: { clientWidth: 320 }, offsetX: 6 })
+    tree = renderDialog(plugin)
+    const bubble = findElement(tree, (element) => element.props?.['data-intel-bubble'] === 'true')
+    assert.ok(bubble, 'hovering the curve shows a readout bubble')
+    assert.match(textOf(bubble), /健康分/)
+    // The line above the chart stays on the latest day, which is a probe day.
+    const topLine = findElement(
+      tree,
+      (element) => element.props?.className === 'dsh-tokenlens-intel-readout',
+    )
+    assert.match(textOf(topLine), /探针 88/)
   } finally {
     plugin.dispose()
   }
@@ -7552,8 +7576,8 @@ test('the management page splits into 供应商配置 and 插件设置 tabs', as
       findAll(tree, (element) => element.props?.['data-manage-tab'] !== undefined).map(
         (option) => option.props['data-manage-tab'],
       ),
-      ['providers', 'settings'],
-      'the two management tabs render in order',
+      ['providers', 'settings', 'intelligence'],
+      'the three management tabs render in order (v1.15.0)',
     )
     assert.equal(manageTabOf(tree, 'providers').props['data-active'], 'true', '供应商配置 is the default tab')
     assert.equal(manageTabOf(tree, 'settings').props['data-active'], 'false')
@@ -7573,6 +7597,23 @@ test('the management page splits into 供应商配置 and 插件设置 tabs', as
       'the 插件设置 panel renders',
     )
     assert.equal(providerCardsOf(settingsTree).length, 0, 'provider cards stay on 供应商配置')
+    // v1.15.0: the AI settings are their own tab, not part of 插件设置.
+    assert.equal(
+      findElement(settingsTree, (element) => element.props?.['data-intel-settings'] === 'true'),
+      undefined,
+      'the 模型能力监测 block is not on the settings tab',
+    )
+    const intelTree = switchManageTab(plugin, settingsTree, 'intelligence')
+    assert.equal(manageTabOf(intelTree, 'intelligence').props['data-active'], 'true')
+    assert.ok(
+      findElement(intelTree, (element) => element.props?.['data-intel-panel'] === 'true'),
+      'the 模型能力监测 panel renders on its own tab',
+    )
+    assert.equal(
+      findElement(intelTree, (element) => element.props?.['data-settings-panel'] === 'true'),
+      undefined,
+      'the plugin settings panel is not shown there',
+    )
     for (const field of ['labelStyle', 'defaultView', 'defaultScope', 'detailsExpanded']) {
       assert.ok(settingsRowOf(settingsTree, field), `the ${field} settings row renders`)
     }
@@ -7789,7 +7830,7 @@ test('插件设置 renders settingsUpdate errors and 恢复默认设置 sends th
   }
 })
 
-test('the 插件设置 tab saves the AA key and probe target (v1.11.0)', async () => {
+test('the 模型能力监测 tab saves the AA key and probe target (v1.11.0, own tab since v1.15.0)', async () => {
   let intel = {
     aaConfigured: false,
     aaKeyRef: 'AA_API_KEY',
@@ -7823,7 +7864,8 @@ test('the 插件设置 tab saves the AA key and probe target (v1.11.0)', async (
     return { ok: true, snapshot: snapshotFixture(payload.providerId) }
   })
   try {
-    let tree = await settleSettingsTab(plugin)
+    let tree = await settleIntelligenceTab(plugin)
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-panel'] === 'true'), 'the panel renders')
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-settings'] === 'true'), 'the block renders')
     assert.match(textOf(tree), /公开基线：未配置/)
     const keyInput = findElement(tree, (element) => element.props?.['data-intel-field'] === 'aaApiKey')
