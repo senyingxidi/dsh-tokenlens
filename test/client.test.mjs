@@ -2752,9 +2752,15 @@ test('a configured canary probe shows its score, sparkline and manual button (v1
     const score = findElement(tree, (element) => element.props?.['data-intel-probe-score'] === '88')
     assert.match(score.props.title, /long-context-12k/)
     // v1.15.0: the probe score is also stated in the header row above the chart.
-    assert.ok(
-      findElement(tree, (element) => element.props?.['data-intel-summary-probe'] === '88'),
-      'the header shows the latest probe score',
+    // v1.15.1: it uses the same "value /100" treatment as the health score.
+    const probeBlock = findElement(tree, (element) => element.props?.['data-intel-summary-probe'] === '88')
+    assert.ok(probeBlock, 'the header shows the latest probe score')
+    assert.match(probeBlock.props.className, /dsh-tokenlens-intel-score/, 'same score block as the health score')
+    assert.match(textOf(probeBlock), /88\s*\/100/)
+    assert.equal(
+      findAll(probeBlock, (element) => element.props?.className === 'dsh-tokenlens-intel-score-value').length,
+      1,
+      'the probe value reuses the health-score value style',
     )
     // v1.15.0: hovering the plot area pops a readout bubble (like the TPS card).
     const plotarea = findElement(tree, (element) => element.props?.['data-intel-plotarea'] === 'true')

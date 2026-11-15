@@ -4089,8 +4089,10 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-level.is-low{color:#d05545}
 .dsh-tokenlens-intel-level.is-insufficient{opacity:.75}
 .dsh-tokenlens-intel-aa{border:1px dashed currentColor;border-radius:999px;padding:0 6px;font-size:10px;line-height:16px;white-space:nowrap;opacity:.8}
-/* v1.15.0: the probe score chip in the header + the hover bubble. */
-.dsh-tokenlens-intel-probe-chip{border:1px dashed #7a6ff0;color:#7a6ff0;border-radius:999px;padding:0 6px;font-size:10px;line-height:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+/* v1.15.1: the probe score is a second score block, using the same value/unit
+   treatment as the health score; only the small label carries the accent. */
+.dsh-tokenlens-intel-score-label{align-self:center;margin-right:3px;font-size:11px;line-height:1;color:#7a6ff0;white-space:nowrap}
+.dsh-tokenlens-intel-score-probe{padding-left:10px;margin-left:2px;border-left:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24))}
 .dsh-tokenlens-intel-bubble{z-index:3;pointer-events:none;max-width:calc(100% - 8px)}
 .dsh-tokenlens-intel-delta,.dsh-tokenlens-intel-days{white-space:nowrap}
 .dsh-tokenlens-intel-models{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
@@ -9280,6 +9282,23 @@ window.__ModuleLoader__.load({
           h('span', { key: 'value', className: 'dsh-tokenlens-intel-score-value' }, summary.score === null ? '—' : String(summary.score)),
           h('span', { key: 'unit', className: 'dsh-tokenlens-intel-score-unit' }, '/100'),
         ),
+        // v1.15.1: the probe score uses the SAME number + `/100` treatment as the
+        // health score (label small, value at the health-score size), instead of
+        // a dashed chip of a different shape.
+        probe !== null && probe !== undefined && probe.lastRun !== null && probe.lastRun.score !== null
+          ? h(
+              'div',
+              {
+                key: 'probe',
+                className: 'dsh-tokenlens-intel-score dsh-tokenlens-intel-score-probe',
+                'data-intel-summary-probe': String(probe.lastRun.score),
+                title: t('intelProbeLegend'),
+              },
+              h('span', { key: 'label', className: 'dsh-tokenlens-intel-score-label' }, t('intelProbeLegend')),
+              h('span', { key: 'value', className: 'dsh-tokenlens-intel-score-value' }, String(probe.lastRun.score)),
+              h('span', { key: 'unit', className: 'dsh-tokenlens-intel-score-unit' }, '/100'),
+            )
+          : null,
         h(
           'div',
           { key: 'meta', className: 'dsh-tokenlens-intel-meta' },
@@ -9304,20 +9323,6 @@ window.__ModuleLoader__.load({
                 },
                 t('intelBaselineScore', { score: row.aa.score }),
               ),
-          // v1.15.0: the latest probe score belongs to the header row, next to
-          // the health score — not only in the probe row under the chart.
-          probe !== null && probe !== undefined && probe.lastRun !== null && probe.lastRun.score !== null
-            ? h(
-                'span',
-                {
-                  key: 'probe',
-                  className: 'dsh-tokenlens-intel-probe-chip',
-                  'data-intel-summary-probe': String(probe.lastRun.score),
-                  title: t('intelProbeLegend'),
-                },
-                t('intelProbeChip', { score: probe.lastRun.score }),
-              )
-            : null,
           h('span', { key: 'delta', className: 'dsh-tokenlens-intel-delta', 'data-intel-delta': String(delta ?? '') }, deltaText),
           h('span', { key: 'days', className: 'dsh-tokenlens-intel-days' }, t('intelDays', { n: summary.days })),
         ),
