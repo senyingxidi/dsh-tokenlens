@@ -4226,7 +4226,7 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-delta.is-up{color:#2e9e5b;background:rgba(46,158,91,.12)}
 .dsh-tokenlens-intel-delta.is-same,.dsh-tokenlens-intel-delta.is-none{color:var(--dsw-alias-label-tertiary);background:rgba(127,127,127,.12)}
 .dsh-tokenlens-intel-bubble{z-index:3;pointer-events:none;max-width:calc(100% - 8px)}
-.dsh-tokenlens-intel-bar{opacity:.8}
+.dsh-tokenlens-intel-bar{opacity:.95}
 .dsh-tokenlens-intel-back{margin-left:8px;padding:0 6px;font-size:11px;line-height:18px;border-radius:4px;border:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.4));background:transparent;color:inherit;cursor:pointer}
 .dsh-tokenlens-intel-back:hover{background:rgba(127,127,127,.12)}
 .dsh-tokenlens-intel-delta,.dsh-tokenlens-intel-days{white-space:nowrap}
@@ -9990,24 +9990,29 @@ window.__ModuleLoader__.load({
       )
       // v1.20.0: the hourly view is a BAR chart (one bar per hour), the daily
       // view keeps the line. Same 0..100 scale, same guides.
-      const barWidth = Math.max(1, (count > 1 ? stepX : width - pad * 2) * 0.6)
+      // v1.20.3: match the TPS card's hourly bar weight — a near-column-wide
+      // slot, split only when a probe bar shares the same hour.
+      const barSlot = Math.max(1, (count > 1 ? stepX : width - pad * 2) * 0.9)
       const bars =
         drilled === null
           ? null
-          : points.map((point) =>
-              h('rect', {
+          : points.map((point) => {
+              const entry = days[point.index]
+              const hasProbe = entry !== undefined && entry !== null && entry.probe !== null && entry.probe !== undefined
+              const barWidth = hasProbe ? barSlot * 0.52 : barSlot * 0.72
+              return h('rect', {
                 key: `bar-${point.index}`,
                 className: 'dsh-tokenlens-intel-bar',
-                x: (point.x - barWidth * 0.55).toFixed(1),
+                x: (hasProbe ? point.x - barSlot * 0.55 : point.x - barWidth / 2).toFixed(1),
                 y: point.y.toFixed(1),
-                width: (barWidth * 0.5).toFixed(1),
+                width: barWidth.toFixed(1),
                 height: Math.max(0.5, height - pad - point.y).toFixed(1),
                 rx: '1',
                 fill: 'currentColor',
                 'data-intel-bar': String(point.index),
                 'aria-hidden': 'true',
-              }),
-            )
+              })
+            })
       // Violet probe bar sits right of the health bar for the same hour.
       const probeBars =
         drilled === null
@@ -10016,9 +10021,9 @@ window.__ModuleLoader__.load({
               h('rect', {
                 key: `probe-bar-${point.index}`,
                 className: 'dsh-tokenlens-intel-probe-bar',
-                x: (point.x + barWidth * 0.05).toFixed(1),
+                x: (point.x + barSlot * 0.06).toFixed(1),
                 y: point.y.toFixed(1),
-                width: (barWidth * 0.4).toFixed(1),
+                width: (barSlot * 0.34).toFixed(1),
                 height: Math.max(0.5, height - pad - point.y).toFixed(1),
                 rx: '1',
                 fill: '#7a6ff0',
