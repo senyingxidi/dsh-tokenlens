@@ -26,6 +26,7 @@ import { buildIntelligence } from './lib/intelligence.mjs'
 import { createAaBaseline } from './lib/aa-baseline.mjs'
 import { CANARY_BASE_URLS, CANARY_SET_VERSION, runCanary } from './lib/canary.mjs'
 import { appendCanaryRun, defaultCanaryFile, loadCanaryRuns, normalizeRun } from './lib/canary-store.mjs'
+import { defaultIntelligenceFile, loadIntelligenceStore, saveIntelligenceStore } from './lib/intelligence-store.mjs'
 import {
   DEFAULT_SETTINGS,
   DETAILS_DEFAULTS,
@@ -78,6 +79,8 @@ export const ACTIONS = [
   'updateCheck',
   // v1.9.0: manual "measure now" for the canary probe.
   'probeRun',
+  // v1.11.0: the management page's AI-settings save (AA key + probe target).
+  'intelligenceUpdate',
 ]
 
 /** The tool-facing subset (a model has no reason to announce a browser). */
@@ -90,7 +93,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.10.0'
+export const PLUGIN_VERSION = '1.11.0'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -997,6 +1000,23 @@ export function apply(ctx, rawConfig) {
       updatePackageUrl: UPDATE_PACKAGE_URL,
       storeFile: redactPaths(providerStoreFile),
       storeFileDisplay: redactPaths(providerStoreFile),
+      // v1.11.0: the AI-settings block. The AA key itself never travels: only
+      // `hasKey` does, the same contract the provider credentials follow.
+      intelligence: {
+        aaConfigured: aaBaseline.hasKey(),
+        aaKeyRef: config.stats.intelligence.apiKeyRef,
+        baseline: aaBaseline.status(),
+        probe: {
+          enabled: config.stats.intelligence.probe.enabled,
+          providerId: config.stats.intelligence.probe.providerId,
+          modelId: config.stats.intelligence.probe.modelId,
+          baseURL: config.stats.intelligence.probe.baseURL,
+          intervalHours: config.stats.intelligence.probe.intervalHours,
+          maxRunsPerDay: config.stats.intelligence.probe.maxRunsPerDay,
+          runnable: probePlan(null).configured,
+          reason: probePlan(null).reason,
+        },
+      },
     }
   }
 
@@ -1561,6 +1581,29 @@ export function apply(ctx, rawConfig) {
    * the on-disk snapshot is older than a day.
    */
   const statsHome = config.stats.dshHome !== '' ? config.stats.dshHome : dshHomeOf(process.env)
+
+  /**
+   * Settings the management page owns (v1.11.0): the optional AA key and the
+   * probe target. They live in their own file because the key is a secret that
+   * must never travel back to the browser.
+   */
+  const intelligenceFile = defaultIntelligenceFile(statsHome)
+  let intelligenceStore = loadIntelligenceStore(intelligenceFile) ?? {
+    aaApiKey: '',
+    probe: {},
+  }
+  if (typeof intelligenceStore.aaApiKey === 'string' && intelligenceStore.aaApiKey !== '') {
+    config.stats.intelligence.apiKey = intelligenceStore.aaApiKey
+  }
+  // Only a file that actually exists overrides the profile config: a missing
+  // store leaves every profile value in place.
+  if (intelligenceStore.probe !== null && typeof intelligenceStore.probe === 'object') {
+    config.stats.intelligence.probe = normalizeProbe({
+      ...config.stats.intelligence.probe,
+      ...intelligenceStore.probe,
+    })
+  }
+
   const aaBaseline = createAaBaseline({
     dshHome: statsHome,
     config: config.stats.intelligence,
@@ -2312,6 +2355,54 @@ export function apply(ctx, rawConfig) {
         return json(await get(requestProvider(body), { force: true }))
       }
       if (action === 'stats') return json(await getStats({ fresh: body?.fresh === true }))
+      if (action === 'intelligenceUpdate') {
+        const patch = body?.intelligence !== null && typeof body?.intelligence === 'object' ? body.intelligence : {}
+        const next = {
+          aaApiKey: typeof intelligenceStore.aaApiKey === 'string' ? intelligenceStore.aaApiKey : '',
+          probe: {
+            enabled: config.stats.intelligence.probe.enabled,
+            providerId: config.stats.intelligence.probe.providerId,
+            modelId: config.stats.intelligence.probe.modelId,
+            baseURL: config.stats.intelligence.probe.baseURL,
+            intervalHours: config.stats.intelligence.probe.intervalHours,
+            maxRunsPerDay: config.stats.intelligence.probe.maxRunsPerDay,
+          },
+        }
+        if (Object.prototype.hasOwnProperty.call(patch, 'aaApiKey')) {
+          if (patch.aaApiKey === null) next.aaApiKey = ''
+          else if (typeof patch.aaApiKey === 'string' && patch.aaApiKey.trim().length <= 200) {
+            next.aaApiKey = patch.aaApiKey.trim()
+          } else {
+            throw new UsageError('parse', 'intelligence.aaApiKey must be a string of at most 200 characters or null', {
+              retryable: false,
+            })
+          }
+        }
+        if (patch.probe !== null && typeof patch.probe === 'object') {
+          const merged = normalizeProbe({ ...next.probe, ...patch.probe })
+          next.probe = {
+            enabled: merged.enabled,
+            providerId: merged.providerId,
+            modelId: merged.modelId,
+            baseURL: merged.baseURL,
+            intervalHours: merged.intervalHours,
+            maxRunsPerDay: merged.maxRunsPerDay,
+          }
+          if (next.probe.baseURL !== '' && !/^https?:\/\//i.test(next.probe.baseURL)) {
+            throw new UsageError('parse', 'probe.baseURL must start with http:// or https://', { retryable: false })
+          }
+        }
+        intelligenceStore = saveIntelligenceStore(intelligenceFile, next)
+        config.stats.intelligence.apiKey = intelligenceStore.aaApiKey
+        config.stats.intelligence.probe = normalizeProbe({
+          ...config.stats.intelligence.probe,
+          ...intelligenceStore.probe,
+        })
+        aaBaseline.resetError()
+        if (aaBaseline.hasKey()) void aaBaseline.refreshIfStale()
+        warn('intelligence settings updated from the management page')
+        return json(await providersPayload())
+      }
       if (action === 'probeRun') {
         // Answers immediately: the run itself continues in the background and
         // shows up in the next stats payload (the card polls while it runs).

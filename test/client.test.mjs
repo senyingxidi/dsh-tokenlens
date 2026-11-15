@@ -7711,6 +7711,68 @@ test('插件设置 renders settingsUpdate errors and 恢复默认设置 sends th
   }
 })
 
+test('the 插件设置 tab saves the AA key and probe target (v1.11.0)', async () => {
+  let intel = {
+    aaConfigured: false,
+    aaKeyRef: 'AA_API_KEY',
+    baseline: { available: false, indexVersion: '', stale: true, error: null },
+    probe: {
+      enabled: false,
+      providerId: '',
+      modelId: '',
+      baseURL: '',
+      intervalHours: 24,
+      maxRunsPerDay: 1,
+      runnable: false,
+      reason: 'disabled',
+    },
+  }
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') return { ok: true, stats: statsFixture() }
+    if (payload.action === 'providers') {
+      return { ...providersFixture(), intelligence: intel }
+    }
+    if (payload.action === 'intelligenceUpdate') {
+      const patch = payload.intelligence ?? {}
+      intel = {
+        ...intel,
+        aaConfigured: patch.aaApiKey === null ? false : patch.aaApiKey !== undefined ? true : intel.aaConfigured,
+        probe: { ...intel.probe, ...(patch.probe ?? {}), runnable: true, reason: null },
+      }
+      return { ...providersFixture(), intelligence: intel }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    let tree = await settleSettingsTab(plugin)
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-settings'] === 'true'), 'the block renders')
+    assert.match(textOf(tree), /公开基线：未配置/)
+    const keyInput = findElement(tree, (element) => element.props?.['data-intel-field'] === 'aaApiKey')
+    assert.equal(keyInput.props.type, 'password', 'the AA key is write-only')
+    assert.equal(keyInput.props.value, '', 'a saved key is never echoed back')
+
+    findElement(tree, (element) => element.props?.['data-intel-field'] === 'providerId').props.onChange({
+      target: { value: 'deepseek' },
+    })
+    tree = renderDialog(plugin)
+    findElement(tree, (element) => element.props?.['data-intel-field'] === 'modelId').props.onChange({
+      target: { value: 'deepseek-v4.1-flash' },
+    })
+    tree = renderDialog(plugin)
+    findElement(tree, (element) => element.props?.['data-intel-save'] === 'true').props.onClick()
+    await settle()
+    const call = lastCallWith(plugin, 'intelligenceUpdate')
+    assert.equal(call.intelligence.probe.providerId, 'deepseek')
+    assert.equal(call.intelligence.probe.modelId, 'deepseek-v4.1-flash')
+    assert.equal('aaApiKey' in call.intelligence, false, 'an empty key field sends nothing')
+    tree = renderDialog(plugin)
+    assert.match(textOf(tree), /已保存/)
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('the dialog applies the configured default scope and details expansion', async () => {
   // collapsed details + all-harness scope, opening in 数据 so the tables render.
   const collapsedPlugin = loadPlugin((payload) => {

@@ -100,6 +100,9 @@
             maxModels: 4
             # v1.9.0: the canary probe. OFF by default: it spends YOUR tokens
             # (about 15k-20k per run) on the route below. Opt in explicitly.
+            # Since v1.11.0 the management page (用量弹窗 -> 管理 -> 插件设置 ->
+            # 模型能力监测) writes these values to dsh-tokenlens/intelligence.json,
+            # which overrides the fields below.
             probe:
               enabled: false
               # Empty = the busiest local model and its provider.

@@ -1468,6 +1468,7 @@ test('unknown actions are refused with the legal list', async (t) => {
     'customProviderDelete',
     'updateCheck',
     'probeRun',
+    'intelligenceUpdate',
   ])
 })
 
@@ -2193,6 +2194,82 @@ test('the canary probe records a run in the background and reports it (v1.9.0)',
   assert.equal(probe.lastRun.tokens > 0, true)
   assert.equal(probe.recent.length, 1)
   assert.ok(calls.some((call) => String(call.url).includes('chat/completions')), 'the probe used the configured endpoint')
+})
+
+test('the management page stores the AA key write-only and the probe target (v1.11.0)', async (t) => {
+  const dshHome = await mkdtemp(join(tmpdir(), 'tokenlens-intel-settings-'))
+  t.after(() => rm(dshHome, { recursive: true, force: true }))
+  const config = {
+    pollIntervalMs: 0,
+    stats: {
+      enabled: true,
+      ttlMs: 0,
+      dshHome,
+      harnesses: { dsh: true, zcode: false, opencode: false, workbuddy: false, qoder: false },
+      intelligence: {},
+    },
+  }
+  const { captured } = harness(t, { credentials: okCredentials, config })
+  stubFetch(t, () => jsonResponse(LIVE_PAYLOAD)) // any AA refresh is a no-op shape
+
+  const initial = await bridge(captured, { action: 'providers' })
+  assert.equal(initial.body.intelligence.aaConfigured, false)
+  assert.equal(initial.body.intelligence.probe.enabled, false)
+
+  const saved = await bridge(captured, {
+    action: 'intelligenceUpdate',
+    intelligence: {
+      aaApiKey: 'aa-test-key',
+      probe: { enabled: true, providerId: 'deepseek', modelId: 'deepseek-v4.1-flash', baseURL: 'https://probe.test/v1' },
+    },
+  })
+  assert.equal(saved.body.ok, true)
+  assert.equal(saved.body.intelligence.aaConfigured, true, 'the presence flag is reported')
+  assert.equal(saved.body.intelligence.probe.enabled, true)
+  assert.equal(saved.body.intelligence.probe.providerId, 'deepseek')
+  assert.equal(saved.body.intelligence.probe.runnable, true)
+  assert.equal(JSON.stringify(saved.body).includes('aa-test-key'), false, 'the key never travels back')
+
+  const stored = JSON.parse(await readFile(join(dshHome, 'dsh-tokenlens', 'intelligence.json'), 'utf8'))
+  assert.equal(stored.aaApiKey, 'aa-test-key')
+  assert.equal(stored.probe.modelId, 'deepseek-v4.1-flash')
+
+  // A fresh plugin instance on the same DSH home adopts the stored settings.
+  const second = harness(t, { credentials: okCredentials, config })
+  const reloaded = await bridge(second.captured, { action: 'providers' })
+  assert.equal(reloaded.body.intelligence.aaConfigured, true)
+  assert.equal(reloaded.body.intelligence.probe.providerId, 'deepseek')
+
+  // Clearing works and is persisted.
+  const cleared = await bridge(captured, { action: 'intelligenceUpdate', intelligence: { aaApiKey: null } })
+  assert.equal(cleared.body.intelligence.aaConfigured, false)
+  const storedAfter = JSON.parse(await readFile(join(dshHome, 'dsh-tokenlens', 'intelligence.json'), 'utf8'))
+  assert.equal(storedAfter.aaApiKey, '')
+})
+
+test('an invalid probe endpoint is refused instead of saved (v1.11.0)', async (t) => {
+  const dshHome = await mkdtemp(join(tmpdir(), 'tokenlens-intel-invalid-'))
+  t.after(() => rm(dshHome, { recursive: true, force: true }))
+  const { captured } = harness(t, {
+    credentials: okCredentials,
+    config: {
+      pollIntervalMs: 0,
+      stats: {
+        enabled: true,
+        ttlMs: 0,
+        dshHome,
+        harnesses: { dsh: true, zcode: false, opencode: false, workbuddy: false, qoder: false },
+        intelligence: {},
+      },
+    },
+  })
+  stubFetch(t, () => jsonResponse(LIVE_PAYLOAD))
+  const refused = await bridge(captured, {
+    action: 'intelligenceUpdate',
+    intelligence: { probe: { enabled: true, providerId: 'deepseek', modelId: 'm', baseURL: 'ftp://nope' } },
+  })
+  assert.equal(refused.body.ok, false)
+  assert.equal(refused.body.error.code, 'parse')
 })
 
 test('the agent tool also exposes providerId and stats', async (t) => {

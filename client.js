@@ -285,6 +285,28 @@ window.__ModuleLoader__.load({
       intelProbeRecords: '{n} 次记录',
       intelProbeHint: '固定题集 + 程序判分，同一题集内分数可跨天比较',
       intelProbeError: '无法启动：{error}',
+      intelSettingsTitle: '模型能力监测',
+      intelSettingsAaKey: 'AA 免费 Key',
+      intelSettingsAaKeyPh: '粘贴 artificialanalysis.ai 的免费 Key',
+      intelSettingsAaKeySaved: '已保存（留空则不改动）',
+      intelSettingsAaOn: '公开基线：已配置（{ref}）',
+      intelSettingsAaOff: '公开基线：未配置',
+      intelSettingsBaseline: 'AA 指数 {version}',
+      intelSettingsProbeEnable: '启用金丝雀探针（会花你自己的 token）',
+      intelSettingsProvider: '探针供应商',
+      intelSettingsModel: '探针模型',
+      intelSettingsBaseURL: '推理端点',
+      intelSettingsInterval: '间隔（小时）',
+      intelSettingsRuns: '每天最多次数',
+      intelSettingsProbeReady: '探针：可运行',
+      intelSettingsProbeReason: '探针：{reason}',
+      intelSettingsNoModel: '没有可测模型',
+      intelSettingsNoEndpoint: '缺少推理端点（须显式填写）',
+      intelSettingsOff: '未启用',
+      intelSettingsSave: '保存',
+      intelSettingsClear: '清除 Key',
+      intelSettingsSaved: '已保存',
+      intelSettingsHint: 'Key 只存在本机（0600），不会回传浏览器；内置推理端点只覆盖 deepseek / openrouter / moonshot / siliconflow / stepfun，其它供应商必须显式填写。',
       intelHoverProbe: '探针 {score}',
       intelHoverProbeOnly: '{day} · 无被动样本',
       intelHealthLegend: '健康分',
@@ -632,6 +654,28 @@ window.__ModuleLoader__.load({
       intelProbeRecords: '{n} runs',
       intelProbeHint: 'Fixed task set with code grading; scores compare across days within one set',
       intelProbeError: 'Could not start: {error}',
+      intelSettingsTitle: 'Model capability monitoring',
+      intelSettingsAaKey: 'AA free key',
+      intelSettingsAaKeyPh: 'Paste the free key from artificialanalysis.ai',
+      intelSettingsAaKeySaved: 'Saved (leave empty to keep)',
+      intelSettingsAaOn: 'Public baseline: configured ({ref})',
+      intelSettingsAaOff: 'Public baseline: not configured',
+      intelSettingsBaseline: 'AA index {version}',
+      intelSettingsProbeEnable: 'Enable the canary probe (spends your tokens)',
+      intelSettingsProvider: 'Probe provider',
+      intelSettingsModel: 'Probe model',
+      intelSettingsBaseURL: 'Inference endpoint',
+      intelSettingsInterval: 'Interval (hours)',
+      intelSettingsRuns: 'Max runs per day',
+      intelSettingsProbeReady: 'Probe: ready',
+      intelSettingsProbeReason: 'Probe: {reason}',
+      intelSettingsNoModel: 'no model to probe',
+      intelSettingsNoEndpoint: 'missing inference endpoint (set it explicitly)',
+      intelSettingsOff: 'off',
+      intelSettingsSave: 'Save',
+      intelSettingsClear: 'Clear key',
+      intelSettingsSaved: 'Saved',
+      intelSettingsHint: 'The key stays on this machine (0600) and is never sent back to the browser. Built-in inference endpoints cover only deepseek / openrouter / moonshot / siliconflow / stepfun; any other provider needs an explicit endpoint.',
       intelHoverProbe: 'probe {score}',
       intelHoverProbeOnly: '{day} · no passive sample',
       intelHealthLegend: 'Health',
@@ -1548,6 +1592,34 @@ window.__ModuleLoader__.load({
      * `dshProviders` (v0.15.0) is every route in the DSH model settings; an old
      * Host omits it and the page falls back to the flat preset list.
      */
+    /** The management-page AI settings (v1.11.0); no secret is ever included. */
+    function normalizeIntelligenceSettings(raw) {
+      if (raw === null || raw === undefined || typeof raw !== 'object') return null
+      const probe = raw.probe !== null && typeof raw.probe === 'object' ? raw.probe : {}
+      const baseline = raw.baseline !== null && typeof raw.baseline === 'object' ? raw.baseline : {}
+      const num = (value, fallback) => (Number.isFinite(value) ? value : fallback)
+      return {
+        aaConfigured: raw.aaConfigured === true,
+        aaKeyRef: stringOrEmpty(raw.aaKeyRef),
+        baseline: {
+          available: baseline.available === true,
+          indexVersion: stringOrEmpty(baseline.indexVersion),
+          stale: baseline.stale === true,
+          error: baseline.error === null || baseline.error === undefined ? null : stringOrEmpty(baseline.error) || 'error',
+        },
+        probe: {
+          enabled: probe.enabled === true,
+          providerId: stringOrEmpty(probe.providerId),
+          modelId: stringOrEmpty(probe.modelId),
+          baseURL: stringOrEmpty(probe.baseURL),
+          intervalHours: num(probe.intervalHours, 24),
+          maxRunsPerDay: num(probe.maxRunsPerDay, 1),
+          runnable: probe.runnable === true,
+          reason: stringOrEmpty(probe.reason),
+        },
+      }
+    }
+
     function normalizeProvidersPayload(raw) {
       if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null
       const list = Array.isArray(raw.providers) ? raw.providers : []
@@ -1585,6 +1657,8 @@ window.__ModuleLoader__.load({
         settings: normalizePluginSettings(settings),
         update: hasUpdate ? normalizeUpdate(raw.update) : null,
         hasUpdate,
+        // v1.11.0: the AI-settings block (AA key presence + probe target).
+        intelligence: normalizeIntelligenceSettings(raw.intelligence),
         // v1.3.2: the running Host version. A page whose one-time `hello` was
         // answered before a plugin update can adopt the new value from here.
         version: stringOrEmpty(raw.version).trim(),
@@ -2364,6 +2438,18 @@ window.__ModuleLoader__.load({
         settingsBusy: false,
         /** Last settingsUpdate failure (a normalized wire error). */
         settingsError: null,
+        /** v1.11.0: AA key presence + probe target (never the key itself). */
+        intelligence: null,
+        /** Local edits of that block (`probe` fields + a write-only AA key). */
+        intelDraft: {
+          aaApiKey: '',
+          probe: { enabled: false, providerId: '', modelId: '', baseURL: '', intervalHours: 24, maxRunsPerDay: 1 },
+        },
+        /** Whether the draft was edited since the last answered payload. */
+        intelDirty: false,
+        intelBusy: false,
+        /** 'saved' or a normalized wire error. */
+        intelMessage: null,
       }
     }
 
@@ -2852,6 +2938,11 @@ window.__ModuleLoader__.load({
         if (data.ok === true) {
           const parsed = normalizeProvidersPayload(data)
           if (parsed !== null) adoptProvidersMeta(parsed)
+          // The AI-settings draft seeds itself from the Host once; an unsaved
+          // edit is never overwritten by a background provider refresh.
+          const intel = parsed !== null ? parsed.intelligence : null
+          const current = store.get().management
+          const reseed = intel !== null && current.intelDirty !== true
           patchManagement({
             inFlight: false,
             phase: 'ready',
@@ -2862,6 +2953,22 @@ window.__ModuleLoader__.load({
             storeFile: parsed !== null ? parsed.storeFile : '',
             storeFileDisplay: parsed !== null ? parsed.storeFileDisplay : '',
             loadedAt: Date.now(),
+            intelligence: intel,
+            ...(reseed
+              ? {
+                  intelDraft: {
+                    aaApiKey: '',
+                    probe: {
+                      enabled: intel.probe.enabled,
+                      providerId: intel.probe.providerId,
+                      modelId: intel.probe.modelId,
+                      baseURL: intel.probe.baseURL,
+                      intervalHours: intel.probe.intervalHours,
+                      maxRunsPerDay: intel.probe.maxRunsPerDay,
+                    },
+                  },
+                }
+              : {}),
           })
           // 「启动时检查更新」: the first management-page load runs one silent
           // check when the setting is on and no result is known yet.
@@ -2877,6 +2984,52 @@ window.__ModuleLoader__.load({
         error: { code: 'internal', message: 'unexpected providers response', retryable: true },
       })
       return { kind: 'transport' }
+    }
+
+    /**
+     * Save the AI-settings block (v1.11.0): the optional AA key and the probe
+     * target. Never throws; the outcome lands on `intelMessage`.
+     */
+    async function requestIntelligenceUpdate(patch) {
+      const management = store.get().management
+      if (management.intelBusy === true) return
+      patchManagement({ intelBusy: true, intelMessage: null })
+      let data
+      try {
+        data = await call({ action: 'intelligenceUpdate', intelligence: patch })
+      } catch (error) {
+        patchManagement({ intelBusy: false, intelMessage: managementErrorOf(error) })
+        return
+      }
+      if (data === null || typeof data !== 'object' || data.ok !== true) {
+        patchManagement({ intelBusy: false, intelMessage: normalizeError(data?.error) })
+        return
+      }
+      const parsed = normalizeProvidersPayload(data)
+      const intel = parsed !== null ? parsed.intelligence : null
+      patchManagement({
+        intelBusy: false,
+        intelMessage: 'saved',
+        intelDirty: false,
+        intelligence: intel,
+        ...(intel === null
+          ? {}
+          : {
+              intelDraft: {
+                // The saved key is never echoed back, so the input stays empty
+                // and the placeholder reports "already saved".
+                aaApiKey: '',
+                probe: {
+                  enabled: intel.probe.enabled,
+                  providerId: intel.probe.providerId,
+                  modelId: intel.probe.modelId,
+                  baseURL: intel.probe.baseURL,
+                  intervalHours: intel.probe.intervalHours,
+                  maxRunsPerDay: intel.probe.maxRunsPerDay,
+                },
+              },
+            }),
+      })
     }
 
     /**
@@ -4238,6 +4391,12 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-manage-tab:focus-visible{outline:none;box-shadow:0 0 0 2px var(--dsw-alias-border-strong,rgba(127,127,127,.5))}
 .dsh-tokenlens-settings{display:flex;flex-direction:column;gap:8px;min-width:0;max-width:100%}
 .dsh-tokenlens-settings-row{display:grid;grid-template-columns:minmax(96px,160px) minmax(0,1fr);align-items:center;gap:6px 12px;min-width:0}
+/* v1.11.0: the 「模型能力监测」 settings block. */
+.dsh-tokenlens-intel-settings{display:flex;flex-direction:column;gap:6px;min-width:0;border-top:1px dashed var(--dsw-alias-border-subtle,rgba(127,127,127,.24));padding-top:8px;margin-top:2px}
+.dsh-tokenlens-intel-settings .dsh-tokenlens-subtitle{display:flex;align-items:center;gap:5px;margin:0}
+.dsh-tokenlens-intel-settings .dsh-tokenlens-field{display:flex;flex-direction:column;gap:3px;min-width:0}
+.dsh-tokenlens-settings-check{display:inline-flex;align-items:center;gap:6px;font-size:12px;line-height:1.4;color:var(--dsw-alias-label-secondary,currentColor);cursor:pointer;min-width:0}
+.dsh-tokenlens-settings-check input{margin:0;flex:0 0 auto}
 .dsh-tokenlens-settings-label{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.4;min-width:0}
 .dsh-tokenlens-settings-options{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px;border:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24));border-radius:999px;padding:1px;width:fit-content;max-width:100%;min-width:0}
 .dsh-tokenlens-settings-options .dsh-tokenlens-settings-option{display:inline-flex;align-items:center;gap:4px}
@@ -8119,6 +8278,170 @@ window.__ModuleLoader__.load({
     }
 
     /** The 插件设置 tab (v0.29.0): display defaults, reset button and store path. */
+    /** Localized text for one probe "not runnable" reason (v1.11.0). */
+    function probeReasonText(reason, t) {
+      if (reason === 'no-model') return t('intelSettingsNoModel')
+      if (reason === 'no-endpoint') return t('intelSettingsNoEndpoint')
+      if (reason === 'disabled') return t('intelSettingsOff')
+      return reason === '' ? t('intelSettingsOff') : reason
+    }
+
+    /**
+     * The 「模型能力监测」 settings block (v1.11.0): the optional AA key and the
+     * canary probe target. The key is write-only — the Host answers `hasKey`,
+     * never the value — exactly like a provider credential.
+     */
+    function buildIntelligenceSettings(state, t) {
+      const management = state.management
+      const intel = management.intelligence
+      if (intel === null) return null
+      const draft = management.intelDraft
+      const probe = draft.probe
+      const busy = management.intelBusy === true
+      const setProbe = (field, value) =>
+        patchManagement({ intelDirty: true, intelDraft: { ...draft, probe: { ...probe, [field]: value } } })
+      const setKey = (value) => patchManagement({ intelDirty: true, intelDraft: { ...draft, aaApiKey: value } })
+      const field = (key, label, value, onChange, options = {}) =>
+        h(
+          'div',
+          { key, className: 'dsh-tokenlens-field' },
+          h('span', { className: 'dsh-tokenlens-field-label' }, label),
+          h('input', {
+            type: options.password === true ? 'password' : 'text',
+            inputMode: options.numeric === true ? 'numeric' : undefined,
+            className: 'dsh-tokenlens-input',
+            'data-intel-field': key,
+            value,
+            placeholder: options.placeholder ?? '',
+            disabled: busy,
+            autoComplete: 'off',
+            spellCheck: false,
+            'aria-label': label,
+            onChange: (event) => onChange(event?.target?.value ?? ''),
+          }),
+        )
+      const aaStatus = intel.aaConfigured
+        ? t('intelSettingsAaOn', { ref: intel.aaKeyRef !== '' ? intel.aaKeyRef : 'AA_API_KEY' })
+        : t('intelSettingsAaOff')
+      const baselineLine = intel.baseline.available
+        ? t('intelSettingsBaseline', { version: intel.baseline.indexVersion !== '' ? intel.baseline.indexVersion : 'AA' })
+        : null
+      const probeStatus = intel.probe.enabled
+        ? intel.probe.runnable
+          ? t('intelSettingsProbeReady')
+          : t('intelSettingsProbeReason', { reason: probeReasonText(intel.probe.reason, t) })
+        : null
+      const save = () =>
+        requestIntelligenceUpdate({
+          ...(draft.aaApiKey !== '' ? { aaApiKey: draft.aaApiKey } : {}),
+          probe: {
+            enabled: probe.enabled === true,
+            providerId: String(probe.providerId ?? '').trim(),
+            modelId: String(probe.modelId ?? '').trim(),
+            baseURL: String(probe.baseURL ?? '').trim(),
+            intervalHours: Number(probe.intervalHours) || 24,
+            maxRunsPerDay: Number(probe.maxRunsPerDay) || 1,
+          },
+        })
+      return h(
+        'div',
+        { key: 'intel-settings', className: 'dsh-tokenlens-intel-settings', 'data-intel-settings': 'true' },
+        h('div', { key: 'title', className: 'dsh-tokenlens-subtitle' }, Icon('pulse', 13), t('intelSettingsTitle')),
+        h(
+          'div',
+          {
+            key: 'aa-status',
+            className: 'dsh-tokenlens-provider-status',
+            'data-state': intel.aaConfigured ? 'ok' : 'idle',
+            'data-intel-aa-status': intel.aaConfigured ? 'on' : 'off',
+          },
+          baselineLine === null ? aaStatus : `${aaStatus} · ${baselineLine}`,
+        ),
+        field('aaApiKey', t('intelSettingsAaKey'), draft.aaApiKey, setKey, {
+          password: true,
+          placeholder: intel.aaConfigured ? t('intelSettingsAaKeySaved') : t('intelSettingsAaKeyPh'),
+        }),
+        h(
+          'label',
+          { key: 'enabled', className: 'dsh-tokenlens-settings-check' },
+          h('input', {
+            type: 'checkbox',
+            'data-intel-field': 'probeEnabled',
+            checked: probe.enabled === true,
+            disabled: busy,
+            onChange: (event) => setProbe('enabled', event?.target?.checked === true),
+          }),
+          t('intelSettingsProbeEnable'),
+        ),
+        field('providerId', t('intelSettingsProvider'), String(probe.providerId ?? ''), (value) => setProbe('providerId', value), {
+          placeholder: 'deepseek',
+        }),
+        field('modelId', t('intelSettingsModel'), String(probe.modelId ?? ''), (value) => setProbe('modelId', value), {
+          placeholder: 'deepseek-v4.1-flash',
+        }),
+        field('baseURL', t('intelSettingsBaseURL'), String(probe.baseURL ?? ''), (value) => setProbe('baseURL', value), {
+          placeholder: 'https://api.example.com/v1',
+        }),
+        field(
+          'intervalHours',
+          t('intelSettingsInterval'),
+          String(probe.intervalHours ?? 24),
+          (value) => setProbe('intervalHours', value),
+          { numeric: true },
+        ),
+        field(
+          'maxRunsPerDay',
+          t('intelSettingsRuns'),
+          String(probe.maxRunsPerDay ?? 1),
+          (value) => setProbe('maxRunsPerDay', value),
+          { numeric: true },
+        ),
+        probeStatus === null
+          ? null
+          : h(
+              'div',
+              {
+                key: 'probe-status',
+                className: 'dsh-tokenlens-provider-status',
+                'data-state': intel.probe.runnable ? 'ok' : 'idle',
+                'data-intel-probe-status': intel.probe.runnable ? 'ready' : 'blocked',
+              },
+              probeStatus,
+            ),
+        h('div', { key: 'hint', className: 'dsh-tokenlens-intel-hint' }, t('intelSettingsHint')),
+        h(
+          'div',
+          { key: 'actions', className: 'dsh-tokenlens-settings-actions' },
+          h(
+            Button,
+            { variant: 'outline', disabled: busy, 'data-intel-save': 'true', onClick: save },
+            Icon('save', 12),
+            t('intelSettingsSave'),
+          ),
+          h(
+            Button,
+            {
+              variant: 'outline',
+              disabled: busy || !intel.aaConfigured,
+              'data-intel-clear': 'true',
+              onClick: () => requestIntelligenceUpdate({ aaApiKey: null }),
+            },
+            Icon('trash', 12),
+            t('intelSettingsClear'),
+          ),
+          management.intelMessage === 'saved'
+            ? h('span', { key: 'saved', className: 'dsh-tokenlens-provider-status', 'data-state': 'ok' }, t('intelSettingsSaved'))
+            : management.intelMessage === null
+              ? null
+              : h(
+                  'span',
+                  { key: 'err', className: 'dsh-tokenlens-provider-message', 'data-kind': 'error' },
+                  managementErrorText(management.intelMessage, t),
+                ),
+        ),
+      )
+    }
+
     function buildSettingsPanel(state, t) {
       const management = state.management
       const busy = management.settingsBusy === true
@@ -8145,6 +8468,10 @@ window.__ModuleLoader__.load({
       // 「更新检查」 is its own block (own status + own in-flight flag), kept
       // apart from the display-defaults rows and their reset button.
       children.push(buildUpdateSection(state, t))
+      // v1.11.0: the AI-settings block (AA key + canary probe), omitted on an
+      // older Host that does not send the `intelligence` payload.
+      const intelligenceSettings = buildIntelligenceSettings(state, t)
+      if (intelligenceSettings !== null) children.push(intelligenceSettings)
       const actions = h(
         'div',
         { key: 'actions', className: 'dsh-tokenlens-settings-actions' },
