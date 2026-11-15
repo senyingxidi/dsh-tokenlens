@@ -2702,6 +2702,54 @@ test('the model health card renders the score, level, AA reference and signals (
   }
 })
 
+test("the header shows today's hourly average for both scores (v1.22.0)", async () => {
+  const today = new Date()
+  const dayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+  const at = (hour, minute = 0) => new Date(today.getFullYear(), today.getMonth(), today.getDate(), hour, minute).toISOString()
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.rows[0].hours = {
+        [dayKey]: [
+          { hour: 9, score: 80, tps: 40, steps: 4 },
+          { hour: 10, score: 90, tps: 41, steps: 4 },
+        ],
+      }
+      stats.intelligence.probe = {
+        enabled: true,
+        configured: true,
+        reason: null,
+        setVersion: 'canary-v1',
+        running: false,
+        runsToday: 2,
+        maxRunsPerDay: 3,
+        lastRun: { at: at(10), score: 90, tokens: 900, error: null, fingerprint: '', items: [] },
+        recent: [
+          { at: at(8), score: 80, setVersion: 'canary-v1', tokens: 900, error: null, fingerprint: '', items: [] },
+          { at: at(10), score: 90, setVersion: 'canary-v1', tokens: 900, error: null, fingerprint: '', items: [] },
+        ],
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    // health: (80 + 90) / 2 = 85, probe: (80 + 90) / 2 = 85.
+    assert.equal(
+      findElement(tree, (element) => element.props?.['data-intel-score'] !== undefined).props['data-intel-score'],
+      '85',
+    )
+    assert.equal(
+      findElement(tree, (element) => element.props?.['data-intel-summary-probe'] !== undefined).props['data-intel-summary-probe'],
+      '85',
+    )
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('the headline score is the newest day, even when the Host sent an average (v1.18.0)', async () => {
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }

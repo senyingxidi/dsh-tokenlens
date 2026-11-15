@@ -366,9 +366,9 @@ window.__ModuleLoader__.load({
       intelBaselineLabel: '基线 {value}',
       intelLatestLabel: '最近 {value}',
       intelScoreDay:
-        '取最近一天（{day}）的分数：解码速度 0.4 + 首 token 0.35 + 每请求输出 0.25 的加权比值，每项相对该模型自身历史中位数、封顶 100',
+        '当天（{day}）小时级样本的平均分：每小时先按 解码速度 0.4 + 首 token 0.35 + 每请求输出 0.25 求加权比值（各自相对自身历史中位数、封顶 100），再取当天各小时的平均；当天没有小时样本时回退到日分数',
       intelProbeScoreHint:
-        '最近一次运行的探针得分：12 道固定题全自动判分的加权通过率（0–100）；同一题集版本内可比，换题集会分段',
+        '当天探针运行的平均分：12 道固定题全自动判分的加权通过率（0–100），同一题集版本内可比；当天没有运行时回退到最近一次',
       intelScoreAsof: '截至 {day}',
       intelDrillTitle: '{day} · 小时级健康分（全天 {daily}，点柱子返回）',
       intelDrillBack: '返回日视图',
@@ -787,9 +787,9 @@ window.__ModuleLoader__.load({
       intelBaselineLabel: 'baseline {value}',
       intelLatestLabel: 'latest {value}',
       intelScoreDay:
-        'Score of the latest day ({day}): weighted ratios of decode speed 0.4, first token 0.35 and output per request 0.25, each against this model\'s own historical median and capped at 100',
+        'Average of today\'s ({day}) hourly samples: each hour scores 0.4 decode speed + 0.35 first token + 0.25 output per request against this model\'s own historical median (capped at 100), then the day averages its hours; falls back to the day score when no hourly samples exist',
       intelProbeScoreHint:
-        'Latest probe run: weighted pass rate of 12 fixed, code-graded tasks (0-100); comparable within one question-set version',
+        "Average of today's probe runs: weighted pass rate of 12 fixed, code-graded tasks (0-100), comparable within one question-set version; falls back to the latest run when none ran today",
       intelScoreAsof: 'as of {day}',
       intelDrillTitle: '{day} · hourly health (whole day {daily}, click a bar to go back)',
       intelDrillBack: 'Back to daily',
@@ -9569,19 +9569,74 @@ window.__ModuleLoader__.load({
         steps: summary.steps ?? 0,
       }
       if (summary.level === 'insufficient') return fallback
+      const today = localDayOfIso(new Date().toISOString())
       const scored = (row?.days ?? []).filter((day) => Number.isFinite(day.score))
-      if (scored.length === 0) return fallback
-      const latest = scored[scored.length - 1]
-      const earlier = scored.slice(-8, -1)
+      const earlier = scored.filter((day) => day.day !== today).slice(-7)
       const previous =
         earlier.length === 0 ? null : Math.round(earlier.reduce((total, day) => total + day.score, 0) / earlier.length)
+      // v1.22.0: the headline is the AVERAGE of today's hourly scores, which is
+      // what the hourly chart shows; without hour samples it falls back to the
+      // day-level score so the card still works for older Hosts.
+      const hourScores = (Array.isArray(row?.hours?.[today]) ? row.hours[today] : [])
+        .map((slot) => slot.score)
+        .filter((score) => Number.isFinite(score))
+      if (hourScores.length > 0) {
+        const average = Math.round(hourScores.reduce((total, score) => total + score, 0) / hourScores.length)
+        return {
+          score: average,
+          day: today,
+          level: average >= 85 ? 'normal' : average >= 70 ? 'watch' : 'low',
+          delta: previous === null ? null : average - previous,
+          days: fallback.days,
+          steps: fallback.steps,
+          hours: hourScores.length,
+        }
+      }
+      if (scored.length === 0) return fallback
+      const latest = scored[scored.length - 1]
+      const previousDay =
+        scored.slice(0, -1).slice(-7)
+      const before =
+        previousDay.length === 0
+          ? null
+          : Math.round(previousDay.reduce((total, day) => total + day.score, 0) / previousDay.length)
       return {
         score: latest.score,
         day: latest.day,
         level: latest.score >= 85 ? 'normal' : latest.score >= 70 ? 'watch' : 'low',
-        delta: previous === null ? null : latest.score - previous,
+        delta: before === null ? null : latest.score - before,
         days: fallback.days,
         steps: fallback.steps,
+      }
+    }
+
+    /**
+     * The probe headline (v1.22.0): the average of TODAY's runs, so it matches
+     * what the hourly view plots. Falls back to the latest run when today has
+     * none; the delta compares against the previous runs (up to 3).
+     */
+    function probeHeadlineOf(probe) {
+      if (probe === null || probe === undefined) return { score: null, delta: null, todayCount: 0 }
+      const runs = (Array.isArray(probe.recent) ? probe.recent : []).filter(
+        (run) =>
+          Number.isFinite(run.score) &&
+          (probe.setVersion === '' || run.setVersion === '' || run.setVersion === probe.setVersion),
+      )
+      const today = localDayOfIso(new Date().toISOString())
+      const todayRuns = runs.filter((run) => localDayOfIso(run.at) === today)
+      const score =
+        todayRuns.length > 0
+          ? Math.round(todayRuns.reduce((total, run) => total + run.score, 0) / todayRuns.length)
+          : (probe.lastRun?.score ?? null)
+      const previousRuns = runs.filter((run) => localDayOfIso(run.at) !== today).slice(-3)
+      const previous =
+        previousRuns.length === 0
+          ? null
+          : Math.round(previousRuns.reduce((total, run) => total + run.score, 0) / previousRuns.length)
+      return {
+        score,
+        delta: previous === null || score === null ? null : score - previous,
+        todayCount: todayRuns.length,
       }
     }
 
@@ -9597,7 +9652,7 @@ window.__ModuleLoader__.load({
     function intelVerdictOf(row, probe) {
       const head = headlineOf(row)
       const health = head.score
-      const probeScore = probe?.lastRun?.score ?? null
+      const probeScore = probeHeadlineOf(probe).score
       if (health === null) return 'unknown'
       if (probeScore === null) {
         const level = head.level
@@ -9672,9 +9727,9 @@ window.__ModuleLoader__.load({
             : delta < 0
               ? t('intelDeltaWorse', { delta: Math.abs(delta) })
               : t('intelDeltaSame')
-      const probeScore =
-        probe !== null && probe !== undefined && probe.lastRun !== null ? probe.lastRun.score : null
-      const probeDelta = probeTrendOf(probe)
+      const probeHead = probeHeadlineOf(probe)
+      const probeScore = probeHead.score
+      const probeDelta = probeHead.delta
       return h(
         'div',
         { key: 'summary', className: 'dsh-tokenlens-intel-summary' },
