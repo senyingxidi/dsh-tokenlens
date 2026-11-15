@@ -10140,7 +10140,9 @@ window.__ModuleLoader__.load({
             xAxis,
           ),
         ),
-        probeScores.size === 0
+        // v1.19.6: the probe has no hourly granularity, so its legend would be a
+        // lie in the hourly view.
+        probeScores.size === 0 || drilled !== null
           ? null
           : h(
               'div',
