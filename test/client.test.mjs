@@ -2750,6 +2750,43 @@ test("the header shows today's hourly average for both scores (v1.22.0)", async 
   }
 })
 
+test('probe scores are scoped to the provider on screen (v1.23.1)', async () => {
+  const at = new Date(2026, 10, 16, 9, 30).toISOString()
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.probe = {
+        enabled: true,
+        configured: true,
+        reason: null,
+        providerId: 'commandcode',
+        setVersion: 'canary-v1',
+        running: false,
+        runsToday: 1,
+        maxRunsPerDay: 1,
+        lastRun: { at, score: 88, tokens: 900, error: null, fingerprint: '', items: [], providerId: 'commandcode', modelId: 'deepseek-v4.1-flash' },
+        recent: [
+          { at, score: 88, setVersion: 'canary-v1', providerId: 'commandcode', modelId: 'deepseek-v4.1-flash' },
+        ],
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'open-design')
+    assert.equal(
+      findElement(tree, (element) => element.props?.['data-intel-summary-probe'] !== undefined),
+      undefined,
+      "another provider's probe score is not shown",
+    )
+    assert.match(textOf(tree), /当前供应商暂无探针记录（最近一次来自 commandcode）/)
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('the probe headline averages the hourly marks, not the raw runs (v1.22.3)', async () => {
   const today = new Date()
   const at = (hour, minute = 0) => new Date(today.getFullYear(), today.getMonth(), today.getDate(), hour, minute).toISOString()

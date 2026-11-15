@@ -93,7 +93,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.23.0'
+export const PLUGIN_VERSION = '1.23.1'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -1801,13 +1801,23 @@ export function apply(ctx, rawConfig) {
               // Which tasks failed, so the card can say *what* dropped instead
               // of only how much (ids are stable inside one set version).
               items: last.items,
+              // v1.23.1: the route this run belongs to, so the card can scope the
+              // score to the provider the dialog is showing.
+              providerId: last.providerId ?? '',
+              modelId: last.model ?? '',
             },
       recent: canary.runs
         .filter((run) => run.score !== null)
         .slice(-20)
         // `setVersion` lets the card break the probe line where the question
         // set changed instead of comparing two incomparable scores.
-        .map((run) => ({ at: run.at, score: run.score, setVersion: run.setVersion })),
+        .map((run) => ({
+          at: run.at,
+          score: run.score,
+          setVersion: run.setVersion,
+          providerId: run.providerId ?? '',
+          modelId: run.model ?? '',
+        })),
       error: canary.lastError,
     }
   }

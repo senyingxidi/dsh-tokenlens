@@ -289,6 +289,7 @@ window.__ModuleLoader__.load({
       intelProbeLast: '{time} · {score}/100',
       intelProbeLastPlanned: '计划 {planned} · 实际 {time} · {score}/100',
       intelProbeNever: '还没有探针记录',
+      intelProbeForeign: '当前供应商暂无探针记录（最近一次来自 {provider}）',
       intelProbeFailed: '上次失败：{error}',
       intelProbeRecords: '{n} 次记录',
       intelProbeHint: '固定题集 + 程序判分，同一题集内分数可跨天比较',
@@ -713,6 +714,7 @@ window.__ModuleLoader__.load({
       intelProbeLast: '{time} · {score}/100',
       intelProbeLastPlanned: 'planned {planned} · ran {time} · {score}/100',
       intelProbeNever: 'No probe run yet',
+      intelProbeForeign: 'No probe run for this provider (the latest one came from {provider})',
       intelProbeFailed: 'Last run failed: {error}',
       intelProbeRecords: '{n} runs',
       intelProbeHint: 'Fixed task set with code grading; scores compare across days within one set',
@@ -2104,6 +2106,9 @@ window.__ModuleLoader__.load({
               tokens: Number.isFinite(value.tokens) ? value.tokens : 0,
               error: value.error === null || value.error === undefined ? null : stringOrEmpty(value.error) || 'error',
               fingerprint: stringOrEmpty(value.fingerprint),
+              // v1.23.1: which route produced this run ('' on older records).
+              providerId: stringOrEmpty(value.providerId ?? value.provider),
+              modelId: stringOrEmpty(value.modelId ?? value.model),
               items: Array.isArray(value.items)
                 ? value.items
                     .filter((item) => item !== null && typeof item === 'object' && typeof item.id === 'string')
@@ -2135,6 +2140,8 @@ window.__ModuleLoader__.load({
                       at: stringOrEmpty(entry.at),
                       score: entry.score,
                       setVersion: stringOrEmpty(entry.setVersion),
+                      providerId: stringOrEmpty(entry.providerId),
+                      modelId: stringOrEmpty(entry.modelId ?? entry.model),
                     }))
                 : [],
               error: probeRaw.error === null || probeRaw.error === undefined ? null : stringOrEmpty(probeRaw.error) || 'error',
@@ -9649,7 +9656,11 @@ window.__ModuleLoader__.load({
         hourAverages.length > 0
           ? round1(hourAverages.reduce((total, value) => total + value, 0) / hourAverages.length)
           : (probe.lastRun?.score ?? null)
-      const previousRuns = runs.filter((run) => localDayOfIso(run.at) !== today).slice(-3)
+      // When falling back to the latest run, the baseline must exclude that run
+      // itself; with today's hours it is simply the earlier days' runs.
+      const previousRuns = (
+        hourAverages.length > 0 ? runs.filter((run) => localDayOfIso(run.at) !== today) : runs.slice(0, -1)
+      ).slice(-3)
       const previous =
         previousRuns.length === 0
           ? null
@@ -10613,6 +10624,36 @@ window.__ModuleLoader__.load({
      * (names the missing piece), and ready (last score, a sparkline of recent
      * runs, and a manual "measure now").
      */
+    /**
+     * Scope the probe scores to the provider the dialog is showing (v1.23.1).
+     *
+     * A run records the route it ran through; an older record without a
+     * `providerId` is treated as unknown and still shown, so nothing disappears
+     * after upgrading. When every run belongs to another route the card says so
+     * instead of reusing that route's score.
+     */
+    function scopeProbe(probe, providerId) {
+      if (probe === null || probe === undefined) return probe
+      const wanted = typeof providerId === 'string' ? providerId : ''
+      if (wanted === '') return probe
+      const recent = (Array.isArray(probe.recent) ? probe.recent : []).filter(
+        (run) => run.providerId === '' || run.providerId === wanted,
+      )
+      const lastRun =
+        probe.lastRun === null ||
+        probe.lastRun === undefined ||
+        probe.lastRun.providerId === '' ||
+        probe.lastRun.providerId === wanted
+          ? probe.lastRun
+          : null
+      const latestAny = (Array.isArray(probe.recent) ? probe.recent : []).slice(-1)[0] ?? probe.lastRun ?? null
+      const foreignProvider =
+        recent.length === 0 && latestAny !== null && latestAny.providerId !== '' && latestAny.providerId !== wanted
+          ? latestAny.providerId
+          : ''
+      return { ...probe, recent, lastRun, foreignProvider }
+    }
+
     function buildIntelProbe(probe, state, t) {
       if (probe === null) return null
       const title = h('span', { key: 'title', className: 'dsh-tokenlens-intel-probe-title' }, t('intelProbeTitle'))
@@ -10640,7 +10681,9 @@ window.__ModuleLoader__.load({
         typeof probe.plannedAt === 'string' && probe.plannedAt !== '' ? formatClock(probe.plannedAt) : ''
       const scoreText =
         last === null
-          ? t('intelProbeNever')
+          ? probe.foreignProvider !== ''
+            ? t('intelProbeForeign', { provider: probe.foreignProvider })
+            : t('intelProbeNever')
           : last.score === null
             ? t('intelProbeFailed', { error: String(last.error ?? 'error') })
             : t(plannedClock === '' ? 'intelProbeLast' : 'intelProbeLastPlanned', {
@@ -10859,11 +10902,14 @@ window.__ModuleLoader__.load({
           ),
         )
       }
-      children.push(buildIntelSummary(active, t, intelligence.probe))
-      children.push(buildIntelPlot(active, state, t, intelligence.probe, axisDays))
+      // v1.23.1: a probe run belongs to the route it ran on, so it must not paint
+      // another provider's card.
+      const probeForCard = scopeProbe(intelligence.probe, providerId)
+      children.push(buildIntelSummary(active, t, probeForCard))
+      children.push(buildIntelPlot(active, state, t, probeForCard, axisDays))
       // v1.16.3: the 「解码速度 / 首 token / 每请求输出」 signal row was removed at
       // the user's request; those numbers are still in the hover readout.
-      const probeRow = buildIntelProbe(intelligence.probe, state, t)
+      const probeRow = buildIntelProbe(probeForCard, state, t)
       if (probeRow !== null) children.push(probeRow)
       return h(
         'div',
