@@ -2800,7 +2800,11 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
         runsToday: 1,
         maxRunsPerDay: 1,
         lastRun: { at: probeAt, score: 77, tokens: 900, error: null, fingerprint: '', items: [] },
-        recent: [{ at: probeAt, score: 77, setVersion: 'canary-v1', tokens: 900, error: null, fingerprint: '', items: [] }],
+        recent: [
+          { at: probeAt, score: 77, setVersion: 'canary-v1', tokens: 900, error: null, fingerprint: '', items: [] },
+          // Same hour, second run: the hourly tick is their average, not a new one.
+          { at: probeAt, score: 91, setVersion: 'canary-v1', tokens: 900, error: null, fingerprint: '', items: [] },
+        ],
       }
       return { ok: true, stats }
     }
@@ -2818,6 +2822,7 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
     // v1.20.0: the hourly view is drawn as bars (one per hour with a score).
     assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-bar'] === 'string').length, 2, 'two bars for two scored hours')
     // v1.20.5: the probe rides on top as a same-width violet tick at its score.
+    // Two runs in the same hour collapse into ONE averaged tick (v1.22.2).
     assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-probe-mark'] === 'string').length, 1)
     assert.match(textOf(tree), /探针分/, 'the hourly legend names the probe colour')
     const out = findElement(tree, (element) => element.props?.['data-intel-drill'] === 'out')

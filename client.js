@@ -370,6 +370,7 @@ window.__ModuleLoader__.load({
       intelProbeScoreHint:
         '当天探针运行的平均分：12 道固定题全自动判分的加权通过率（0–100），同一题集版本内可比；当天没有运行时回退到最近一次',
       intelProbeTodayRuns: '今天 {n} 次：{list}',
+      intelHoverProbeAvg: '探针 {score}（{n} 次均）',
       intelProbeAverage: '均{n}次',
       intelScoreAsof: '截至 {day}',
       intelDrillTitle: '{day} · 小时级健康分（全天 {daily}，点柱子返回）',
@@ -793,6 +794,7 @@ window.__ModuleLoader__.load({
       intelProbeScoreHint:
         "Average of today's probe runs: weighted pass rate of 12 fixed, code-graded tasks (0-100), comparable within one question-set version; falls back to the latest run when none ran today",
       intelProbeTodayRuns: 'today {n} runs: {list}',
+      intelHoverProbeAvg: 'probe {score} (avg of {n})',
       intelProbeAverage: 'avg of {n}',
       intelScoreAsof: 'as of {day}',
       intelDrillTitle: '{day} · hourly health (whole day {daily}, click a bar to go back)',
@@ -9929,24 +9931,38 @@ window.__ModuleLoader__.load({
       const drilled = drillDay === '' ? null : row.hours[drillDay]
       // v1.20.1: probe runs carry an exact instant, so their score can be placed
       // on the SAME hourly axis (violet) next to the health bars.
+      // v1.22.2: several runs can land in the SAME hour; their tick is the hour's
+      // average (matching the header's averaging) instead of the last one silently
+      // overwriting the others.
       const probeByHour = new Map()
       if (drilled !== null && probe !== null && probe.enabled === true && Array.isArray(probe.recent)) {
         for (const run of probe.recent) {
           if (run.score === null || run.at === '') continue
           if (probe.setVersion !== '' && run.setVersion !== '' && run.setVersion !== probe.setVersion) continue
           if (localDayOfIso(run.at) !== drillDay) continue
-          probeByHour.set(new Date(run.at).getHours(), run.score)
+          const hour = new Date(run.at).getHours()
+          const bucket = probeByHour.get(hour) ?? []
+          bucket.push(run.score)
+          probeByHour.set(hour, bucket)
         }
+      }
+      const probeHourValue = (hour) => {
+        const scores = probeByHour.get(hour)
+        if (scores === undefined || scores.length === 0) return { score: null, count: 0 }
+        const avg = Math.round(scores.reduce((total, score) => total + score, 0) / scores.length)
+        return { score: avg, count: scores.length }
       }
       const days = drilled !== null
         ? Array.from({ length: 24 }, (_, hour) => {
             const slot = drilled.find((item) => item.hour === hour) ?? null
+            const probeHour = probeHourValue(hour)
             return {
               day: `${drillDay}|${hour}`,
               hour,
               entry: slot === null ? null : { ...slot, day: drillDay },
               score: slot === null ? null : slot.score,
-              probe: probeByHour.has(hour) ? probeByHour.get(hour) : null,
+              probe: probeHour.score,
+              probeCount: probeHour.count,
             }
           })
         : dayList.map((day) => ({
@@ -10515,7 +10531,11 @@ window.__ModuleLoader__.load({
         parts.push(t('intelHoverProbeOnly', { day }))
       }
       if (entry.probe !== null && entry.probe !== undefined) {
-        parts.push(t('intelHoverProbe', { score: entry.probe }))
+        parts.push(
+          entry.probeCount > 1
+            ? t('intelHoverProbeAvg', { score: entry.probe, n: entry.probeCount })
+            : t('intelHoverProbe', { score: entry.probe }),
+        )
       }
       return parts.join(' · ')
     }
