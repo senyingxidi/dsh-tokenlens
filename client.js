@@ -9864,7 +9864,11 @@ window.__ModuleLoader__.load({
       const height = 88
       const pad = 4
       const stepX = count > 1 ? (width - pad * 2) / (count - 1) : 0
-      const xOf = (index) => (count > 1 ? pad + stepX * index : width / 2)
+      // v1.20.6: the hourly view uses the SAME 24 equal slots the TPS card uses
+      // (centres at pad + slot*(h+0.5)); point-spacing centres left visible gaps.
+      const slotWidth = (width - pad * 2) / Math.max(1, count)
+      const xOf = (index) =>
+        drilled !== null ? pad + slotWidth * (index + 0.5) : count > 1 ? pad + stepX * index : width / 2
       const yOf = (score) => height - pad - (Math.max(0, Math.min(100, score)) / 100) * (height - pad * 2)
       // The shared hovered DAY drives this chart too (v1.13.0).
       const hovered = dayIndexOf(days, state.hoverDay)
@@ -9993,13 +9997,13 @@ window.__ModuleLoader__.load({
       // v1.20.4: one full-width health bar per hour (like the TPS card) and the
       // probe shown as a violet line + dots ON TOP — two side-by-side bars read
       // as a broken barcode.
+      const barWidth = Math.max(1, slotWidth * 0.92)
       const bars =
         drilled === null
           ? null
           : points.map((point) => {
               // v1.20.5: same width the TPS card's hourly bars get — one slot
               // width, not a fraction of the point spacing.
-              const barWidth = Math.max(1, ((width - pad * 2) / count) * 0.92)
               return h('rect', {
                 key: `bar-${point.index}`,
                 className: 'dsh-tokenlens-intel-bar',
@@ -10015,7 +10019,7 @@ window.__ModuleLoader__.load({
             })
       // v1.20.5: probe = a violet tick of the SAME width as the bars, sitting at
       // the probe's score height, joined by one line to the next probe point.
-      const probeTickWidth = Math.max(1, ((width - pad * 2) / count) * 0.92)
+      const probeTickWidth = barWidth
       const probeMarksHourly =
         drilled === null
           ? null
