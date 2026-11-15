@@ -9997,7 +9997,9 @@ window.__ModuleLoader__.load({
         drilled === null
           ? null
           : points.map((point) => {
-              const barWidth = Math.max(1, (count > 1 ? stepX : width - pad * 2) * 0.78)
+              // v1.20.5: same width the TPS card's hourly bars get — one slot
+              // width, not a fraction of the point spacing.
+              const barWidth = Math.max(1, ((width - pad * 2) / count) * 0.92)
               return h('rect', {
                 key: `bar-${point.index}`,
                 className: 'dsh-tokenlens-intel-bar',
@@ -10010,6 +10012,40 @@ window.__ModuleLoader__.load({
                 'data-intel-bar': String(point.index),
                 'aria-hidden': 'true',
               })
+            })
+      // v1.20.5: probe = a violet tick of the SAME width as the bars, sitting at
+      // the probe's score height, joined by one line to the next probe point.
+      const probeTickWidth = Math.max(1, ((width - pad * 2) / count) * 0.92)
+      const probeMarksHourly =
+        drilled === null
+          ? null
+          : probeDots.map((point) =>
+              h('rect', {
+                key: `probe-mark-${point.index}`,
+                className: 'dsh-tokenlens-intel-probe-mark',
+                x: (point.x - probeTickWidth / 2).toFixed(1),
+                y: (point.y - 1.4).toFixed(1),
+                width: probeTickWidth.toFixed(1),
+                height: '2.8',
+                rx: '1.4',
+                fill: '#7a6ff0',
+                'data-intel-probe-mark': String(point.index),
+                'aria-hidden': 'true',
+              }),
+            )
+      const probeConnector =
+        drilled === null || probeDots.length < 2
+          ? null
+          : h('polyline', {
+              key: 'probe-line',
+              className: 'dsh-tokenlens-intel-probe-line',
+              points: probeDots.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
+              fill: 'none',
+              stroke: '#7a6ff0',
+              'stroke-width': '1.2',
+              'stroke-linecap': 'round',
+              'data-intel-probe-line': 'true',
+              'aria-hidden': 'true',
             })
       const columnWidth = count > 1 ? stepX : width - pad * 2
       const hitAreas = days.map((entry, index) =>
@@ -10047,11 +10083,11 @@ window.__ModuleLoader__.load({
         guides,
         crosshair,
         drilled === null ? lines : bars,
-        // The violet probe series rides on top in both views: a line across the
-        // runs plus a dot per run, so a probe hour stays readable over a bar.
-        probeLines,
+        // Daily: violet line + dot per run. Hourly: a same-width violet tick at
+        // the probe height, joined by one line to the next probe point.
+        drilled === null ? probeLines : probeConnector,
         drilled === null ? dots : null,
-        probeMarks,
+        drilled === null ? probeMarks : probeMarksHourly,
         hitAreas,
       )
       // v1.14.0: the same frame as the TPS card — a Y-axis column on the left and
