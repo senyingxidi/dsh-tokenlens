@@ -369,6 +369,8 @@ window.__ModuleLoader__.load({
         '当天（{day}）小时级样本的平均分：每小时先按 解码速度 0.4 + 首 token 0.35 + 每请求输出 0.25 求加权比值（各自相对自身历史中位数、封顶 100），再取当天各小时的平均；当天没有小时样本时回退到日分数',
       intelProbeScoreHint:
         '当天探针运行的平均分：12 道固定题全自动判分的加权通过率（0–100），同一题集版本内可比；当天没有运行时回退到最近一次',
+      intelProbeTodayRuns: '今天 {n} 次：{list}',
+      intelProbeAverage: '均{n}次',
       intelScoreAsof: '截至 {day}',
       intelDrillTitle: '{day} · 小时级健康分（全天 {daily}，点柱子返回）',
       intelDrillBack: '返回日视图',
@@ -790,6 +792,8 @@ window.__ModuleLoader__.load({
         'Average of today\'s ({day}) hourly samples: each hour scores 0.4 decode speed + 0.35 first token + 0.25 output per request against this model\'s own historical median (capped at 100), then the day averages its hours; falls back to the day score when no hourly samples exist',
       intelProbeScoreHint:
         "Average of today's probe runs: weighted pass rate of 12 fixed, code-graded tasks (0-100), comparable within one question-set version; falls back to the latest run when none ran today",
+      intelProbeTodayRuns: 'today {n} runs: {list}',
+      intelProbeAverage: 'avg of {n}',
       intelScoreAsof: 'as of {day}',
       intelDrillTitle: '{day} · hourly health (whole day {daily}, click a bar to go back)',
       intelDrillBack: 'Back to daily',
@@ -9637,6 +9641,7 @@ window.__ModuleLoader__.load({
         score,
         delta: previous === null || score === null ? null : score - previous,
         todayCount: todayRuns.length,
+        todayScores: todayRuns.map((run) => run.score),
       }
     }
 
@@ -9807,13 +9812,28 @@ window.__ModuleLoader__.load({
                 className: 'dsh-tokenlens-intel-group dsh-tokenlens-intel-group-probe',
                 'data-intel-group': 'probe',
                 'data-intel-summary-probe': String(probeScore),
-                title: t('intelProbeScoreHint'),
+                // v1.22.1: say how many runs were averaged, so 95 next to a
+                // 100/100 latest run is self-explanatory.
+                title:
+                  probeHead.todayCount > 1
+                    ? `${t('intelProbeScoreHint')} · ${t('intelProbeTodayRuns', {
+                        n: probeHead.todayCount,
+                        list: probeHead.todayScores.join(' / '),
+                      })}`
+                    : t('intelProbeScoreHint'),
               },
               h(
                 'div',
                 { key: 'score', className: 'dsh-tokenlens-intel-score' },
                 h('span', { key: 'value', className: 'dsh-tokenlens-intel-score-value' }, String(probeScore)),
                 h('span', { key: 'unit', className: 'dsh-tokenlens-intel-score-unit' }, '/100'),
+                probeHead.todayCount > 1
+                  ? h(
+                      'span',
+                      { key: 'avg', className: 'dsh-tokenlens-intel-asof', 'data-intel-probe-avg': String(probeHead.todayCount) },
+                      t('intelProbeAverage', { n: probeHead.todayCount }),
+                    )
+                  : null,
               ),
               // v1.16.3: the probe gets the same normal/watch/low verdict chip the
               // health score has (85 / 70 thresholds, same as health).
