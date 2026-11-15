@@ -451,10 +451,15 @@ substrings replaced with `[path]`.
         "providerId": "opencode-go", "modelId": "deepseek-v4.1-flash",
         "setVersion": "canary-v1", "running": false,
         "runsToday": 1, "maxRunsPerDay": 1, "intervalHours": 24,
+        // v1.10.0: `items` names the tasks that failed (ids are stable inside a
+        // set version); `recent[].setVersion` lets the client drop runs from a
+        // different question set instead of charting an incomparable drop.
         "lastRun": { "at": "2026-11-15T02:00:00.000Z", "score": 88, "tokens": 18342,
-                     "error": null, "fingerprint": "{\"model\":\"…\",\"cutoff\":\"2026-06\"}" },
-        "recent": [ { "at": "2026-11-14T02:00:00.000Z", "score": 90 },
-                    { "at": "2026-11-15T02:00:00.000Z", "score": 88 } ],
+                     "error": null, "fingerprint": "{\"model\":\"…\",\"cutoff\":\"2026-06\"}",
+                     "items": [ { "id": "exact-string", "pass": true },
+                                { "id": "long-context-12k", "pass": false } ] },
+        "recent": [ { "at": "2026-11-14T02:00:00.000Z", "score": 90, "setVersion": "canary-v1" },
+                    { "at": "2026-11-15T02:00:00.000Z", "score": 88, "setVersion": "canary-v1" } ],
         "error": null
       }
     },

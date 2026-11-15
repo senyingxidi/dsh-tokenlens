@@ -285,6 +285,14 @@ window.__ModuleLoader__.load({
       intelProbeRecords: '{n} 次记录',
       intelProbeHint: '固定题集 + 程序判分，同一题集内分数可跨天比较',
       intelProbeError: '无法启动：{error}',
+      intelHoverProbe: '探针 {score}',
+      intelHoverProbeOnly: '{day} · 无被动样本',
+      intelHealthLegend: '健康分',
+      intelProbeLegend: '探针分',
+      intelProbeDrop: '探针 ↓{delta}',
+      intelProbeRise: '探针 ↑{delta}',
+      intelProbeAllPass: '12 道题全部通过',
+      intelProbeFailedItems: '未通过：{items}',
       intelOtherProviders: '当前供应商暂无带计时的样本，下面显示其它供应商的模型',
       intelEmpty: '还没有可评估的模型',
       intelEmptyHint: '需要至少 3 天、每天 3 个带计时数据的 step；闲聊式的零散请求不会出现在这里',
@@ -624,6 +632,14 @@ window.__ModuleLoader__.load({
       intelProbeRecords: '{n} runs',
       intelProbeHint: 'Fixed task set with code grading; scores compare across days within one set',
       intelProbeError: 'Could not start: {error}',
+      intelHoverProbe: 'probe {score}',
+      intelHoverProbeOnly: '{day} · no passive sample',
+      intelHealthLegend: 'Health',
+      intelProbeLegend: 'Probe',
+      intelProbeDrop: 'probe ↓{delta}',
+      intelProbeRise: 'probe ↑{delta}',
+      intelProbeAllPass: 'all 12 tasks passed',
+      intelProbeFailedItems: 'failed: {items}',
       intelOtherProviders: 'No timed samples for the selected provider; showing other providers',
       intelEmpty: 'No model can be scored yet',
       intelEmptyHint: 'Needs at least 3 days with 3 timed steps each; casual one-off requests never show up here',
@@ -1859,6 +1875,11 @@ window.__ModuleLoader__.load({
               tokens: Number.isFinite(value.tokens) ? value.tokens : 0,
               error: value.error === null || value.error === undefined ? null : stringOrEmpty(value.error) || 'error',
               fingerprint: stringOrEmpty(value.fingerprint),
+              items: Array.isArray(value.items)
+                ? value.items
+                    .filter((item) => item !== null && typeof item === 'object' && typeof item.id === 'string')
+                    .map((item) => ({ id: item.id, pass: item.pass === true }))
+                : [],
             }
           : null
       const probe =
@@ -1879,7 +1900,11 @@ window.__ModuleLoader__.load({
                 ? probeRaw.recent
                     .filter((entry) => entry !== null && typeof entry === 'object' && Number.isFinite(entry.score))
                     .slice(-20)
-                    .map((entry) => ({ at: stringOrEmpty(entry.at), score: entry.score }))
+                    .map((entry) => ({
+                      at: stringOrEmpty(entry.at),
+                      score: entry.score,
+                      setVersion: stringOrEmpty(entry.setVersion),
+                    }))
                 : [],
               error: probeRaw.error === null || probeRaw.error === undefined ? null : stringOrEmpty(probeRaw.error) || 'error',
             }
@@ -3888,6 +3913,13 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-probe .dsh-tokenlens-link-button{padding:0;font-size:11px}
 .dsh-tokenlens-intel-spark{width:96px;height:14px;flex:0 0 auto;color:#2e9e5b;opacity:.85}
 .dsh-tokenlens-intel-probe .dsh-tokenlens-intel-hint{flex:1 1 100%;min-width:0}
+.dsh-tokenlens-intel-probe-delta{font-size:10px;line-height:16px;border-radius:999px;padding:0 6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dsh-tokenlens-intel-probe-delta.is-down{color:#d05545;background:rgba(208,85,69,.12)}
+.dsh-tokenlens-intel-probe-delta.is-up{color:#2e9e5b;background:rgba(46,158,91,.12)}
+.dsh-tokenlens-intel-legend{display:flex;flex-wrap:wrap;gap:3px 12px;color:var(--dsw-alias-label-tertiary);font-size:10px;line-height:1.4;margin-top:-1px}
+.dsh-tokenlens-intel-legend-item{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.dsh-tokenlens-intel-legend-swatch{display:inline-block;width:8px;height:2px;border-radius:1px;background:#2e9e5b}
+.dsh-tokenlens-intel-legend-swatch[data-kind=probe]{background:#7a6ff0;border-top:1px dashed #7a6ff0}
 @media (max-width:680px){.dsh-tokenlens-chart-layout-row>*{flex-basis:100%!important}}
 .dsh-tokenlens-details-charts{min-width:0}
 /* Data-mode 明细: three FULL-WIDTH blocks stacked vertically (v0.30.0 layout). */
@@ -8748,14 +8780,37 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * The 0..100 health curve (v1.8.0).
+     * The 0..100 health curve (v1.8.0), with the canary probe overlaid (v1.10.0).
      *
      * A day without a score keeps its slot but draws no point: the polyline is
      * split into runs, exactly like the TPS card, so a gap never implies a drop
      * to zero. The two dashed guides are the Host's own level thresholds.
+     *
+     * The probe writes no DSH session records, so a probe-only day is missing
+     * from `row.days`; the axis is the UNION of both sources, and a day that has
+     * only one of the two simply leaves the other series open there.
      */
-    function buildIntelPlot(row, state, t) {
-      const days = row.days
+    function buildIntelPlot(row, state, t, probe) {
+      const health = new Map(row.days.map((entry) => [entry.day, entry]))
+      const probeScores = new Map()
+      if (probe !== null && probe.enabled === true && Array.isArray(probe.recent)) {
+        for (const run of probe.recent) {
+          if (run.score === null || run.at === '') continue
+          // A question-set change makes two scores incomparable: keep only the
+          // runs of the version the Host currently reports.
+          if (probe.setVersion !== '' && run.setVersion !== '' && run.setVersion !== probe.setVersion) continue
+          const day = localDayOfIso(run.at)
+          if (day !== '') probeScores.set(day, run.score)
+        }
+      }
+      const days = [...new Set([...health.keys(), ...probeScores.keys()])]
+        .sort()
+        .map((day) => ({
+          day,
+          entry: health.get(day) ?? null,
+          score: health.get(day)?.score ?? null,
+          probe: probeScores.has(day) ? probeScores.get(day) : null,
+        }))
       const count = days.length
       const width = 320
       const height = 88
@@ -8782,6 +8837,24 @@ window.__ModuleLoader__.load({
         points.push(point)
       })
       if (run.length > 0) runs.push(run)
+
+      // The probe series: markers on every run day, connected while consecutive.
+      let probeRun = []
+      const probeRuns = []
+      const probeDots = []
+      days.forEach((entry, index) => {
+        if (entry.probe === null) {
+          if (probeRun.length > 0) {
+            probeRuns.push(probeRun)
+            probeRun = []
+          }
+          return
+        }
+        const point = { x: xOf(index), y: yOf(entry.probe), index }
+        probeRun.push(point)
+        probeDots.push(point)
+      })
+      if (probeRun.length > 0) probeRuns.push(probeRun)
 
       const guides = [85, 70].map((value) =>
         h('line', {
@@ -8824,6 +8897,33 @@ window.__ModuleLoader__.load({
           'aria-hidden': 'true',
         }),
       )
+      const probeLines = probeRuns.map((segment, index) =>
+        h('polyline', {
+          key: `probe-line-${index}`,
+          className: 'dsh-tokenlens-intel-probe-line',
+          points: segment.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
+          fill: 'none',
+          stroke: '#7a6ff0',
+          'stroke-width': '1.4',
+          'stroke-dasharray': '3 3',
+          'stroke-linecap': 'round',
+          'vector-effect': 'non-scaling-stroke',
+          'aria-hidden': 'true',
+        }),
+      )
+      const probeMarks = probeDots.map((point) =>
+        h('rect', {
+          key: `probe-${point.index}`,
+          className: 'dsh-tokenlens-intel-probe-dot',
+          x: (point.x - 2.2).toFixed(1),
+          y: (point.y - 2.2).toFixed(1),
+          width: '4.4',
+          height: '4.4',
+          fill: '#7a6ff0',
+          'data-intel-probe-dot': String(point.index),
+          'aria-hidden': 'true',
+        }),
+      )
       const columnWidth = count > 1 ? stepX : width - pad * 2
       const hitAreas = days.map((entry, index) =>
         h(
@@ -8855,7 +8955,9 @@ window.__ModuleLoader__.load({
         },
         guides,
         lines,
+        probeLines,
         dots,
+        probeMarks,
         hitAreas,
       )
       const readoutEntry = hovered === null ? null : days[hovered]
@@ -8866,24 +8968,62 @@ window.__ModuleLoader__.load({
           'div',
           { key: 'readout', className: 'dsh-tokenlens-intel-readout', 'data-intel-readout': hovered === null ? 'none' : String(hovered) },
           readoutEntry === null
-            ? h('span', { key: 'static' }, t('intelLatestLabel', { value: `${row.days[row.days.length - 1]?.day ?? ''}` }))
+            ? h('span', { key: 'static' }, t('intelLatestLabel', { value: chartDayLabel(days[days.length - 1]?.day ?? '') }))
             : intelReadoutOf(readoutEntry, t),
         ),
         svg,
+        probeScores.size === 0
+          ? null
+          : h(
+              'div',
+              { key: 'legend', className: 'dsh-tokenlens-intel-legend' },
+              h(
+                'span',
+                { key: 'health', className: 'dsh-tokenlens-intel-legend-item' },
+                h('span', { key: 'sw', className: 'dsh-tokenlens-intel-legend-swatch', 'data-kind': 'health' }),
+                t('intelHealthLegend'),
+              ),
+              h(
+                'span',
+                { key: 'probe', className: 'dsh-tokenlens-intel-legend-item' },
+                h('span', { key: 'sw', className: 'dsh-tokenlens-intel-legend-swatch', 'data-kind': 'probe' }),
+                t('intelProbeLegend'),
+              ),
+            ),
       )
     }
 
-    /** One hovered/last day as a readable line. */
+    /** Local `YYYY-MM-DD` of an ISO instant (the chart axis is local days). */
+    function localDayOfIso(value) {
+      const date = new Date(value)
+      if (Number.isNaN(date.getTime())) return ''
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    }
+
+    /** One hovered day as a readable line (health and/or probe). */
     function intelReadoutOf(entry, t) {
       const day = chartDayLabel(entry.day)
-      if (entry.score === null) return t('intelHoverNoScore', { day, steps: entry.steps })
-      return t('intelHoverReadout', {
-        day,
-        score: entry.score,
-        tps: entry.tps === null ? '—' : entry.tps.toFixed(1),
-        ttft: entry.ttftSeconds === null ? '—' : entry.ttftSeconds.toFixed(1),
-        out: entry.outputPerRequest === null ? '—' : Math.round(entry.outputPerRequest),
-      })
+      const parts = []
+      if (entry.score !== null && entry.score !== undefined) {
+        const health = entry.entry ?? {}
+        parts.push(
+          t('intelHoverReadout', {
+            day,
+            score: entry.score,
+            tps: Number.isFinite(health.tps) ? health.tps.toFixed(1) : '—',
+            ttft: Number.isFinite(health.ttftSeconds) ? health.ttftSeconds.toFixed(1) : '—',
+            out: Number.isFinite(health.outputPerRequest) ? Math.round(health.outputPerRequest) : '—',
+          }),
+        )
+      } else if (entry.entry !== null && entry.entry !== undefined) {
+        parts.push(t('intelHoverNoScore', { day, steps: entry.entry.steps }))
+      } else {
+        parts.push(t('intelHoverProbeOnly', { day }))
+      }
+      if (entry.probe !== null && entry.probe !== undefined) {
+        parts.push(t('intelHoverProbe', { score: entry.probe }))
+      }
+      return parts.join(' · ')
     }
 
     /** Latest signal values beside the model's own baseline. */
@@ -8970,12 +9110,50 @@ window.__ModuleLoader__.load({
       const error = state.probeError === null || state.probeError === undefined
         ? null
         : t('intelProbeError', { error: String(state.probeError.code ?? 'error') })
+      // The delta is only meaningful inside one question set: a version change
+      // starts a new series rather than a drop.
+      const scored = probe.recent.filter(
+        (run) => probe.setVersion === '' || run.setVersion === '' || run.setVersion === probe.setVersion,
+      )
+      const latestScore = scored.length === 0 ? null : scored[scored.length - 1].score
+      const earlier = scored.slice(-4, -1)
+      const delta =
+        latestScore === null || earlier.length === 0
+          ? null
+          : latestScore - Math.round(earlier.reduce((sum, run) => sum + run.score, 0) / earlier.length)
+      const failedItems = last === null ? [] : last.items.filter((item) => item.pass !== true).map((item) => item.id)
+      const scoreTitle =
+        last === null
+          ? ''
+          : failedItems.length === 0
+            ? t('intelProbeAllPass')
+            : t('intelProbeFailedItems', { items: failedItems.join(', ') })
       return h(
         'div',
         { key: 'probe', className: 'dsh-tokenlens-intel-probe', 'data-intel-probe': 'ready' },
         title,
         buildIntelSpark(probe.recent),
-        h('span', { key: 'score', className: 'dsh-tokenlens-intel-probe-score', 'data-intel-probe-score': String(last?.score ?? '') }, scoreText),
+        h(
+          'span',
+          {
+            key: 'score',
+            className: 'dsh-tokenlens-intel-probe-score',
+            'data-intel-probe-score': String(last?.score ?? ''),
+            title: scoreTitle,
+          },
+          scoreText,
+        ),
+        delta === null || delta === 0
+          ? null
+          : h(
+              'span',
+              {
+                key: 'delta',
+                className: `dsh-tokenlens-intel-probe-delta${delta < 0 ? ' is-down' : ' is-up'}`,
+                'data-intel-probe-delta': String(delta),
+              },
+              t(delta < 0 ? 'intelProbeDrop' : 'intelProbeRise', { delta: Math.abs(delta) }),
+            ),
         h(
           'button',
           {
@@ -9092,7 +9270,7 @@ window.__ModuleLoader__.load({
         )
       }
       children.push(buildIntelSummary(active, t))
-      children.push(buildIntelPlot(active, state, t))
+      children.push(buildIntelPlot(active, state, t, intelligence.probe))
       const signals = buildIntelSignals(active, t)
       if (signals !== null) children.push(signals)
       const probeRow = buildIntelProbe(intelligence.probe, state, t)

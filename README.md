@@ -440,6 +440,7 @@ Control Key 是 **Open Design 桌面端/CLI 登录时写入本机的会话凭据
 - 一次运行 12–16 个请求、约 **1.5–2 万 token**；每天最多 1 次、有单次 token 预算上限、失败后 30 分钟退避。
 - 记录写 `$DSH_HOME/dsh-tokenlens/canary.jsonl`（保留最近 400 条），卡片显示上次分数、最近 20 次 sparkline 和「立即测一次」。
 - 题集版本 `canary-v1` 会写进每条记录：以后换题，曲线自动分段，不会把两套题混成一条线。
+- 探针分会以紫色虚线 + 方块叠加在健康曲线上（v1.10.0）：横轴取「被动样本日 ∪ 探针运行日」的并集，所以只跑过探针的那天也会出现；分数旁显示 `探针 ↓3` 这类相对此前最多 3 次的 Δ，分数悬停可看到本次未通过的题目。
 
 开启方式（profile patch）：
 
@@ -525,7 +526,7 @@ Host 半注册 `tokenlens_usage`，参数 `action`（默认 `snapshot`）与可�
 
 ## 验证
 
-- `node --test`：**427 个自动化用例**，覆盖 Host 数据层、供应商适配器（含小米 MiMo 控制台 Cookie 适配器、Command Code 月度额度反推）、统计折叠、各 harness 读取、Design Plan 周期账本与额度计价、TPS 速度序列、模型健康评分与 AA 基线匹配、窗口锚点切片、工作区自动识别、插件集成与浏览器端渲染 / 交互。
+- `node --test`：**428 个自动化用例**，覆盖 Host 数据层、供应商适配器（含小米 MiMo 控制台 Cookie 适配器、Command Code 月度额度反推）、统计折叠、各 harness 读取、Design Plan 周期账本与额度计价、TPS 速度序列、模型健康评分与 AA 基线匹配、窗口锚点切片、工作区自动识别、插件集成与浏览器端渲染 / 交互。
 - 在真实环境中验证过 **5 个 harness** 的数据源；本机统计与独立的 SQLite 查询、独立的日志解析逐项对账（差额为 0），跨 harness 合并与供应商映射算术自洽。
 - 供应商接口按各官方文档与参考客户端行为验证；未配置凭据时 chip 静默隐藏，接口异常时按可重试错误降级。
 
@@ -536,7 +537,7 @@ Host 半注册 `tokenlens_usage`，参数 `action`（默认 `snapshot`）与可�
 ```powershell
 git clone https://github.com/senyingxidi/dsh-tokenlens.git
 cd dsh-tokenlens
-node --test        # 427 个用例
+node --test        # 428 个用例
 ```
 
 本地联调安装方式见[方式 C](#方式-c本地开发从源码-link)。

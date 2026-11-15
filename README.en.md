@@ -140,7 +140,7 @@ The card at the bottom of the dialog does not test intelligence — it answers "
 
 Passive signals cannot tell you that your route swapped in a weaker model. The probe sends twelve fixed tasks through your own endpoint and grades them with code (no LLM judge, and generated code is never executed): exact strings, a JSON shape, an arithmetic trap, a weekday calculation, a code-output question, a Caesar shift, two long-context passkeys (3k and 12k tokens of filler), two self-consistency questions asked three times, a "list 20 two-digit primes" laziness check, and a recorded (unscored) model fingerprint.
 
-One run is 12–16 requests (~15k–20k tokens), capped by a daily count, a per-run token budget and a 30-minute failure backoff. Results append to `$DSH_HOME/dsh-tokenlens/canary.jsonl` and the card shows the last score, a sparkline of recent runs and a "measure now" button. Enable it explicitly with `stats.intelligence.probe.enabled: true`; built-in endpoints exist only for deepseek / openrouter / moonshot / siliconflow / stepfun, anything else needs an explicit `baseURL`.
+One run is 12–16 requests (~15k–20k tokens), capped by a daily count, a per-run token budget and a 30-minute failure backoff. Results append to `$DSH_HOME/dsh-tokenlens/canary.jsonl` and the card shows the last score, a sparkline of recent runs and a "measure now" button. Since v1.10.0 the probe marks are also overlaid on the 0–100 health chart (dashed violet line, union of health days and probe days), with a delta against the previous runs and a tooltip naming the tasks that failed. Enable it explicitly with `stats.intelligence.probe.enabled: true`; built-in endpoints exist only for deepseek / openrouter / moonshot / siliconflow / stepfun, anything else needs an explicit `baseURL`.
 
 ## Privacy and security
 
@@ -160,7 +160,7 @@ One run is 12–16 requests (~15k–20k tokens), capped by a daily count, a per-
 
 ## Development
 
-Node.js ≥ 24, zero runtime dependencies: `node --test` runs the 427 tests.
+Node.js ≥ 24, zero runtime dependencies: `node --test` runs the 428 tests.
 
 Release: `node scripts/bump-version.mjs <version> "<note>"` updates `package.json`, `PLUGIN_VERSION` and `CHANGELOG.md`; see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 

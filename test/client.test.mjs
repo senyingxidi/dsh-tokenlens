@@ -2704,7 +2704,17 @@ test('a configured canary probe shows its score, sparkline and manual button (v1
         running: false,
         runsToday: 1,
         maxRunsPerDay: 1,
-        lastRun: { at: '2026-11-15T02:00:00.000Z', score: 88, tokens: 1234, error: null, fingerprint: 'test-model' },
+        lastRun: {
+          at: '2026-11-15T02:00:00.000Z',
+          score: 88,
+          tokens: 1234,
+          error: null,
+          fingerprint: 'test-model',
+          items: [
+            { id: 'exact-string', pass: true },
+            { id: 'long-context-12k', pass: false },
+          ],
+        },
         recent: [
           { at: '2026-11-13T02:00:00.000Z', score: 92 },
           { at: '2026-11-14T02:00:00.000Z', score: 90 },
@@ -2726,6 +2736,54 @@ test('a configured canary probe shows its score, sparkline and manual button (v1
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-spark'] === '3'))
     const button = findElement(tree, (element) => element.props?.['data-intel-probe-run'] === 'true')
     assert.equal(typeof button.props.onClick, 'function')
+    // v1.10.0: the probe is overlaid on the same 0..100 chart, on its own days.
+    const probeDots = findAll(tree, (element) => typeof element.props?.['data-intel-probe-dot'] === 'string')
+    assert.equal(probeDots.length, 3, 'one marker per probe run')
+    assert.match(textOf(tree), /探针分/, 'the overlay has a legend')
+    // The latest run is 88 after 92/90 -> a drop of 3 is reported.
+    assert.equal(findElement(tree, (element) => element.props?.['data-intel-probe-delta'] === '-3')?.props?.['data-intel-probe-delta'], '-3')
+    // The failing task is named, so "88" is actionable rather than opaque.
+    const score = findElement(tree, (element) => element.props?.['data-intel-probe-score'] === '88')
+    assert.match(score.props.title, /long-context-12k/)
+  } finally {
+    plugin.dispose()
+  }
+})
+
+test('a question-set change breaks the probe overlay instead of drawing a drop (v1.10.0)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.probe = {
+        enabled: true,
+        configured: true,
+        reason: null,
+        providerId: 'opencode-go',
+        modelId: 'deepseek-v4.1-flash',
+        setVersion: 'canary-v2',
+        running: false,
+        runsToday: 0,
+        maxRunsPerDay: 1,
+        lastRun: { at: '2026-11-15T02:00:00.000Z', score: 90, tokens: 1, error: null, fingerprint: '' },
+        recent: [
+          { at: '2026-11-12T02:00:00.000Z', score: 40, setVersion: 'canary-v1' },
+          { at: '2026-11-13T02:00:00.000Z', score: 88, setVersion: 'canary-v2' },
+          { at: '2026-11-15T02:00:00.000Z', score: 90, setVersion: 'canary-v2' },
+        ],
+        error: null,
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    const dots = findAll(tree, (element) => typeof element.props?.['data-intel-probe-dot'] === 'string')
+    assert.equal(dots.length, 2, 'only the current set is overlaid')
+    // v1 (40) and v2 (88, 90) must not be averaged into a fake +48.
+    assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-probe-delta'] === 'string').length, 1)
+    assert.equal(findElement(tree, (element) => element.props?.['data-intel-probe-delta'] === '2')?.props?.['data-intel-probe-delta'], '2')
   } finally {
     plugin.dispose()
   }
