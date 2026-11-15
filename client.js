@@ -365,7 +365,10 @@ window.__ModuleLoader__.load({
       intelSignalOut: '每请求输出',
       intelBaselineLabel: '基线 {value}',
       intelLatestLabel: '最近 {value}',
-      intelScoreDay: '取最近一天（{day}）的分数',
+      intelScoreDay:
+        '取最近一天（{day}）的分数：解码速度 0.4 + 首 token 0.35 + 每请求输出 0.25 的加权比值，每项相对该模型自身历史中位数、封顶 100',
+      intelProbeScoreHint:
+        '最近一次运行的探针得分：12 道固定题全自动判分的加权通过率（0–100）；同一题集版本内可比，换题集会分段',
       intelScoreAsof: '截至 {day}',
       intelDrillTitle: '{day} · 小时级健康分（全天 {daily}，点柱子返回）',
       intelDrillBack: '返回日视图',
@@ -783,7 +786,10 @@ window.__ModuleLoader__.load({
       intelSignalOut: 'Output / request',
       intelBaselineLabel: 'baseline {value}',
       intelLatestLabel: 'latest {value}',
-      intelScoreDay: 'Score of the latest day ({day})',
+      intelScoreDay:
+        'Score of the latest day ({day}): weighted ratios of decode speed 0.4, first token 0.35 and output per request 0.25, each against this model\'s own historical median and capped at 100',
+      intelProbeScoreHint:
+        'Latest probe run: weighted pass rate of 12 fixed, code-graded tasks (0-100); comparable within one question-set version',
       intelScoreAsof: 'as of {day}',
       intelDrillTitle: '{day} · hourly health (whole day {daily}, click a bar to go back)',
       intelDrillBack: 'Back to daily',
@@ -9746,7 +9752,7 @@ window.__ModuleLoader__.load({
                 className: 'dsh-tokenlens-intel-group dsh-tokenlens-intel-group-probe',
                 'data-intel-group': 'probe',
                 'data-intel-summary-probe': String(probeScore),
-                title: t('intelProbeLegend'),
+                title: t('intelProbeScoreHint'),
               },
               h(
                 'div',
