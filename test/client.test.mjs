@@ -2754,6 +2754,8 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
     // v1.19.5: older Hosts send EPOCH hours; they must convert to local clock
     // instead of all collapsing into 23:00.
     assert.equal(findAll(tree, (element) => element.props?.['data-intel-drill'] === 'out').length, 24, 'every hour has a column')
+    // v1.20.0: the hourly view is drawn as bars (one per hour with a score).
+    assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-bar'] === 'string').length, 2, 'two bars for two scored hours')
     const out = findElement(tree, (element) => element.props?.['data-intel-drill'] === 'out')
     assert.ok(out, 'an hourly bar returns to the daily view')
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-drill-back'] === 'true'), 'a back control renders')

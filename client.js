@@ -4222,6 +4222,7 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-delta.is-up{color:#2e9e5b;background:rgba(46,158,91,.12)}
 .dsh-tokenlens-intel-delta.is-same,.dsh-tokenlens-intel-delta.is-none{color:var(--dsw-alias-label-tertiary);background:rgba(127,127,127,.12)}
 .dsh-tokenlens-intel-bubble{z-index:3;pointer-events:none;max-width:calc(100% - 8px)}
+.dsh-tokenlens-intel-bar{opacity:.8}
 .dsh-tokenlens-intel-back{margin-left:8px;padding:0 6px;font-size:11px;line-height:18px;border-radius:4px;border:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.4));background:transparent;color:inherit;cursor:pointer}
 .dsh-tokenlens-intel-back:hover{background:rgba(127,127,127,.12)}
 .dsh-tokenlens-intel-delta,.dsh-tokenlens-intel-days{white-space:nowrap}
@@ -9972,6 +9973,26 @@ window.__ModuleLoader__.load({
           'aria-hidden': 'true',
         }),
       )
+      // v1.20.0: the hourly view is a BAR chart (one bar per hour), the daily
+      // view keeps the line. Same 0..100 scale, same guides.
+      const barWidth = Math.max(1, (count > 1 ? stepX : width - pad * 2) * 0.6)
+      const bars =
+        drilled === null
+          ? null
+          : points.map((point) =>
+              h('rect', {
+                key: `bar-${point.index}`,
+                className: 'dsh-tokenlens-intel-bar',
+                x: (point.x - barWidth / 2).toFixed(1),
+                y: point.y.toFixed(1),
+                width: barWidth.toFixed(1),
+                height: Math.max(0.5, height - pad - point.y).toFixed(1),
+                rx: '1',
+                fill: 'currentColor',
+                'data-intel-bar': String(point.index),
+                'aria-hidden': 'true',
+              }),
+            )
       const columnWidth = count > 1 ? stepX : width - pad * 2
       const hitAreas = days.map((entry, index) =>
         h(
@@ -10007,10 +10028,10 @@ window.__ModuleLoader__.load({
         },
         guides,
         crosshair,
-        lines,
-        probeLines,
-        dots,
-        probeMarks,
+        drilled === null ? lines : bars,
+        drilled === null ? probeLines : null,
+        drilled === null ? dots : null,
+        drilled === null ? probeMarks : null,
         hitAreas,
       )
       // v1.14.0: the same frame as the TPS card — a Y-axis column on the left and
