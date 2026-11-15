@@ -236,6 +236,7 @@ window.__ModuleLoader__.load({
       statsSpeedTotal: '均值 {tps} tok/s',
       statsSpeedPeak: '峰值 {tps} tok/s',
       statsSpeedEmpty: '暂无可计算的速度样本（需要 step 计时数据）',
+      statsSpeedNoSampleDay: '{day} · 当日没有速度样本（健康卡仍会显示当日数据）',
       statsSpeedHourTitle: '{date} · 小时级',
       statsSpeedHourHint:
         '同一天按本地小时切分：每根柱子是该小时的平均速度，没有柱子的时段表示当时没有样本（未测量），柱子颜色越浅表示参与计算的 step 越少',
@@ -611,6 +612,7 @@ window.__ModuleLoader__.load({
       statsSpeedTotal: 'avg {tps} tok/s',
       statsSpeedPeak: 'peak {tps} tok/s',
       statsSpeedEmpty: 'No speed samples yet (needs step timing data)',
+      statsSpeedNoSampleDay: '{day} · no speed sample that day (the health card still shows it)',
       statsSpeedHourTitle: '{date} · hourly',
       statsSpeedHourHint:
         'The same day split by local hour: each bar is that hour’s average rate, an hour without a bar had no samples (nothing measured), and a paler bar was computed from fewer steps',
@@ -2512,6 +2514,9 @@ window.__ModuleLoader__.load({
         chartHover: null,
         // v1.7.2: the hovered point of the output-speed (TPS) curve.
         speedHover: null,
+        // v1.13.0: the day both cards are hovered on. The TPS card and the model
+        // health card share one X axis, so one hover drives both readouts.
+        hoverDay: null,
         // v1.7.7: the day whose 24 local hours the TPS card charts, or null
         // (daily trend). Clicking a point on the curve toggles it.
         speedDay: null,
@@ -2632,6 +2637,9 @@ window.__ModuleLoader__.load({
         detailsWindow: settings.detailsWindow,
         chartHover: null,
         chartDay: null,
+        // v1.13.0: the shared hovered day resets with the view like the others.
+        hoverDay: null,
+        intelHover: null,
         // v1.7.6: the TPS hover index is view state like the chart's, so it must
         // not survive a provider switch (the series behind it changed).
         speedHover: null,
@@ -5188,7 +5196,8 @@ window.__ModuleLoader__.load({
             'data-scope': scope,
             'data-active': effective === scope ? 'true' : 'false',
             disabled: stats === null,
-            onClick: () => store.set({ statsScope: scope, chartHover: null, chartDay: null, speedHover: null }),
+            onClick: () =>
+          store.set({ statsScope: scope, chartHover: null, chartDay: null, speedHover: null, hoverDay: null, intelHover: null }),
           },
           label,
         )
@@ -5214,7 +5223,9 @@ window.__ModuleLoader__.load({
             'data-active': active === view ? 'true' : 'false',
             'aria-pressed': active === view ? 'true' : 'false',
             onClick: () => {
-              if (active !== view) store.set({ statsView: view, chartHover: null, chartDay: null, speedHover: null })
+              if (active !== view) {
+          store.set({ statsView: view, chartHover: null, chartDay: null, speedHover: null, hoverDay: null, intelHover: null })
+        }
             },
           },
           Icon(iconName, 12),
@@ -5416,10 +5427,37 @@ window.__ModuleLoader__.load({
       if (store.get().speedHover !== next) store.set({ speedHover: next })
     }
 
-    /** The hovered day of the model health curve (v1.8.0). */
-    function setIntelHover(index) {
-      const next = Number.isInteger(index) && index >= 0 ? index : null
-      if (store.get().intelHover !== next) store.set({ intelHover: next })
+    /**
+     * Hover one DAY on the shared axis (v1.13.0): the TPS card and the health
+     * card both light up that day and show their own numbers for it.
+     */
+    function setHoverDay(day) {
+      const next = typeof day === 'string' && day !== '' ? day : null
+      const current = store.get()
+      if (current.hoverDay === next && current.speedHover === null && current.intelHover === null) return
+      store.set({ hoverDay: next, speedHover: null, intelHover: null })
+    }
+
+    /** Index of `day` in a day-carrying series, or null (v1.13.0). */
+    function dayIndexOf(series, day) {
+      if (typeof day !== 'string' || day === '' || !Array.isArray(series)) return null
+      for (let index = 0; index < series.length; index += 1) {
+        const entry = series[index]
+        if (entry !== null && entry !== undefined && entry.day === day) return index
+      }
+      return null
+    }
+
+    /** Index of `day` on a plain day-string axis (gaps included), or null. */
+    function axisIndexOf(axis, day) {
+      if (typeof day !== 'string' || day === '' || !Array.isArray(axis)) return null
+      const index = axis.indexOf(day)
+      return index < 0 ? null : index
+    }
+
+    /** The hovered day of the model health curve (v1.8.0, day-shared since v1.13.0). */
+    function setIntelHover(day) {
+      setHoverDay(day)
     }
 
     /** Pick which model the health card charts (v1.8.0). */
@@ -6959,7 +6997,7 @@ window.__ModuleLoader__.load({
      * Clicking a point drills into that day's 24 local hours (v1.7.7), the same
      * interaction the token chart uses for its daily bars.
      */
-    function buildSpeedSection(state, ctx, t) {
+    function buildSpeedSection(state, ctx, t, axisDays) {
       // v1.7.7: always provider-scoped, whatever the scope tabs say.
       const series = ctx.currentRow?.speed ?? null
       const byDay = series === null ? [] : series.byDay
@@ -6970,8 +7008,18 @@ window.__ModuleLoader__.load({
       // silently fall back to the daily chart instead of saying so.
       const hourlyMode = drilledDay !== null && drilled !== null
       const hourly = hourlyMode && Array.isArray(drilled.hours) ? drilled.hours : null
-      const pointsSeries = hourlyMode ? hourly ?? [] : byDay
+      // v1.13.0: in daily mode the TPS card draws on the axis shared with the
+      // health card (a day with no TPS sample keeps its slot as a gap).
+      const sharedAxis = Array.isArray(axisDays) && axisDays.length > 0 ? axisDays : null
+      const byDayOf = new Map(byDay.map((entry) => [entry.day, entry]))
+      const pointsSeries = hourlyMode
+        ? hourly ?? []
+        : sharedAxis !== null
+          ? sharedAxis.map((day) => byDayOf.get(day) ?? null)
+          : byDay
       const dailyMode = !hourlyMode
+      const dayAt = (index) =>
+        dailyMode ? (sharedAxis !== null ? sharedAxis[index] : pointsSeries[index]?.day) ?? null : null
 
       const head = h(
         'div',
@@ -7141,6 +7189,13 @@ window.__ModuleLoader__.load({
         const height = 90
         const pad = 4
         const real = pointsSeries.filter((entry) => entry !== null)
+        if (real.length === 0) {
+          return h(
+            'div',
+            { key: 'empty', className: 'dsh-tokenlens-chart-empty', 'data-speed-empty': 'true' },
+            h('span', { key: 'hint', className: 'dsh-tokenlens-hint' }, t('statsSpeedEmpty')),
+          )
+        }
         const peak = Math.max(...real.map((entry) => entry.tps ?? 0), 1)
         // v1.7.10: the trough gets its own guide line, so the axis states the
         // real minimum instead of an implied zero baseline.
@@ -7268,16 +7323,33 @@ window.__ModuleLoader__.load({
           lineNodes.flat(),
           columns.filter(Boolean),
         )
-        const hoverIndex =
-          Number.isInteger(state.speedHover) && state.speedHover >= 0 && state.speedHover < count
+        // v1.13.0: the shared hovered DAY decides the index here too. The hourly
+        // drill-down still hovers its own slot, but keeps the day highlighted.
+        // A hovered day that has no TPS sample still occupies its slot on the
+        // shared axis, so the index comes from the AXIS, not from a series scan.
+        const hoverIndex = dailyMode
+          ? sharedAxis !== null
+            ? axisIndexOf(sharedAxis, state.hoverDay)
+            : dayIndexOf(pointsSeries, state.hoverDay)
+          : Number.isInteger(state.speedHover) && state.speedHover >= 0 && state.speedHover < count
             ? state.speedHover
             : null
         const hovered = hoverIndex === null ? null : pointsSeries[hoverIndex]
         const handleMove = (event) => {
           const index = chartIndexFromEvent(event, count)
-          if (index !== null && pointsSeries[index] !== null) setSpeedHover(index)
+          if (index === null) return
+          if (dailyMode) {
+            const day = dayAt(index)
+            if (typeof day === 'string' && day !== '') setHoverDay(day)
+            return
+          }
+          if (pointsSeries[index] === null || pointsSeries[index] === undefined) return
+          store.set({ speedHover: index, hoverDay: drilled.day })
         }
-        const handleLeave = () => setSpeedHover(null)
+        const handleLeave = () => {
+          if (dailyMode) setHoverDay(null)
+          else store.set({ speedHover: null, hoverDay: null })
+        }
         // v1.7.10: the axis labels are PINNED to the guide lines' y positions
         // (peak, trough, zero) instead of being evenly distributed, so each dashed
         // line has its value next to it.
@@ -7301,7 +7373,7 @@ window.__ModuleLoader__.load({
           axisTick(0, height - pad, 'tick-zero'),
         )
         const crosshair =
-          hovered === null || hovered === undefined
+          hoverIndex === null
             ? null
             : h('div', {
                 key: 'cross',
@@ -7322,30 +7394,43 @@ window.__ModuleLoader__.load({
                 },
               })
             : null
-        const readoutLabel = hovered?.day
+        const readoutLabel = hovered?.day ?? (hoverIndex === null ? '' : dayAt(hoverIndex) ?? '')
         const readout =
-          hovered === null || hovered === undefined
+          hoverIndex === null
             ? null
-            : h(
-                'div',
-                {
-                  key: 'readout',
-                  className: 'dsh-tokenlens-chart-readout',
-                  'data-speed-readout': 'true',
-                  role: 'status',
-                  // v1.7.26: same edge-aware anchoring as the shared plot.
-                  style: chartReadoutStyle(hoverIndex, count),
-                },
-                `${readoutLabel} · ${(hovered.tps ?? 0).toFixed(1)} tok/s`,
-                ` · ${t('statsSpeedDetail', {
-                  tokens: formatTokensPrecise(hovered.outputTokens),
-                  seconds: hovered.seconds.toFixed(1),
-                })}`,
-                // v1.7.9: the first-token wait, when this bucket has samples.
-                hovered.steps > 0 && hovered.ttftSeconds > 0
-                  ? ` · ${t('statsSpeedTtft', { seconds: (hovered.ttftSeconds / hovered.steps).toFixed(1) })}`
-                  : null,
-              )
+            : hovered === null || hovered === undefined
+              ? h(
+                  'div',
+                  {
+                    key: 'readout',
+                    className: 'dsh-tokenlens-chart-readout',
+                    'data-speed-readout': 'true',
+                    'data-speed-readout-empty': 'true',
+                    role: 'status',
+                    style: chartReadoutStyle(hoverIndex, count),
+                  },
+                  t('statsSpeedNoSampleDay', { day: chartDayLabel(readoutLabel) }),
+                )
+              : h(
+                  'div',
+                  {
+                    key: 'readout',
+                    className: 'dsh-tokenlens-chart-readout',
+                    'data-speed-readout': 'true',
+                    role: 'status',
+                    // v1.7.26: same edge-aware anchoring as the shared plot.
+                    style: chartReadoutStyle(hoverIndex, count),
+                  },
+                  `${readoutLabel} · ${(hovered.tps ?? 0).toFixed(1)} tok/s`,
+                  ` · ${t('statsSpeedDetail', {
+                    tokens: formatTokensPrecise(hovered.outputTokens),
+                    seconds: hovered.seconds.toFixed(1),
+                  })}`,
+                  // v1.7.9: the first-token wait, when this bucket has samples.
+                  hovered.steps > 0 && hovered.ttftSeconds > 0
+                    ? ` · ${t('statsSpeedTtft', { seconds: (hovered.ttftSeconds / hovered.steps).toFixed(1) })}`
+                    : null,
+                )
         // v1.7.10: labels are placed under their OWN point, so a 6-day curve shows
         // all six dates. Reuses the token chart's index picker for consistency.
         const labelIndices = chartXLabelIndices(count)
@@ -7354,7 +7439,7 @@ window.__ModuleLoader__.load({
           { key: 'axis', className: 'dsh-tokenlens-speed-axis', 'aria-hidden': 'true' },
           labelIndices.map((index) => {
             const entry = pointsSeries[index]
-            const text = (entry?.day ?? '').slice(5)
+            const text = (dayAt(index) ?? entry?.day ?? '').slice(5)
             return h(
               'span',
               {
@@ -9186,7 +9271,7 @@ window.__ModuleLoader__.load({
      * from `row.days`; the axis is the UNION of both sources, and a day that has
      * only one of the two simply leaves the other series open there.
      */
-    function buildIntelPlot(row, state, t, probe) {
+    function buildIntelPlot(row, state, t, probe, axisDays) {
       const health = new Map(row.days.map((entry) => [entry.day, entry]))
       const probeScores = new Map()
       if (probe !== null && probe.enabled === true && Array.isArray(probe.recent)) {
@@ -9199,14 +9284,18 @@ window.__ModuleLoader__.load({
           if (day !== '') probeScores.set(day, run.score)
         }
       }
-      const days = [...new Set([...health.keys(), ...probeScores.keys()])]
-        .sort()
-        .map((day) => ({
-          day,
-          entry: health.get(day) ?? null,
-          score: health.get(day)?.score ?? null,
-          probe: probeScores.has(day) ? probeScores.get(day) : null,
-        }))
+      // v1.13.0: the caller hands in the axis shared with the TPS card; without
+      // it, fall back to this card's own union (health days + probe days).
+      const dayList =
+        Array.isArray(axisDays) && axisDays.length > 0
+          ? axisDays
+          : [...new Set([...health.keys(), ...probeScores.keys()])].sort()
+      const days = dayList.map((day) => ({
+        day,
+        entry: health.get(day) ?? null,
+        score: health.get(day)?.score ?? null,
+        probe: probeScores.has(day) ? probeScores.get(day) : null,
+      }))
       const count = days.length
       const width = 320
       const height = 88
@@ -9214,8 +9303,8 @@ window.__ModuleLoader__.load({
       const stepX = count > 1 ? (width - pad * 2) / (count - 1) : 0
       const xOf = (index) => (count > 1 ? pad + stepX * index : width / 2)
       const yOf = (score) => height - pad - (Math.max(0, Math.min(100, score)) / 100) * (height - pad * 2)
-      const hovered =
-        Number.isInteger(state.intelHover) && state.intelHover >= 0 && state.intelHover < count ? state.intelHover : null
+      // The shared hovered DAY drives this chart too (v1.13.0).
+      const hovered = dayIndexOf(days, state.hoverDay)
 
       let run = []
       const runs = []
@@ -9268,6 +9357,22 @@ window.__ModuleLoader__.load({
           'aria-hidden': 'true',
         }),
       )
+      const crosshair =
+        hovered === null
+          ? null
+          : h('line', {
+              key: 'crosshair',
+              className: 'dsh-tokenlens-intel-crosshair',
+              x1: xOf(hovered).toFixed(1),
+              x2: xOf(hovered).toFixed(1),
+              y1: '0',
+              y2: String(height),
+              stroke: 'currentColor',
+              'stroke-width': '1',
+              'stroke-opacity': '.35',
+              'data-intel-crosshair': String(hovered),
+              'aria-hidden': 'true',
+            })
       const lines = runs.map((segment, index) =>
         h('polyline', {
           key: `line-${index}`,
@@ -9332,8 +9437,8 @@ window.__ModuleLoader__.load({
             height: String(height),
             fill: 'transparent',
             'data-intel-hover': String(index),
-            onMouseEnter: () => setIntelHover(index),
-            onMouseLeave: () => setIntelHover(null),
+            onMouseEnter: () => setIntelHover(entry.day),
+            onMouseLeave: () => setHoverDay(null),
           },
           h('title', { key: 'tip' }, intelReadoutOf(entry, t)),
         ),
@@ -9350,6 +9455,7 @@ window.__ModuleLoader__.load({
           'data-intel-chart': 'true',
         },
         guides,
+        crosshair,
         lines,
         probeLines,
         dots,
@@ -9607,6 +9713,34 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** The health row currently charted (provider-scoped when possible). */
+    function activeIntelRow(intelligence, state) {
+      if (intelligence === null || !Array.isArray(intelligence.rows) || intelligence.rows.length === 0) return null
+      const providerId = typeof state.providerId === 'string' ? state.providerId : ''
+      const scoped = intelligence.rows.filter((row) => row.providerId === providerId)
+      const rows = scoped.length > 0 ? scoped : intelligence.rows
+      const activeKey = rows.some((row) => row.key === state.intelModel) ? state.intelModel : rows[0].key
+      return rows.find((row) => row.key === activeKey) ?? rows[0]
+    }
+
+    /** The shared daily axis: TPS days ∪ health days ∪ probe days (v1.13.0). */
+    function sharedDayAxis(ctx, row, probe) {
+      const days = new Set()
+      for (const entry of ctx?.currentRow?.speed?.byDay ?? []) {
+        if (typeof entry?.day === 'string' && entry.day !== '') days.add(entry.day)
+      }
+      for (const entry of row?.days ?? []) {
+        if (typeof entry?.day === 'string' && entry.day !== '') days.add(entry.day)
+      }
+      if (probe !== null && probe.enabled === true && Array.isArray(probe.recent)) {
+        for (const run of probe.recent) {
+          const day = localDayOfIso(run.at)
+          if (day !== '') days.add(day)
+        }
+      }
+      return [...days].sort()
+    }
+
     /**
      * The model health card (v1.8.0).
      *
@@ -9615,7 +9749,7 @@ window.__ModuleLoader__.load({
      * Returns null when the Host sent no payload at all, so an older Host never
      * gets an empty card.
      */
-    function buildIntelligenceSection(state, t) {
+    function buildIntelligenceSection(state, t, axisDays) {
       const intelligence = normalizeIntelligence(state.stats?.intelligence ?? null)
       if (intelligence === null || intelligence.enabled !== true) return null
       const providerId = typeof state.providerId === 'string' ? state.providerId : ''
@@ -9666,7 +9800,7 @@ window.__ModuleLoader__.load({
         )
       }
       children.push(buildIntelSummary(active, t))
-      children.push(buildIntelPlot(active, state, t, intelligence.probe))
+      children.push(buildIntelPlot(active, state, t, intelligence.probe, axisDays))
       const signals = buildIntelSignals(active, t)
       if (signals !== null) children.push(signals)
       const probeRow = buildIntelProbe(intelligence.probe, state, t)
@@ -9690,7 +9824,12 @@ window.__ModuleLoader__.load({
       const statsCtx = statsContextOf(state, t)
       // v1.8.0: the model health card sits under the TPS card; it is omitted
       // entirely when the Host sent no health payload (older Hosts).
-      const intelSection = buildIntelligenceSection(state, t)
+      // v1.13.0: both daily charts share ONE axis (TPS days ∪ health days ∪
+      // probe days) and one hovered day, so the two cards read the same date.
+      const intelligenceView = normalizeIntelligence(state.stats?.intelligence ?? null)
+      const activeIntel = activeIntelRow(intelligenceView, state)
+      const axisDays = sharedDayAxis(statsCtx, activeIntel, intelligenceView?.probe ?? null)
+      const intelSection = buildIntelligenceSection(state, t, axisDays)
       // v0.30.0: BOTH the 数据 and 图表 views use the same explicit two-row
       // layout — row 1 = provider capacity + local-token summary, row 2 = the
       // full-width 明细 card (the details tables get the whole width). The rows
@@ -9713,7 +9852,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { key: 'row-speed', className: 'dsh-tokenlens-chart-layout-row' },
-          buildSpeedSection(state, statsCtx, t),
+          buildSpeedSection(state, statsCtx, t, axisDays),
         ),
         // v1.8.0: the model health curve, its own full-width row.
         intelSection === null

@@ -2884,6 +2884,65 @@ test('a Host without a health payload renders no health card', async () => {
   }
 })
 
+test('the TPS and health cards share one axis and one hovered day (v1.13.0)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      // A health-only day: it must appear on the shared axis (the TPS card keeps
+      // a gap) so both cards still read the same dates.
+      stats.intelligence.rows[0].days.push({
+        day: '2026-10-26',
+        score: 90,
+        tps: 90,
+        ttftSeconds: 2,
+        outputPerRequest: 450,
+        steps: 5,
+      })
+      stats.intelligence.rows[0].summary.lastDay = '2026-10-26'
+      // No probe here: the axis is exactly TPS days ∪ health days.
+      stats.intelligence.probe = null
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    let tree = await settleDialog(plugin, 'opencode-go')
+    // Union axis: TPS days 10-23..25 + health days 10-23..26 => four slots.
+    assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-hover'] === 'string').length, 4)
+    const speedAxisLabels = findAll(tree, (element) => typeof element.props?.['data-speed-xlabel'] === 'string')
+    assert.equal(speedAxisLabels[speedAxisLabels.length - 1].props['data-speed-xlabel'], '3')
+    const plot = findElement(
+      tree,
+      (element) => typeof element.props?.onMouseMove === 'function' && element.props?.['data-speed-mode'] === 'day',
+    )
+    assert.equal(typeof plot.props.onMouseMove, 'function', 'the TPS card hovers by day')
+
+    // Hover the health-only day from the TPS card: both readouts must switch to
+    // that date, and the TPS card says it has no speed sample there.
+    plot.props.onMouseMove({ currentTarget: { clientWidth: 320 }, offsetX: 300 })
+    tree = renderDialog(plugin)
+    const speedReadout = findElement(tree, (element) => element.props?.['data-speed-readout'] === 'true')
+    assert.equal(speedReadout.props['data-speed-readout-empty'], 'true')
+    assert.match(textOf(speedReadout), /10-26/)
+    const intelReadout = findElement(tree, (element) => element.props?.['data-intel-readout'] !== undefined && element.props['data-intel-readout'] !== 'none')
+    assert.match(textOf(intelReadout), /10-26/)
+    assert.match(textOf(intelReadout), /90/)
+    assert.equal(findElement(tree, (element) => element.props?.['data-intel-crosshair'] === '3') !== undefined, true, 'the health chart draws the same crosshair')
+
+    // And the reverse: hovering the health chart highlights the TPS card too.
+    const hit = findElement(tree, (element) => element.props?.['data-intel-hover'] === '1')
+    hit.props.onMouseEnter()
+    tree = renderDialog(plugin)
+    const speedReadout2 = findElement(tree, (element) => element.props?.['data-speed-readout'] === 'true')
+    assert.equal(speedReadout2.props['data-speed-readout-empty'], undefined)
+    assert.match(textOf(speedReadout2), /2026-10-24/)
+    assert.match(textOf(speedReadout2), /100\.0 tok\/s/)
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('the plugin version line is omitted when the Host does not report one', async () => {
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }
@@ -4564,10 +4623,11 @@ test('the TPS hover index never survives a view or provider change (v1.7.6)', ()
   // The hovered index points into a series that a scope/view/provider switch
   // replaces, so it must be cleared with the rest of the chart view state.
   const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
-  const defaults = source.slice(source.indexOf('function usageViewDefaultsPatch'), source.indexOf('function usageViewDefaultsPatch') + 900)
+  const defaults = source.slice(source.indexOf('function usageViewDefaultsPatch'), source.indexOf('function usageViewDefaultsPatch') + 1400)
   assert.match(defaults, /speedHover: null/, 'a provider switch clears it')
-  const scopeTab = source.slice(source.indexOf("onClick: () => store.set({ statsScope"), source.indexOf("onClick: () => store.set({ statsScope") + 140)
+  const scopeTab = source.slice(source.indexOf('statsScope: scope'), source.indexOf('statsScope: scope') + 180)
   assert.match(scopeTab, /speedHover: null/, 'a scope switch clears it')
+  assert.match(scopeTab, /hoverDay: null/, 'the shared hovered day clears too (v1.13.0)')
   const viewTab = source.slice(source.indexOf('statsView: view, chartHover: null'), source.indexOf('statsView: view, chartHover: null') + 130)
   assert.match(viewTab, /speedHover: null/, 'a view switch clears it')
 })
