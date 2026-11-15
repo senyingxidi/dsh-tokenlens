@@ -4258,6 +4258,8 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-field-hint{font-size:11px;line-height:1.4;color:var(--dsw-alias-label-tertiary);margin-top:2px}
 @media (max-width:560px){.dsh-tokenlens-intel-grid{grid-template-columns:1fr}}
 .dsh-tokenlens-intel-svg{display:block;width:100%;height:88px;color:#2e9e5b;overflow:visible}
+/* v1.20.7: same box as the TPS card's hourly bar plot, so the two line up. */
+.dsh-tokenlens-intel-svg.is-hourly{height:160px}
 .dsh-tokenlens-intel[data-intel-level=low] .dsh-tokenlens-intel-svg{color:#d05545}
 .dsh-tokenlens-intel[data-intel-level=watch] .dsh-tokenlens-intel-svg{color:#c98a1b}
 .dsh-tokenlens-intel-signals{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1.45;min-width:0}
@@ -9861,14 +9863,18 @@ window.__ModuleLoader__.load({
       // v1.14.0: same plot geometry as the TPS card (320 wide, 4px side pad), so
       // a date lands on exactly the same vertical line in both cards.
       const width = 320
-      const height = 88
+      // v1.20.7: the hourly view must occupy the SAME box as the TPS card's bar
+      // plot (same height, no side padding), otherwise the two charts do not line
+      // up vertically even with identical slot maths.
+      const height = drilled !== null ? 160 : 88
       const pad = 4
-      const stepX = count > 1 ? (width - pad * 2) / (count - 1) : 0
+      const xPad = drilled !== null ? 0 : pad
+      const stepX = count > 1 ? (width - xPad * 2) / (count - 1) : 0
       // v1.20.6: the hourly view uses the SAME 24 equal slots the TPS card uses
       // (centres at pad + slot*(h+0.5)); point-spacing centres left visible gaps.
-      const slotWidth = (width - pad * 2) / Math.max(1, count)
+      const slotWidth = (width - xPad * 2) / Math.max(1, count)
       const xOf = (index) =>
-        drilled !== null ? pad + slotWidth * (index + 0.5) : count > 1 ? pad + stepX * index : width / 2
+        drilled !== null ? xPad + slotWidth * (index + 0.5) : count > 1 ? xPad + stepX * index : width / 2
       const yOf = (score) => height - pad - (Math.max(0, Math.min(100, score)) / 100) * (height - pad * 2)
       // The shared hovered DAY drives this chart too (v1.13.0).
       const hovered = dayIndexOf(days, state.hoverDay)
@@ -10077,7 +10083,7 @@ window.__ModuleLoader__.load({
         'svg',
         {
           key: 'svg',
-          className: 'dsh-tokenlens-intel-svg',
+          className: `dsh-tokenlens-intel-svg${drilled !== null ? ' is-hourly' : ''}`,
           viewBox: `0 0 ${width} ${height}`,
           preserveAspectRatio: 'none',
           role: 'img',
