@@ -358,6 +358,7 @@ window.__ModuleLoader__.load({
       intelBaselineLabel: '基线 {value}',
       intelLatestLabel: '最近 {value}',
       intelScoreDay: '取最近一天（{day}）的分数',
+      intelScoreAsof: '截至 {day}',
       intelDays: '{n} 天样本',
       intelSteps: '{n} step',
       intelHoverReadout: '{day} · 健康分 {score} · {tps} tok/s · 首 token {ttft}s · 每请求 {out} tok',
@@ -764,6 +765,7 @@ window.__ModuleLoader__.load({
       intelBaselineLabel: 'baseline {value}',
       intelLatestLabel: 'latest {value}',
       intelScoreDay: 'Score of the latest day ({day})',
+      intelScoreAsof: 'as of {day}',
       intelDays: '{n} days',
       intelSteps: '{n} steps',
       intelHoverReadout: '{day} · health {score} · {tps} tok/s · first token {ttft}s · {out} tok/request',
@@ -4156,6 +4158,7 @@ window.__ModuleLoader__.load({
 /* v1.16.1: the AA block after the probe, the health delta pill, and the label. */
 .dsh-tokenlens-intel-group-aa{padding-left:10px;margin-left:2px;border-left:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24))}
 .dsh-tokenlens-intel-score-label{align-self:center;margin-right:3px;font-size:11px;line-height:1;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
+.dsh-tokenlens-intel-asof{align-self:center;margin-left:4px;font-size:11px;line-height:1;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
 .dsh-tokenlens-intel-delta{font-size:10px;line-height:16px;border-radius:999px;padding:0 6px;white-space:nowrap;font-variant-numeric:tabular-nums;cursor:help}
 .dsh-tokenlens-intel-delta.is-down{color:#d05545;background:rgba(208,85,69,.12)}
 .dsh-tokenlens-intel-delta.is-up{color:#2e9e5b;background:rgba(46,158,91,.12)}
@@ -9455,6 +9458,41 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * The headline health score: the LATEST scored day of this model (v1.18.0).
+     *
+     * Computed on the client so the header matches the chart's last point even
+     * when an older Host still sends the two-day average. Falls back to the
+     * Host's summary when the row is marked "insufficient" (too few days) — the
+     * card must not invent a score.
+     */
+    function headlineOf(row) {
+      const summary = row?.summary ?? {}
+      const fallback = {
+        score: summary.score ?? null,
+        day: summary.scoreDay ?? summary.lastDay ?? '',
+        level: summary.level ?? 'insufficient',
+        delta: summary.delta ?? null,
+        days: summary.days ?? 0,
+        steps: summary.steps ?? 0,
+      }
+      if (summary.level === 'insufficient') return fallback
+      const scored = (row?.days ?? []).filter((day) => Number.isFinite(day.score))
+      if (scored.length === 0) return fallback
+      const latest = scored[scored.length - 1]
+      const earlier = scored.slice(-8, -1)
+      const previous =
+        earlier.length === 0 ? null : Math.round(earlier.reduce((total, day) => total + day.score, 0) / earlier.length)
+      return {
+        score: latest.score,
+        day: latest.day,
+        level: latest.score >= 85 ? 'normal' : latest.score >= 70 ? 'watch' : 'low',
+        delta: previous === null ? null : latest.score - previous,
+        days: fallback.days,
+        steps: fallback.steps,
+      }
+    }
+
+    /**
      * How the two scores corroborate each other (v1.16.0).
      *
      * `health` is behaviour against this model's own past; `probe` is capability
@@ -9464,11 +9502,12 @@ window.__ModuleLoader__.load({
      * network and quota first, then at the fingerprint.
      */
     function intelVerdictOf(row, probe) {
-      const health = row?.summary?.score ?? null
+      const head = headlineOf(row)
+      const health = head.score
       const probeScore = probe?.lastRun?.score ?? null
       if (health === null) return 'unknown'
       if (probeScore === null) {
-        const level = row?.summary?.level
+        const level = head.level
         if (level === 'normal') return 'normal'
         if (level === 'watch') return 'watch'
         if (level === 'insufficient') return 'unknown'
@@ -9526,8 +9565,12 @@ window.__ModuleLoader__.load({
      *   - probe:  score + its own trend (`探针 ↓12`), with no left label.
      */
     function buildIntelSummary(row, t, probe) {
-      const summary = row.summary
-      const delta = summary.delta
+      // v1.18.0: one headline source — the latest scored day — for the number,
+      // the level, the delta and the verdict.
+      const head = headlineOf(row)
+      const summary = { ...row.summary, score: head.score, level: head.level, delta: head.delta }
+      const delta = head.delta
+      const today = localDayOfIso(new Date().toISOString())
       const deltaText =
         delta === null
           ? t('intelDeltaNone')
@@ -9552,13 +9595,20 @@ window.__ModuleLoader__.load({
               className: 'dsh-tokenlens-intel-score',
               'data-intel-score': String(summary.score ?? ''),
               // v1.17.0: the score is the latest scored day, and it says so.
-              title:
-                summary.scoreDay === undefined || summary.scoreDay === ''
-                  ? undefined
-                  : t('intelScoreDay', { day: chartDayLabel(summary.scoreDay) }),
+              'data-intel-score-day': head.day,
+              title: head.day === '' ? undefined : t('intelScoreDay', { day: chartDayLabel(head.day) }),
             },
             h('span', { key: 'value', className: 'dsh-tokenlens-intel-score-value' }, summary.score === null ? '—' : String(summary.score)),
             h('span', { key: 'unit', className: 'dsh-tokenlens-intel-score-unit' }, '/100'),
+            // v1.18.0: say so when the newest scored day is not today, instead of
+            // letting an old number look like "today's score".
+            head.day === '' || head.day === today
+              ? null
+              : h(
+                  'span',
+                  { key: 'asof', className: 'dsh-tokenlens-intel-asof', 'data-intel-score-asof': 'true' },
+                  t('intelScoreAsof', { day: chartDayLabel(head.day) }),
+                ),
           ),
           h(
             'div',

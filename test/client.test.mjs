@@ -2702,6 +2702,34 @@ test('the model health card renders the score, level, AA reference and signals (
   }
 })
 
+test('the headline score is the newest day, even when the Host sent an average (v1.18.0)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      // An older Host still sends the two-day mean in summary.score.
+      stats.intelligence.rows[0].summary.score = 94
+      const last = stats.intelligence.rows[0].days[stats.intelligence.rows[0].days.length - 1]
+      last.score = 99
+      last.day = '2026-11-14'
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    const score = findElement(tree, (element) => element.props?.['data-intel-score'] !== undefined)
+    assert.equal(score.props['data-intel-score'], '99', 'the header shows the newest day, not the average')
+    assert.equal(score.props['data-intel-score-day'], '2026-11-14')
+    // The newest day is not today, so the card says which day the number is from.
+    const asof = findElement(tree, (element) => element.props?.['data-intel-score-asof'] === 'true')
+    assert.ok(asof, 'an older day is labelled')
+    assert.match(textOf(asof), /截至/)
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('a configured canary probe shows its score, sparkline and manual button (v1.9.0)', async () => {
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }
