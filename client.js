@@ -4258,8 +4258,11 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-field-hint{font-size:11px;line-height:1.4;color:var(--dsw-alias-label-tertiary);margin-top:2px}
 @media (max-width:560px){.dsh-tokenlens-intel-grid{grid-template-columns:1fr}}
 .dsh-tokenlens-intel-svg{display:block;width:100%;height:88px;color:#2e9e5b;overflow:visible}
-/* v1.20.7: same box as the TPS card's hourly bar plot, so the two line up. */
-.dsh-tokenlens-intel-svg.is-hourly{height:160px}
+/* v1.20.9: hourly bars reuse the TPS card's flex-bar layout verbatim. */
+.dsh-tokenlens-intel-bars{display:flex;align-items:flex-end;gap:2px;box-sizing:border-box;height:160px;min-width:0;padding:2px 1px 0;border-bottom:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24));position:relative;z-index:1;overflow:hidden}
+.dsh-tokenlens-intel-slot{flex:1 1 0;min-width:0;height:100%;display:flex;align-items:flex-end;justify-content:center;cursor:pointer}
+.dsh-tokenlens-intel-bar-fill{width:100%;background:currentColor;border-radius:2px 2px 0 0;opacity:.95}
+.dsh-tokenlens-intel-overlay{position:absolute;left:0;top:0;width:100%;height:160px;pointer-events:none}
 .dsh-tokenlens-intel[data-intel-level=low] .dsh-tokenlens-intel-svg{color:#d05545}
 .dsh-tokenlens-intel[data-intel-level=watch] .dsh-tokenlens-intel-svg{color:#c98a1b}
 .dsh-tokenlens-intel-signals{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1.45;min-width:0}
@@ -10215,7 +10218,54 @@ window.__ModuleLoader__.load({
               onMouseLeave: clearHover,
               onPointerLeave: clearHover,
             },
-            svg,
+            // v1.20.9: hourly bars are real flex siblings (the SAME layout the
+            // TPS card uses: 24 flex slots, 2px gap, 1px side padding), so the
+            // two charts cannot drift apart. The SVG above stays only as an
+            // absolute overlay for the guides and the violet probe line.
+            drilled === null
+              ? svg
+              : h(
+                  React.Fragment,
+                  { key: 'hourly' },
+                  h(
+                    'div',
+                    { key: 'bars', className: 'dsh-tokenlens-intel-bars', 'data-intel-bars': 'true' },
+                    days.map((entry, index) =>
+                      h(
+                        'div',
+                        {
+                          key: `slot-${index}`,
+                          className: 'dsh-tokenlens-intel-slot',
+                          'data-intel-hover': String(index),
+                          'data-intel-drill': 'out',
+                          onMouseEnter: () => setIntelHover(entry.day),
+                          onClick: () => setIntelDay(''),
+                        },
+                        entry.score === null
+                          ? null
+                          : h('div', {
+                              key: 'bar',
+                              className: 'dsh-tokenlens-intel-bar-fill',
+                              'data-intel-bar': String(index),
+                              style: { height: `${Math.max(2, entry.score)}%` },
+                            }),
+                      ),
+                    ),
+                  ),
+                  h(
+                    'svg',
+                    {
+                      key: 'overlay',
+                      className: 'dsh-tokenlens-intel-overlay',
+                      viewBox: `0 0 ${width} ${height}`,
+                      preserveAspectRatio: 'none',
+                      'aria-hidden': 'true',
+                    },
+                    guides,
+                    probeConnector,
+                    probeMarksHourly,
+                  ),
+                ),
             readoutEntry === null
               ? null
               : h(
