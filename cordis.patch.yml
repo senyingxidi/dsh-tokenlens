@@ -121,8 +121,9 @@
               apiKey: ''
               apiKeyRef: ''
               intervalHours: 24
-              # v1.16.0: run at this LOCAL hour once a day (0-23); -1 = use the
-              # interval above. A missed run catches up on the next dialog open.
+              # v1.16.1: first check hour. With this set (0-23, LOCAL), slots are
+              # H, H+interval, H+2*interval… (4h + 10 = 10/14/18/22). -1 counts
+              # the interval from the last successful run instead.
               atHour: -1
               maxRunsPerDay: 1
               # Replies per self-consistency item (2-3).

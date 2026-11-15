@@ -2678,8 +2678,15 @@ test('the model health card renders the score, level, AA reference and signals (
     assert.match(text, /模型健康曲线/)
     assert.match(text, /健康分/)
     assert.match(text, /偏低/)
-    assert.match(text, /AA 61\.4/)
-    assert.match(text, /较前期/)
+    // v1.16.1: the AA reference is its own score block after the probe.
+    const aaBlock = findElement(tree, (element) => element.props?.['data-intel-group'] === 'aa')
+    assert.ok(aaBlock, 'the AA reference renders as its own block')
+    assert.equal(aaBlock.props['data-intel-aa'], '61.4')
+    assert.match(textOf(aaBlock), /AA\s*61\.4/, 'the AA value uses the shared score style')
+    assert.match(text, /健康 ↓/)
+    // v1.16.1: the delta pill carries the sample window as its tooltip.
+    const deltaPill = findElement(tree, (element) => element.props?.['data-intel-delta'] !== undefined)
+    assert.match(String(deltaPill.props.title), /天样本/)
     assert.match(text, /Artificial Analysis/)
     // Provider-scoped: the Command Code model must not appear under OpenCode.
     const chips = findAll(tree, (element) => typeof element.props?.['data-intel-model'] === 'string')
@@ -2758,8 +2765,9 @@ test('a configured canary probe shows its score, sparkline and manual button (v1
     const healthGroup = findElement(tree, (element) => element.props?.['data-intel-group'] === 'health')
     assert.ok(healthGroup, 'the health group renders')
     assert.match(textOf(healthGroup), /偏低/)
-    assert.match(textOf(healthGroup), /较前期/)
-    assert.match(textOf(healthGroup), /3 天样本/)
+    // v1.16.1: the delta is a probe-style pill and the sample count is its tooltip.
+    assert.match(textOf(healthGroup), /健康 ↓/)
+    assert.match(textOf(healthGroup), /天样本/)
     // v1.15.3: the long explanation is a hover-only 「?」 instead of a paragraph.
     const help = findElement(tree, (element) => element.props?.['data-intel-help'] === 'true')
     assert.ok(help, 'the card has a help marker')
@@ -2767,8 +2775,14 @@ test('a configured canary probe shows its score, sparkline and manual button (v1
     // v1.16.0: the combined verdict explains how the two scores relate. Here the
     // health score is low (58) while the probe is fine (88) => behaviour issue.
     const verdict = findElement(tree, (element) => element.props?.['data-intel-verdict'] === 'behavior')
-    assert.ok(verdict, 'a low health score with a good probe reads as 行为变慢')
-    assert.match(textOf(verdict), /行为变慢/)
+    assert.ok(verdict, 'a low health score with a good probe reads as rate limiting, not a downgrade')
+    assert.match(textOf(verdict), /疑似限流/)
+    // v1.16.1: health | probe | AA | verdict, in that order.
+    const sequence = findAll(
+      tree,
+      (element) => element.props?.['data-intel-group'] !== undefined || element.props?.['data-intel-verdict'] !== undefined,
+    ).map((element) => element.props['data-intel-group'] ?? element.props['data-intel-verdict'])
+    assert.deepEqual(sequence, ['health', 'probe', 'aa', 'behavior'])
     const probeBlock = findElement(tree, (element) => element.props?.['data-intel-group'] === 'probe')
     assert.ok(probeBlock, 'the header shows the latest probe score')
     assert.equal(probeBlock.props['data-intel-summary-probe'], '88')

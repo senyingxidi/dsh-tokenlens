@@ -268,10 +268,10 @@ window.__ModuleLoader__.load({
       intelLevelWatch: '观察',
       intelLevelLow: '偏低',
       intelLevelInsufficient: '数据不足',
-      intelDeltaBetter: '较前期 +{delta}',
-      intelDeltaWorse: '较前期 −{delta}',
-      intelDeltaSame: '与前期持平',
-      intelDeltaNone: '暂无前期对比',
+      intelDeltaBetter: '健康 ↑{delta}',
+      intelDeltaWorse: '健康 ↓{delta}',
+      intelDeltaSame: '健康 持平',
+      intelDeltaNone: '健康 —',
       intelBaselineScore: 'AA {score}',
       intelBaselineTooltip: 'Artificial Analysis 综合分（只描述模型本身，不描述你的通道）',
       intelModels: '模型',
@@ -305,7 +305,7 @@ window.__ModuleLoader__.load({
       intelSettingsModel: '探针模型',
       intelSettingsBaseURL: '推理端点',
       intelSettingsInterval: '间隔（小时）',
-      intelSettingsAtHour: '每天运行时刻（0–23，-1 = 按间隔）',
+      intelSettingsAtHour: '初始检测时间（0–23，-1 = 按间隔）',
       intelSettingsRuns: '每天最多次数',
       intelSettingsProbeReady: '探针：可运行',
       intelSettingsProbeReason: '探针：{reason}',
@@ -320,19 +320,20 @@ window.__ModuleLoader__.load({
       intelSettingsModeFixed: '固定模型',
       intelSettingsTarget: '当前将测：{provider} / {model}（切换对话中的模型后会自动跟随）',
       intelSettingsBaseURLAuto: '留空 = 自动使用该通道的推理端点',
-      intelSettingsHint: 'Key 只存在本机（0600），不会回传浏览器；跟随模式直接复用 DSH 模型设置里该通道的推理端点与 Key，内置端点只作为兜底（deepseek / openrouter / moonshot / siliconflow / stepfun）。填了「每天运行时刻」后按该本地时刻每天跑一次（错过会在下次打开弹窗时补跑），-1 才按间隔小时数。',
+      intelSettingsHint: 'Key 只存在本机（0600），不会回传浏览器；跟随模式直接复用 DSH 模型设置里该通道的推理端点与 Key，内置端点只作为兜底（deepseek / openrouter / moonshot / siliconflow / stepfun）。填了「初始检测时间」后从该本地时刻起按间隔排班（例如 4 小时 + 10 点 = 10/14/18/22，错过会在下次打开弹窗时补跑），-1 则从上次成功时间起算间隔。',
       intelHoverProbe: '探针 {score}',
       intelHoverProbeOnly: '{day} · 无被动样本',
       intelHealthLegend: '健康分',
       intelProbeLegend: '探针分',
       intelProbeDrop: '探针 ↓{delta}',
       intelProbeRise: '探针 ↑{delta}',
-      intelVerdictNormal: '正常',
-      intelVerdictWatch: '观察',
-      intelVerdictBehavior: '行为变慢',
-      intelVerdictCapability: '能力下降',
-      intelVerdictBoth: '双双下降',
-      intelVerdictLow: '偏低',
+      intelAaLabel: 'AA',
+      intelVerdictNormal: '未见降智',
+      intelVerdictWatch: '待观察',
+      intelVerdictBehavior: '疑似限流（非降智）',
+      intelVerdictCapability: '疑似降智',
+      intelVerdictBoth: '疑似降智（双重）',
+      intelVerdictLow: '行为偏低',
       intelVerdictUnknown: '数据不足',
       intelVerdictHintNormal: '健康分与探针分都在正常区间：这条通道的行为与能力都没有明显退化。',
       intelVerdictHintWatch: '至少一项落在观察区间，建议隔天复测；单项波动通常不是降智。',
@@ -669,10 +670,10 @@ window.__ModuleLoader__.load({
       intelLevelWatch: 'Watch',
       intelLevelLow: 'Low',
       intelLevelInsufficient: 'Collecting',
-      intelDeltaBetter: 'Up {delta} vs earlier',
-      intelDeltaWorse: 'Down {delta} vs earlier',
-      intelDeltaSame: 'Flat vs earlier',
-      intelDeltaNone: 'No earlier window',
+      intelDeltaBetter: 'health ↑{delta}',
+      intelDeltaWorse: 'health ↓{delta}',
+      intelDeltaSame: 'health flat',
+      intelDeltaNone: 'health —',
       intelBaselineScore: 'AA {score}',
       intelBaselineTooltip: 'Artificial Analysis composite score (describes the model, not your route)',
       intelModels: 'Models',
@@ -705,7 +706,7 @@ window.__ModuleLoader__.load({
       intelSettingsModel: 'Probe model',
       intelSettingsBaseURL: 'Inference endpoint',
       intelSettingsInterval: 'Interval (hours)',
-      intelSettingsAtHour: 'Daily run hour (0-23, -1 = interval)',
+      intelSettingsAtHour: 'First check hour (0-23, -1 = interval)',
       intelSettingsRuns: 'Max runs per day',
       intelSettingsProbeReady: 'Probe: ready',
       intelSettingsProbeReason: 'Probe: {reason}',
@@ -720,19 +721,20 @@ window.__ModuleLoader__.load({
       intelSettingsModeFixed: 'Pin a model',
       intelSettingsTarget: 'Currently probing: {provider} / {model} (follows model switches automatically)',
       intelSettingsBaseURLAuto: 'Empty = use this route\'s inference endpoint',
-      intelSettingsHint: 'The key stays on this machine (0600) and is never sent back to the browser. Follow mode reuses the route\'s inference endpoint and key from DSH model settings; the built-in endpoints (deepseek / openrouter / moonshot / siliconflow / stepfun) are only a fallback. A daily run hour (0-23) runs once at that local time and catches up on the next dialog open; -1 keeps the interval in hours.',
+      intelSettingsHint: 'The key stays on this machine (0600) and is never sent back to the browser. Follow mode reuses the route\'s inference endpoint and key from DSH model settings; the built-in endpoints (deepseek / openrouter / moonshot / siliconflow / stepfun) are only a fallback. The first-check hour (0-23) anchors the schedule from that local time (for example 4 h + 10:00 = 10/14/18/22) and catches up on the next dialog open; -1 counts the interval from the last successful run.',
       intelHoverProbe: 'probe {score}',
       intelHoverProbeOnly: '{day} · no passive sample',
       intelHealthLegend: 'Health',
       intelProbeLegend: 'Probe',
       intelProbeDrop: 'probe ↓{delta}',
       intelProbeRise: 'probe ↑{delta}',
-      intelVerdictNormal: 'Normal',
+      intelAaLabel: 'AA',
+      intelVerdictNormal: 'No downgrade',
       intelVerdictWatch: 'Watch',
-      intelVerdictBehavior: 'Slower',
-      intelVerdictCapability: 'Capability drop',
-      intelVerdictBoth: 'Both dropping',
-      intelVerdictLow: 'Low',
+      intelVerdictBehavior: 'Rate limited (not a downgrade)',
+      intelVerdictCapability: 'Possible downgrade',
+      intelVerdictBoth: 'Possible downgrade (both)',
+      intelVerdictLow: 'Low behaviour',
       intelVerdictUnknown: 'Not enough data',
       intelVerdictHintNormal: 'Both the health score and the probe are in their normal range: no visible regression in behaviour or capability.',
       intelVerdictHintWatch: 'At least one score sits in the watch band; re-measure tomorrow — a single wobble is not a downgrade.',
@@ -4138,6 +4140,13 @@ window.__ModuleLoader__.load({
    separates them and each group keeps its own verdict/trend inside. */
 .dsh-tokenlens-intel-group{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;min-width:0}
 .dsh-tokenlens-intel-group-probe{padding-left:10px;margin-left:2px;border-left:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24))}
+/* v1.16.1: the AA block after the probe, the health delta pill, and the label. */
+.dsh-tokenlens-intel-group-aa{padding-left:10px;margin-left:2px;border-left:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24))}
+.dsh-tokenlens-intel-score-label{align-self:center;margin-right:3px;font-size:11px;line-height:1;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
+.dsh-tokenlens-intel-delta{font-size:10px;line-height:16px;border-radius:999px;padding:0 6px;white-space:nowrap;font-variant-numeric:tabular-nums;cursor:help}
+.dsh-tokenlens-intel-delta.is-down{color:#d05545;background:rgba(208,85,69,.12)}
+.dsh-tokenlens-intel-delta.is-up{color:#2e9e5b;background:rgba(46,158,91,.12)}
+.dsh-tokenlens-intel-delta.is-same,.dsh-tokenlens-intel-delta.is-none{color:var(--dsw-alias-label-tertiary);background:rgba(127,127,127,.12)}
 .dsh-tokenlens-intel-bubble{z-index:3;pointer-events:none;max-width:calc(100% - 8px)}
 .dsh-tokenlens-intel-delta,.dsh-tokenlens-intel-days{white-space:nowrap}
 .dsh-tokenlens-intel-models{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
@@ -9484,20 +9493,18 @@ window.__ModuleLoader__.load({
               },
               t(INTEL_LEVEL_KEYS[summary.level]),
             ),
-            row.aa === null
-              ? null
-              : h(
-                  'span',
-                  {
-                    key: 'aa',
-                    className: 'dsh-tokenlens-intel-aa',
-                    title: t('intelBaselineTooltip'),
-                    'data-intel-aa': String(row.aa.score),
-                  },
-                  t('intelBaselineScore', { score: row.aa.score }),
-                ),
-            h('span', { key: 'delta', className: 'dsh-tokenlens-intel-delta', 'data-intel-delta': String(delta ?? '') }, deltaText),
-            h('span', { key: 'days', className: 'dsh-tokenlens-intel-days' }, t('intelDays', { n: summary.days })),
+            // v1.16.1: the health delta uses the probe's pill style and carries
+            // the sample count as its tooltip instead of a separate label.
+            h(
+              'span',
+              {
+                key: 'delta',
+                className: `dsh-tokenlens-intel-delta is-${delta === null ? 'none' : delta > 0 ? 'up' : delta < 0 ? 'down' : 'same'}`,
+                'data-intel-delta': String(delta ?? ''),
+                title: t('intelDays', { n: summary.days }),
+              },
+              deltaText,
+            ),
           ),
         ),
         // v1.15.1: same number + `/100` treatment as the health score.
@@ -9532,6 +9539,27 @@ window.__ModuleLoader__.load({
                     t(probeDelta < 0 ? 'intelProbeDrop' : 'intelProbeRise', { delta: Math.abs(probeDelta) }),
                   ),
             ),
+        // v1.16.1: the AA reference sits AFTER the probe, in the same score-block
+        // language (small label + value), and the verdict closes the row.
+        row.aa === null
+          ? null
+          : h(
+              'div',
+              {
+                key: 'aa',
+                className: 'dsh-tokenlens-intel-group dsh-tokenlens-intel-group-aa',
+                'data-intel-group': 'aa',
+                'data-intel-aa': String(row.aa.score),
+                title: t('intelBaselineTooltip'),
+              },
+              h(
+                'div',
+                { key: 'score', className: 'dsh-tokenlens-intel-score' },
+                h('span', { key: 'label', className: 'dsh-tokenlens-intel-score-label' }, t('intelAaLabel')),
+                h('span', { key: 'value', className: 'dsh-tokenlens-intel-score-value' }, String(row.aa.score)),
+              ),
+            ),
+        buildIntelVerdict(row, probe, t),
       )
     }
 
@@ -10147,9 +10175,6 @@ window.__ModuleLoader__.load({
             '?',
           ),
         ),
-        // v1.16.0: one combined verdict that says how the health and probe
-        // scores corroborate each other.
-        active === null ? null : buildIntelVerdict(active, intelligence.probe, t),
         buildIntelBaselineBadge(intelligence, t),
       )
       if (rows.length === 0) {

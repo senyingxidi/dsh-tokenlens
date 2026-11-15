@@ -93,7 +93,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.16.0'
+export const PLUGIN_VERSION = '1.16.1'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -1867,18 +1867,21 @@ export function apply(ctx, rawConfig) {
     if (!plan.configured) return
     const now = Date.now()
     if (now - canary.lastAttemptAt < 30 * 60_000) return
-    // v1.16.0: a fixed daily hour wins over the rolling interval. The probe then
-    // runs once, at/after that local hour, instead of drifting with every open.
+    // v1.16.1: `atHour` anchors the schedule. With an anchor H and an interval
+    // I, the slots are H, H+I, H+2I… (today only); the probe runs at the newest
+    // slot it has not covered yet. So "4 小时 + 初始 10 点" means 10/14/18/22.
     const atHour = plan.probe.atHour
     if (Number.isInteger(atHour) && atHour >= 0) {
-      const hour = new Date(now).getHours()
-      if (hour < atHour) return
-      const today = localDayOf(new Date(now).toISOString())
-      const alreadyRan = canary.runs.some((run) => {
-        if (run.score === null || localDayOf(run.at) !== today) return false
-        return new Date(run.at).getHours() >= atHour
-      })
-      if (alreadyRan) return
+      const nowDate = new Date(now)
+      const anchor = new Date(nowDate)
+      anchor.setHours(atHour, 0, 0, 0)
+      if (nowDate.getTime() < anchor.getTime()) return
+      const intervalMs = Math.max(1, plan.probe.intervalHours) * 3600_000
+      const slot = anchor.getTime() + Math.floor((now - anchor.getTime()) / intervalMs) * intervalMs
+      const lastSuccess = [...canary.runs].reverse().find((run) => run.score !== null) ?? null
+      const lastAt = lastSuccess === null ? Number.NaN : Date.parse(lastSuccess.at)
+      if (Number.isFinite(lastAt) && lastAt >= slot) return
+      if (probeRunsToday(now) >= plan.probe.maxRunsPerDay) return
     } else {
       // The interval is measured from the last SUCCESSFUL run: a failed attempt
       // must not block the rest of the day, only the 30-minute backoff above.
