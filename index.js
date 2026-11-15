@@ -93,7 +93,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.12.0'
+export const PLUGIN_VERSION = '1.12.1'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -991,6 +991,12 @@ export function apply(ctx, rawConfig) {
       }
     })
 
+    // v1.12.1: resolve the follow target from the last statistics answer when
+    // the browser has not reported a route yet, so the settings page shows what
+    // would actually be probed instead of "— / —".
+    const probeStats = statsService !== null && typeof statsService.peek === 'function' ? statsService.peek() : null
+    const settingsProbe = probePlan(probeStats)
+
     return {
       ok: true,
       // The running Host version: a page whose `hello` was answered before a
@@ -1015,17 +1021,14 @@ export function apply(ctx, rawConfig) {
           mode: config.stats.intelligence.probe.mode,
           // The resolved follow target, so the settings page can show what
           // "跟随对话中的模型" currently means without guessing.
-          target: (() => {
-            const plan = probePlan(null)
-            return { providerId: plan.providerId, modelId: plan.modelId }
-          })(),
+          target: { providerId: settingsProbe.providerId, modelId: settingsProbe.modelId },
           providerId: config.stats.intelligence.probe.providerId,
           modelId: config.stats.intelligence.probe.modelId,
           baseURL: config.stats.intelligence.probe.baseURL,
           intervalHours: config.stats.intelligence.probe.intervalHours,
           maxRunsPerDay: config.stats.intelligence.probe.maxRunsPerDay,
-          runnable: probePlan(null).configured,
-          reason: probePlan(null).reason,
+          runnable: settingsProbe.configured,
+          reason: settingsProbe.reason,
         },
       },
     }
@@ -1691,7 +1694,13 @@ export function apply(ctx, rawConfig) {
       const sameProvider = models.find(
         (row) => typeof row?.key === 'string' && (providerId === '' || row.key.startsWith(`${providerId}/`)),
       )
-      modelId = sameProvider === undefined ? '' : sameProvider.key.slice(sameProvider.key.indexOf('/') + 1)
+      // A route that was never used locally has no model row. Only "follow" may
+      // borrow the busiest model's id: that id is the string the provider itself
+      // expects, and the conversation is on this route right now. A pinned route
+      // must not silently probe a different model.
+      const mayBorrow = mode === 'follow' && clientProvider !== '' && providerId !== ''
+      const fallback = sameProvider ?? (mayBorrow ? first : null)
+      modelId = fallback === undefined || fallback === null ? '' : fallback.key.slice(fallback.key.indexOf('/') + 1)
     }
     // Endpoint resolution: explicit config, then the DSH route's own inference
     // base URL (what the conversation itself talks to), then the known hosts.
@@ -2407,7 +2416,16 @@ export function apply(ctx, rawConfig) {
         rememberRequestedModel(body, requestProvider(body))
         return json(await get(requestProvider(body), { force: true }))
       }
-      if (action === 'stats') return json(await getStats({ fresh: body?.fresh === true }))
+      if (action === 'stats') {
+        // v1.12.1: the dialog reports the selected model with its stats request,
+        // so the probe's "follow" target is known even when no usage snapshot has
+        // been requested since the page loaded.
+        rememberRequestedProvider(body)
+        if (typeof body?.modelId === 'string' && body.modelId.trim() !== '') {
+          rememberRequestedModel(body, requestProvider(body) ?? '')
+        }
+        return json(await getStats({ fresh: body?.fresh === true }))
+      }
       if (action === 'intelligenceUpdate') {
         const patch = body?.intelligence !== null && typeof body?.intelligence === 'object' ? body.intelligence : {}
         const next = {

@@ -300,7 +300,7 @@ window.__ModuleLoader__.load({
       intelSettingsRuns: '每天最多次数',
       intelSettingsProbeReady: '探针：可运行',
       intelSettingsProbeReason: '探针：{reason}',
-      intelSettingsNoModel: '没有可测模型',
+      intelSettingsNoModel: '没有可测模型（先在对话里选用一次该模型，或切到「固定模型」）',
       intelSettingsNoEndpoint: '缺少推理端点（须显式填写）',
       intelSettingsOff: '未启用',
       intelSettingsSave: '保存',
@@ -674,7 +674,7 @@ window.__ModuleLoader__.load({
       intelSettingsRuns: 'Max runs per day',
       intelSettingsProbeReady: 'Probe: ready',
       intelSettingsProbeReason: 'Probe: {reason}',
-      intelSettingsNoModel: 'no model to probe',
+      intelSettingsNoModel: 'no model to probe (use the model once in a conversation, or pin one)',
       intelSettingsNoEndpoint: 'missing inference endpoint (set it explicitly)',
       intelSettingsOff: 'off',
       intelSettingsSave: 'Save',
@@ -2669,9 +2669,13 @@ window.__ModuleLoader__.load({
     }
 
     /** Build a stats payload (stats are global but the call reports the provider too). */
-    function statsPayload(providerId, fresh) {
+    function statsPayload(providerId, fresh, modelId) {
       const payload =
         providerId === null || providerId === undefined ? { action: 'stats' } : { action: 'stats', providerId }
+      // v1.12.1: the dialog's stats request also reports the selected model, so
+      // the probe's "follow" target stays current even when no usage snapshot
+      // has been requested since the page loaded.
+      if (typeof modelId === 'string' && modelId !== '') payload.modelId = modelId
       if (fresh === true) payload.fresh = true
       return payload
     }
@@ -2784,7 +2788,7 @@ window.__ModuleLoader__.load({
       })
       let data
       try {
-        data = await call(statsPayload(store.get().providerId, options.fresh === true))
+        data = await call(statsPayload(store.get().providerId, options.fresh === true, store.get().modelId))
       } catch (error) {
         store.set({ statsInFlight: false, statsError: transportError(error), statsPhase: 'error' })
         return { kind: 'transport' }

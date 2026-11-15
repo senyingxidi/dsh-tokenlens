@@ -2304,6 +2304,41 @@ test('the probe follows the conversation model and its DSH endpoint (v1.12.0)', 
   assert.equal(stats.body.stats.intelligence.probe.modelId, 'deepseek-v4.1-flash')
 })
 
+test('without a reported route the probe still resolves the busiest local model (v1.12.1)', async (t) => {
+  const dshHome = await mkdtemp(join(tmpdir(), 'tokenlens-probe-fallback-'))
+  t.after(() => rm(dshHome, { recursive: true, force: true }))
+  const now = Date.now()
+  await writeUsageSession(dshHome, 'session-fallback', [
+    { type: 'session', id: 'session-fallback', createdAt: now, isSeeded: false, delegationDepth: 0 },
+    { type: 'request/header', seq: 1, time: now, data: { header: { config: { provider: 'deepseek-official', model: 'deepseek-v4.1-flash' } } } },
+    { type: 'assistant/message', seq: 2, time: now, data: { turn: 1, step: 1, usage: { inputTokens: 100, outputTokens: 50, totalTokens: 150 } } },
+  ])
+  const { captured } = harness(t, {
+    credentials: okCredentials,
+    config: {
+      pollIntervalMs: 0,
+      stats: {
+        enabled: true,
+        ttlMs: 0,
+        dshHome,
+        harnesses: { dsh: true, zcode: false, opencode: false, workbuddy: false, qoder: false },
+        intelligence: { probe: { enabled: true } },
+      },
+    },
+  })
+  stubFetch(t, () => jsonResponse(LIVE_PAYLOAD))
+
+  // The settings page may be opened before any conversation route is reported:
+  // fall back to the last statistics answer instead of "— / —".
+  await bridge(captured, { action: 'stats' })
+  const providers = await bridge(captured, { action: 'providers' })
+  const probe = providers.body.intelligence.probe
+  assert.equal(probe.mode, 'follow')
+  assert.equal(probe.target.providerId, 'deepseek-official')
+  assert.equal(probe.target.modelId, 'deepseek-v4.1-flash')
+  assert.equal(probe.reason, null, 'the built-in DeepSeek endpoint fills the gap')
+})
+
 test('an invalid probe endpoint is refused instead of saved (v1.11.0)', async (t) => {
   const dshHome = await mkdtemp(join(tmpdir(), 'tokenlens-intel-invalid-'))
   t.after(() => rm(dshHome, { recursive: true, force: true }))
