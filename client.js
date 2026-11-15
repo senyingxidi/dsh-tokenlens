@@ -4286,7 +4286,8 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-probe-delta{font-size:10px;line-height:16px;border-radius:999px;padding:0 6px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .dsh-tokenlens-intel-probe-delta.is-down{color:#d05545;background:rgba(208,85,69,.12)}
 .dsh-tokenlens-intel-probe-delta.is-up{color:#2e9e5b;background:rgba(46,158,91,.12)}
-.dsh-tokenlens-intel-legend{display:flex;flex-wrap:wrap;gap:3px 12px;color:var(--dsw-alias-label-tertiary);font-size:10px;line-height:1.4;margin-top:-1px}
+/* v1.21.2: the legend is a strip ABOVE the chart now. */
+.dsh-tokenlens-intel-legend{display:flex;flex-wrap:wrap;gap:3px 12px;color:var(--dsw-alias-label-tertiary);font-size:10px;line-height:1.4;margin:0 0 4px}
 .dsh-tokenlens-intel-legend-item{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
 .dsh-tokenlens-intel-legend-swatch{display:inline-block;width:8px;height:2px;border-radius:1px;background:#2e9e5b}
 .dsh-tokenlens-intel-legend-swatch[data-kind=probe]{background:#7a6ff0;border-top:1px dashed #7a6ff0}
@@ -10240,6 +10241,27 @@ window.__ModuleLoader__.load({
         if (entry !== undefined) setIntelHover(entry.day)
       }
       const clearHover = () => setHoverDay(null)
+      // v1.21.2: the colour legend sits ABOVE the bars (a label strip), so the
+      // reader knows what green / violet mean before looking at the chart.
+      const legend =
+        (drilled === null ? probeScores.size === 0 : probeDots.length === 0)
+          ? null
+          : h(
+              'div',
+              { key: 'legend', className: 'dsh-tokenlens-intel-legend' },
+              h(
+                'span',
+                { key: 'health', className: 'dsh-tokenlens-intel-legend-item' },
+                h('span', { key: 'sw', className: 'dsh-tokenlens-intel-legend-swatch', 'data-kind': 'health' }),
+                t('intelHealthLegend'),
+              ),
+              h(
+                'span',
+                { key: 'probe', className: 'dsh-tokenlens-intel-legend-item' },
+                h('span', { key: 'sw', className: 'dsh-tokenlens-intel-legend-swatch', 'data-kind': 'probe' }),
+                t('intelProbeLegend'),
+              ),
+            )
       return h(
         'div',
         { key: 'plot', className: 'dsh-tokenlens-intel-plot' },
@@ -10275,6 +10297,7 @@ window.__ModuleLoader__.load({
                 t('intelDrillBack'),
               ),
         ),
+        legend,
         drilled !== null
           ? buildChartPlot(state, hourlyPoints, hourlySpec)
           : h(
@@ -10362,26 +10385,6 @@ window.__ModuleLoader__.load({
             xAxis,
           ),
         ),
-        // v1.19.6: the probe has no hourly granularity, so its legend would be a
-        // lie in the hourly view.
-        (drilled === null ? probeScores.size === 0 : probeDots.length === 0)
-          ? null
-          : h(
-              'div',
-              { key: 'legend', className: 'dsh-tokenlens-intel-legend' },
-              h(
-                'span',
-                { key: 'health', className: 'dsh-tokenlens-intel-legend-item' },
-                h('span', { key: 'sw', className: 'dsh-tokenlens-intel-legend-swatch', 'data-kind': 'health' }),
-                t('intelHealthLegend'),
-              ),
-              h(
-                'span',
-                { key: 'probe', className: 'dsh-tokenlens-intel-legend-item' },
-                h('span', { key: 'sw', className: 'dsh-tokenlens-intel-legend-swatch', 'data-kind': 'probe' }),
-                t('intelProbeLegend'),
-              ),
-            ),
       )
     }
 
