@@ -120,6 +120,9 @@
               # Empty = reuse that provider's own credential reference.
               apiKey: ''
               apiKeyRef: ''
+              # v1.17.0: the headline health score is the latest scored day (the
+              # chart readout shows the same number); delta compares it to the
+              # mean of the earlier days.
               intervalHours: 24
               # v1.16.1: first check hour. With this set (0-23, LOCAL), slots are
               # H, H+interval, H+2*interval… (4h + 10 = 10/14/18/22). -1 counts

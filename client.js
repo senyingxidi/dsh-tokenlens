@@ -357,6 +357,7 @@ window.__ModuleLoader__.load({
       intelSignalOut: '每请求输出',
       intelBaselineLabel: '基线 {value}',
       intelLatestLabel: '最近 {value}',
+      intelScoreDay: '取最近一天（{day}）的分数',
       intelDays: '{n} 天样本',
       intelSteps: '{n} step',
       intelHoverReadout: '{day} · 健康分 {score} · {tps} tok/s · 首 token {ttft}s · 每请求 {out} tok',
@@ -762,6 +763,7 @@ window.__ModuleLoader__.load({
       intelSignalOut: 'Output / request',
       intelBaselineLabel: 'baseline {value}',
       intelLatestLabel: 'latest {value}',
+      intelScoreDay: 'Score of the latest day ({day})',
       intelDays: '{n} days',
       intelSteps: '{n} steps',
       intelHoverReadout: '{day} · health {score} · {tps} tok/s · first token {ttft}s · {out} tok/request',
@@ -2010,6 +2012,8 @@ window.__ModuleLoader__.load({
                 summary: {
                   level: INTEL_LEVELS.has(summary.level) ? summary.level : 'insufficient',
                   score: num(summary.score),
+                  // v1.17.0: the day the headline score belongs to (the latest).
+                  scoreDay: stringOrEmpty(summary.scoreDay),
                   delta: num(summary.delta),
                   days: Number.isFinite(summary.days) ? summary.days : 0,
                   steps: Number.isFinite(summary.steps) ? summary.steps : 0,
@@ -9543,7 +9547,16 @@ window.__ModuleLoader__.load({
           { key: 'health', className: 'dsh-tokenlens-intel-group', 'data-intel-group': 'health' },
           h(
             'div',
-            { key: 'score', className: 'dsh-tokenlens-intel-score', 'data-intel-score': String(summary.score ?? '') },
+            {
+              key: 'score',
+              className: 'dsh-tokenlens-intel-score',
+              'data-intel-score': String(summary.score ?? ''),
+              // v1.17.0: the score is the latest scored day, and it says so.
+              title:
+                summary.scoreDay === undefined || summary.scoreDay === ''
+                  ? undefined
+                  : t('intelScoreDay', { day: chartDayLabel(summary.scoreDay) }),
+            },
             h('span', { key: 'value', className: 'dsh-tokenlens-intel-score-value' }, summary.score === null ? '—' : String(summary.score)),
             h('span', { key: 'unit', className: 'dsh-tokenlens-intel-score-unit' }, '/100'),
           ),

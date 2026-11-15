@@ -114,7 +114,7 @@ test('healthOf stays at watch for a one-day dip and needs samples', () => {
   const series = stableSeries()
   series[series.length - 1].tps = 28
   const health = healthOf(series)
-  assert.equal(health.summary.level, 'normal', 'a single soft day is averaged with the previous one')
+  assert.equal(health.summary.level, 'normal', 'one soft day alone is not enough to leave the normal band')
   const thin = healthOf(
     days([
       { day: '2026-11-01', tps: 40, ttftSeconds: 1, outputPerRequest: 500, steps: 1 },
@@ -123,6 +123,20 @@ test('healthOf stays at watch for a one-day dip and needs samples', () => {
   )
   assert.equal(thin.summary.level, 'insufficient')
   assert.equal(thin.days.filter((day) => day.score !== null).length, 0)
+})
+
+test('the headline score is the latest scored day, not a two-day average (v1.17.0)', () => {
+  // The card header used to show the mean of the last two days while the chart
+  // readout showed today's own score, so a jump on the newest day looked
+  // "not applied" (header 94 next to 99 for today).
+  const series = stableSeries()
+  series[series.length - 1].tps = 20
+  series[series.length - 1].ttftSeconds = 4.8
+  const health = healthOf(series)
+  const latest = health.days.filter((day) => day.score !== null).at(-1)
+  assert.equal(health.summary.score, latest.score, 'the headline equals the newest day')
+  assert.equal(health.summary.scoreDay, latest.day, 'and reports which day it is')
+  assert.ok(health.summary.delta < 0, 'the delta compares the newest day with the earlier mean')
 })
 
 test('a day with too few steps cannot carry a score', () => {
