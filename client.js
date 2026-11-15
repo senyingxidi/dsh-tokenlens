@@ -350,6 +350,9 @@ window.__ModuleLoader__.load({
       intelVerdictHintLow: '健康分偏低（暂无探针分数）：先多积累几天带计时的样本。',
       intelVerdictHintUnknown: '健康样本或探针记录还不够，暂时无法判断。',
       intelProbeLevelHint: '探针分 ≥85 正常、70–84 观察、<70 偏低（阈值与健康分相同）',
+      intelProbeLevelHintNormal: '探针分 ≥85：12 道固定题在你的通道上基本全过，模型能力正常。',
+      intelProbeLevelHintWatch: '探针分 70–84：有 1–2 道固定题失败，可能是个别能力退化或题目环境抖动，建议隔天复测。',
+      intelProbeLevelHintLow: '探针分 <70：多道固定题失败，能力可能被降级或替换，请结合失败题明细与模型指纹判断。',
       intelProbeChip: '探针 {score}',
       intelProbeAllPass: '12 道题全部通过',
       intelProbeFailedItems: '未通过：{items}',
@@ -761,6 +764,9 @@ window.__ModuleLoader__.load({
       intelVerdictHintLow: 'Health low with no probe score yet: collect a few more timed samples first.',
       intelVerdictHintUnknown: 'Not enough health samples or probe runs to judge yet.',
       intelProbeLevelHint: 'Probe ≥85 normal, 70-84 watch, <70 low (same thresholds as the health score)',
+      intelProbeLevelHintNormal: 'Probe ≥85: the 12 fixed tasks pass through your route — capability looks normal.',
+      intelProbeLevelHintWatch: 'Probe 70-84: one or two fixed tasks failed; could be one weak area or task-env noise — re-check tomorrow.',
+      intelProbeLevelHintLow: 'Probe <70: several fixed tasks failed; capability may be degraded or swapped — check the failed tasks and the fingerprint.',
       intelProbeChip: 'probe {score}',
       intelProbeAllPass: 'all 12 tasks passed',
       intelProbeFailedItems: 'failed: {items}',
@@ -9713,12 +9719,13 @@ window.__ModuleLoader__.load({
                   key: 'level',
                   className: `dsh-tokenlens-intel-level is-${probeScore >= 85 ? 'normal' : probeScore >= 70 ? 'watch' : 'low'}`,
                   'data-intel-probe-level': probeScore >= 85 ? 'normal' : probeScore >= 70 ? 'watch' : 'low',
-                  title:
+                  title: t(
                     probeScore >= 85
-                      ? t('intelLevelHintNormal')
+                      ? 'intelProbeLevelHintNormal'
                       : probeScore >= 70
-                        ? t('intelLevelHintWatch')
-                        : t('intelLevelHintLow'),
+                        ? 'intelProbeLevelHintWatch'
+                        : 'intelProbeLevelHintLow',
+                  ),
                 },
                 t(INTEL_LEVEL_KEYS[probeScore >= 85 ? 'normal' : probeScore >= 70 ? 'watch' : 'low']),
               ),

@@ -2840,6 +2840,9 @@ test('a configured canary probe shows its score, sparkline and manual button (v1
     const probeLevel = findElement(tree, (element) => typeof element.props?.['data-intel-probe-level'] === 'string')
     assert.equal(probeLevel.props['data-intel-probe-level'], 'normal')
     assert.match(textOf(probeLevel), /正常/)
+    // v1.19.1: probe states explain capability (fixed tasks), not health signals.
+    assert.match(probeLevel.props.title, /12 道固定题/)
+    assert.doesNotMatch(probeLevel.props.title, /解码速度/)
     // v1.16.2: the verdict is a full-size statement, not a small pill.
     assert.equal(
       findAll(verdict, (element) => String(element.props?.className).startsWith('dsh-tokenlens-intel-verdict-value is-')).length,
