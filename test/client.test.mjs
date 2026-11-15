@@ -2777,6 +2777,10 @@ test('a configured canary probe shows its score, sparkline and manual button (v1
     const verdict = findElement(tree, (element) => element.props?.['data-intel-verdict'] === 'behavior')
     assert.ok(verdict, 'a low health score with a good probe reads as rate limiting, not a downgrade')
     assert.match(textOf(verdict), /疑似限流/)
+    // v1.16.3: the probe score carries the same normal/watch/low chip as health.
+    const probeLevel = findElement(tree, (element) => typeof element.props?.['data-intel-probe-level'] === 'string')
+    assert.equal(probeLevel.props['data-intel-probe-level'], 'normal')
+    assert.match(textOf(probeLevel), /正常/)
     // v1.16.2: the verdict is a full-size statement, not a small pill.
     assert.equal(
       findAll(verdict, (element) => String(element.props?.className).startsWith('dsh-tokenlens-intel-verdict-value is-')).length,
@@ -7940,12 +7944,14 @@ test('the 模型能力监测 tab saves the AA key and probe target (v1.11.0, own
     findElement(tree, (element) => element.props?.['data-intel-field'] === 'intervalHours').props.onChange({ target: { value: '4' } })
     tree = renderDialog(plugin)
     findElement(tree, (element) => element.props?.['data-intel-field'] === 'atHour').props.onChange({ target: { value: '10' } })
+    await settle()
     tree = renderDialog(plugin)
     const schedule = findElement(tree, (element) => element.props?.['data-intel-schedule'] === 'true')
     assert.ok(schedule, 'the slot preview renders once an hour is chosen')
     assert.match(textOf(schedule), /10:00 \/ 14:00 \/ 18:00 \/ 22:00/)
     // Restore the defaults so the save assertions below see the untouched draft.
     findElement(tree, (element) => element.props?.['data-intel-field'] === 'atHour').props.onChange({ target: { value: '-1' } })
+    await settle()
     tree = renderDialog(plugin)
     findElement(tree, (element) => element.props?.['data-intel-field'] === 'intervalHours').props.onChange({ target: { value: '24' } })
     tree = renderDialog(plugin)
@@ -7977,7 +7983,18 @@ test('the 模型能力监测 tab saves the AA key and probe target (v1.11.0, own
     tree = renderDialog(plugin)
     findElement(tree, (element) => element.props?.['data-intel-save'] === 'true').props.onClick()
     await settle()
-    const call = lastCallWith(plugin, 'intelligenceUpdate')
+    // v1.16.3: changing the first-check time auto-saves, so the schedule is
+    // applied (and re-read from the Host) without pressing 保存.
+    const autoSaved = [...plugin.calls]
+      .reverse()
+      .map((entry) => entry.payload)
+      .find((payload) => payload.action === 'intelligenceUpdate' && payload.intelligence?.probe?.atHour === 10)
+    assert.ok(autoSaved, 'setting the hour persists immediately')
+    const call = [...plugin.calls]
+      .reverse()
+      .map((entry) => entry.payload)
+      .find((payload) => payload.action === 'intelligenceUpdate' && payload.intelligence?.probe?.mode === 'fixed')
+    assert.ok(call, 'the explicit save still posts the pinned model')
     assert.equal(call.intelligence.probe.mode, 'fixed')
     assert.equal(call.intelligence.probe.atHour, -1, 'the daily hour defaults to interval mode')
     assert.equal(call.intelligence.probe.providerId, 'deepseek')

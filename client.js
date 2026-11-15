@@ -345,6 +345,7 @@ window.__ModuleLoader__.load({
       intelVerdictHintBoth: '两项同时下降：先排查网络与套餐限流，再对比模型指纹与 AA 基线是否变化。',
       intelVerdictHintLow: '健康分偏低（暂无探针分数）：先多积累几天带计时的样本。',
       intelVerdictHintUnknown: '健康样本或探针记录还不够，暂时无法判断。',
+      intelProbeLevelHint: '探针分 ≥85 正常、70–84 观察、<70 偏低（阈值与健康分相同）',
       intelProbeChip: '探针 {score}',
       intelProbeAllPass: '12 道题全部通过',
       intelProbeFailedItems: '未通过：{items}',
@@ -749,6 +750,7 @@ window.__ModuleLoader__.load({
       intelVerdictHintBoth: 'Both dropped: check network and quota first, then compare the fingerprint and the AA baseline.',
       intelVerdictHintLow: 'Health low with no probe score yet: collect a few more timed samples first.',
       intelVerdictHintUnknown: 'Not enough health samples or probe runs to judge yet.',
+      intelProbeLevelHint: 'Probe ≥85 normal, 70-84 watch, <70 low (same thresholds as the health score)',
       intelProbeChip: 'probe {score}',
       intelProbeAllPass: 'all 12 tasks passed',
       intelProbeFailedItems: 'failed: {items}',
@@ -3125,6 +3127,7 @@ window.__ModuleLoader__.load({
                   modelId: intel.probe.modelId,
                   baseURL: intel.probe.baseURL,
                   intervalHours: intel.probe.intervalHours,
+                  atHour: intel.probe.atHour,
                   maxRunsPerDay: intel.probe.maxRunsPerDay,
                 },
               },
@@ -4180,6 +4183,7 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-section:first-child{border-top:0;padding-top:0}
 .dsh-tokenlens-intel-section-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;min-width:0}
 .dsh-tokenlens-intel-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
+.dsh-tokenlens-field-hint{font-size:11px;line-height:1.4;color:var(--dsw-alias-label-tertiary);margin-top:2px}
 @media (max-width:560px){.dsh-tokenlens-intel-grid{grid-template-columns:1fr}}
 .dsh-tokenlens-intel-svg{display:block;width:100%;height:88px;color:#2e9e5b;overflow:visible}
 .dsh-tokenlens-intel[data-intel-level=low] .dsh-tokenlens-intel-svg{color:#d05545}
@@ -8555,22 +8559,25 @@ window.__ModuleLoader__.load({
           ? t('intelSettingsProbeReady')
           : t('intelSettingsProbeReason', { reason: probeReasonText(intel.probe.reason, t) })
         : null
-      const save = () =>
+      /** One probe payload out of a draft snapshot (v1.16.3, reused by auto-save). */
+      const probePayloadOf = (source) => ({
+        enabled: source.enabled === true,
+        mode: source.mode === 'fixed' ? 'fixed' : 'follow',
+        providerId: String(source.providerId ?? '').trim(),
+        modelId: String(source.modelId ?? '').trim(),
+        baseURL: String(source.baseURL ?? '').trim(),
+        intervalHours: Number(source.intervalHours) || 24,
+        atHour: Number.isFinite(Number(source.atHour))
+          ? Math.max(-1, Math.min(23, Math.trunc(Number(source.atHour))))
+          : -1,
+        maxRunsPerDay: Number(source.maxRunsPerDay) || 1,
+      })
+      const saveWith = (source) =>
         requestIntelligenceUpdate({
           ...(draft.aaApiKey !== '' ? { aaApiKey: draft.aaApiKey } : {}),
-          probe: {
-            enabled: probe.enabled === true,
-            mode: probe.mode === 'fixed' ? 'fixed' : 'follow',
-            providerId: String(probe.providerId ?? '').trim(),
-            modelId: String(probe.modelId ?? '').trim(),
-            baseURL: String(probe.baseURL ?? '').trim(),
-            intervalHours: Number(probe.intervalHours) || 24,
-            atHour: Number.isFinite(Number(probe.atHour))
-              ? Math.max(-1, Math.min(23, Math.trunc(Number(probe.atHour))))
-              : -1,
-            maxRunsPerDay: Number(probe.maxRunsPerDay) || 1,
-          },
+          probe: probePayloadOf(source),
         })
+      const save = () => saveWith(probe)
       const aaSection = h(
         'div',
         { key: 'aa-section', className: 'dsh-tokenlens-intel-section', 'data-intel-section': 'aa' },
@@ -8700,7 +8707,13 @@ window.__ModuleLoader__.load({
                 value: String(Number.isFinite(Number(probe.atHour)) ? Number(probe.atHour) : -1),
                 disabled: busy,
                 'aria-label': t('intelSettingsAtHour'),
-                onChange: (event) => setProbe('atHour', event?.target?.value ?? '-1'),
+                onChange: (event) => {
+                  const value = event?.target?.value ?? '-1'
+                  setProbe('atHour', value)
+                  // v1.16.3: auto-save. The Host answers with a fresh payload, so
+                  // the dropdown can never look "not applied".
+                  saveWith({ ...probe, atHour: value })
+                },
               },
               [
                 h('option', { key: 'off', value: '-1' }, t('intelSettingsAtHourOff')),
@@ -8713,6 +8726,13 @@ window.__ModuleLoader__.load({
                 ),
               ],
             ),
+            // v1.16.3: the slot preview belongs directly under the control.
+            (() => {
+              const schedule = probeScheduleText(probe, t)
+              return schedule === null
+                ? null
+                : h('span', { key: 'schedule', className: 'dsh-tokenlens-field-hint', 'data-intel-schedule': 'true' }, schedule)
+            })(),
           ),
           field(
             'maxRunsPerDay',
@@ -8722,13 +8742,6 @@ window.__ModuleLoader__.load({
             { numeric: true },
           ),
         ),
-        // v1.16.2: spell out today's slots so the schedule is verifiable at a glance.
-        (() => {
-          const schedule = probeScheduleText(probe, t)
-          return schedule === null
-            ? null
-            : h('div', { key: 'schedule', className: 'dsh-tokenlens-intel-hint', 'data-intel-schedule': 'true' }, schedule)
-        })(),
         probeStatus === null
           ? null
           : h(
@@ -9582,6 +9595,18 @@ window.__ModuleLoader__.load({
                 h('span', { key: 'value', className: 'dsh-tokenlens-intel-score-value' }, String(probeScore)),
                 h('span', { key: 'unit', className: 'dsh-tokenlens-intel-score-unit' }, '/100'),
               ),
+              // v1.16.3: the probe gets the same normal/watch/low verdict chip the
+              // health score has (85 / 70 thresholds, same as health).
+              h(
+                'span',
+                {
+                  key: 'level',
+                  className: `dsh-tokenlens-intel-level is-${probeScore >= 85 ? 'normal' : probeScore >= 70 ? 'watch' : 'low'}`,
+                  'data-intel-probe-level': probeScore >= 85 ? 'normal' : probeScore >= 70 ? 'watch' : 'low',
+                  title: t('intelProbeLevelHint'),
+                },
+                t(INTEL_LEVEL_KEYS[probeScore >= 85 ? 'normal' : probeScore >= 70 ? 'watch' : 'low']),
+              ),
               probeDelta === null || probeDelta === 0
                 ? null
                 : h(
@@ -10271,8 +10296,8 @@ window.__ModuleLoader__.load({
       }
       children.push(buildIntelSummary(active, t, intelligence.probe))
       children.push(buildIntelPlot(active, state, t, intelligence.probe, axisDays))
-      const signals = buildIntelSignals(active, t)
-      if (signals !== null) children.push(signals)
+      // v1.16.3: the 「解码速度 / 首 token / 每请求输出」 signal row was removed at
+      // the user's request; those numbers are still in the hover readout.
       const probeRow = buildIntelProbe(intelligence.probe, state, t)
       if (probeRow !== null) children.push(probeRow)
       return h(
