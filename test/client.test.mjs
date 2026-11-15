@@ -2777,6 +2777,12 @@ test('a configured canary probe shows its score, sparkline and manual button (v1
     const verdict = findElement(tree, (element) => element.props?.['data-intel-verdict'] === 'behavior')
     assert.ok(verdict, 'a low health score with a good probe reads as rate limiting, not a downgrade')
     assert.match(textOf(verdict), /疑似限流/)
+    // v1.16.2: the verdict is a full-size statement, not a small pill.
+    assert.equal(
+      findAll(verdict, (element) => String(element.props?.className).startsWith('dsh-tokenlens-intel-verdict-value is-')).length,
+      1,
+      'the verdict value uses the large score-size style',
+    )
     // v1.16.1: health | probe | AA | verdict, in that order.
     const sequence = findAll(
       tree,
@@ -7925,7 +7931,24 @@ test('the 模型能力监测 tab saves the AA key and probe target (v1.11.0, own
     // where the user actually obtains one.
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-section'] === 'aa'), 'the baseline section renders')
     // v1.16.0: a probe run can be pinned to a local hour.
-    assert.ok(findElement(tree, (element) => element.props?.['data-intel-field'] === 'atHour'), 'the daily-hour field renders')
+    // v1.16.2: it is a dropdown with 24 hours plus "not set", and the dialog
+    // previews today's slots so the schedule is verifiable.
+    const hourSelect = findElement(tree, (element) => element.props?.['data-intel-field'] === 'atHour')
+    assert.ok(hourSelect, 'the first-check-time control renders')
+    assert.equal(hourSelect.type, 'select', 'the control is a dropdown')
+    assert.equal(findAll(hourSelect, (element) => element.type === 'option').length, 25, '24 hours + not set')
+    findElement(tree, (element) => element.props?.['data-intel-field'] === 'intervalHours').props.onChange({ target: { value: '4' } })
+    tree = renderDialog(plugin)
+    findElement(tree, (element) => element.props?.['data-intel-field'] === 'atHour').props.onChange({ target: { value: '10' } })
+    tree = renderDialog(plugin)
+    const schedule = findElement(tree, (element) => element.props?.['data-intel-schedule'] === 'true')
+    assert.ok(schedule, 'the slot preview renders once an hour is chosen')
+    assert.match(textOf(schedule), /10:00 \/ 14:00 \/ 18:00 \/ 22:00/)
+    // Restore the defaults so the save assertions below see the untouched draft.
+    findElement(tree, (element) => element.props?.['data-intel-field'] === 'atHour').props.onChange({ target: { value: '-1' } })
+    tree = renderDialog(plugin)
+    findElement(tree, (element) => element.props?.['data-intel-field'] === 'intervalHours').props.onChange({ target: { value: '24' } })
+    tree = renderDialog(plugin)
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-section'] === 'probe'), 'the probe section renders')
     const getKey = findElement(tree, (element) => element.props?.['data-intel-aa-get'] === 'true')
     assert.match(getKey.props.href, /^https:\/\/artificialanalysis\.ai\//, 'the key link points at Artificial Analysis')

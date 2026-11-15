@@ -305,7 +305,9 @@ window.__ModuleLoader__.load({
       intelSettingsModel: '探针模型',
       intelSettingsBaseURL: '推理端点',
       intelSettingsInterval: '间隔（小时）',
-      intelSettingsAtHour: '初始检测时间（0–23，-1 = 按间隔）',
+      intelSettingsAtHour: '初始检测时间',
+      intelSettingsAtHourOff: '不指定（按间隔）',
+      intelSettingsSchedule: '按当前设置，今天检测：{slots}',
       intelSettingsRuns: '每天最多次数',
       intelSettingsProbeReady: '探针：可运行',
       intelSettingsProbeReason: '探针：{reason}',
@@ -328,6 +330,7 @@ window.__ModuleLoader__.load({
       intelProbeDrop: '探针 ↓{delta}',
       intelProbeRise: '探针 ↑{delta}',
       intelAaLabel: 'AA',
+      intelVerdictLabel: '结论',
       intelVerdictNormal: '未见降智',
       intelVerdictWatch: '待观察',
       intelVerdictBehavior: '疑似限流（非降智）',
@@ -706,7 +709,9 @@ window.__ModuleLoader__.load({
       intelSettingsModel: 'Probe model',
       intelSettingsBaseURL: 'Inference endpoint',
       intelSettingsInterval: 'Interval (hours)',
-      intelSettingsAtHour: 'First check hour (0-23, -1 = interval)',
+      intelSettingsAtHour: 'First check time',
+      intelSettingsAtHourOff: 'Not set (use interval)',
+      intelSettingsSchedule: "Today's checks with these settings: {slots}",
       intelSettingsRuns: 'Max runs per day',
       intelSettingsProbeReady: 'Probe: ready',
       intelSettingsProbeReason: 'Probe: {reason}',
@@ -729,6 +734,7 @@ window.__ModuleLoader__.load({
       intelProbeDrop: 'probe ↓{delta}',
       intelProbeRise: 'probe ↑{delta}',
       intelAaLabel: 'AA',
+      intelVerdictLabel: 'Verdict',
       intelVerdictNormal: 'No downgrade',
       intelVerdictWatch: 'Watch',
       intelVerdictBehavior: 'Rate limited (not a downgrade)',
@@ -4163,12 +4169,13 @@ window.__ModuleLoader__.load({
 /* v1.15.3: title + 「?」 help, and section blocks in the settings tab. */
 .dsh-tokenlens-intel-title-wrap{display:inline-flex;align-items:center;gap:5px;min-width:0}
 .dsh-tokenlens-intel-help{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;border:1px solid currentColor;font-size:10px;line-height:1;color:var(--dsw-alias-label-tertiary);cursor:help;opacity:.8;flex:0 0 auto}
-/* v1.16.0: the combined health × probe verdict. */
-.dsh-tokenlens-intel-verdict{border:1px solid currentColor;border-radius:999px;padding:0 7px;font-size:10px;line-height:16px;white-space:nowrap;cursor:help;flex:0 0 auto}
-.dsh-tokenlens-intel-verdict.is-normal{color:#2e9e5b}
-.dsh-tokenlens-intel-verdict.is-watch,.dsh-tokenlens-intel-verdict.is-behavior{color:#c98a1b}
-.dsh-tokenlens-intel-verdict.is-capability,.dsh-tokenlens-intel-verdict.is-both,.dsh-tokenlens-intel-verdict.is-low{color:#d05545}
-.dsh-tokenlens-intel-verdict.is-unknown{opacity:.75}
+/* v1.16.2: the verdict is a full-size statement after the AA block. */
+.dsh-tokenlens-intel-verdict-wrap{display:inline-flex;align-items:baseline;gap:6px;padding-left:10px;margin-left:2px;border-left:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24));cursor:help;min-width:0}
+.dsh-tokenlens-intel-verdict-value{font-size:22px;line-height:1.1;font-weight:600;white-space:nowrap}
+.dsh-tokenlens-intel-verdict-value.is-normal{color:#2e9e5b}
+.dsh-tokenlens-intel-verdict-value.is-watch,.dsh-tokenlens-intel-verdict-value.is-behavior{color:#c98a1b}
+.dsh-tokenlens-intel-verdict-value.is-capability,.dsh-tokenlens-intel-verdict-value.is-both,.dsh-tokenlens-intel-verdict-value.is-low{color:#d05545}
+.dsh-tokenlens-intel-verdict-value.is-unknown{color:var(--dsw-alias-label-tertiary)}
 .dsh-tokenlens-intel-section{display:flex;flex-direction:column;gap:6px;min-width:0;padding-top:6px;border-top:1px dashed var(--dsw-alias-border-subtle,rgba(127,127,127,.24))}
 .dsh-tokenlens-intel-section:first-child{border-top:0;padding-top:0}
 .dsh-tokenlens-intel-section-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;min-width:0}
@@ -8480,6 +8487,21 @@ window.__ModuleLoader__.load({
     }
 
     /** The 插件设置 tab (v0.29.0): display defaults, reset button and store path. */
+    /**
+     * Today's probe slots when an anchor hour is set (v1.16.2): "10:00 / 14:00 /
+     * 18:00 / 22:00". Null when the schedule uses the rolling interval.
+     */
+    function probeScheduleText(probe, t) {
+      const atHour = Number(probe.atHour)
+      if (!Number.isFinite(atHour) || atHour < 0 || atHour > 23) return null
+      const interval = Math.max(1, Math.min(24, Number(probe.intervalHours) || 24))
+      const slots = []
+      for (let hour = atHour; hour < 24 && slots.length < 24; hour += interval) {
+        slots.push(`${String(hour).padStart(2, '0')}:00`)
+      }
+      return t('intelSettingsSchedule', { slots: slots.join(' / ') })
+    }
+
     /** Localized text for one probe "not runnable" reason (v1.11.0). */
     function probeReasonText(reason, t) {
       if (reason === 'no-model') return t('intelSettingsNoModel')
@@ -8664,12 +8686,33 @@ window.__ModuleLoader__.load({
             (value) => setProbe('intervalHours', value),
             { numeric: true },
           ),
-          field(
-            'atHour',
-            t('intelSettingsAtHour'),
-            String(probe.atHour ?? -1),
-            (value) => setProbe('atHour', value),
-            { numeric: true, placeholder: '-1' },
+          // v1.16.2: a real dropdown instead of a raw number — the setting must
+          // be impossible to miss, and "00:00" reads better than "0".
+          h(
+            'div',
+            { key: 'atHour', className: 'dsh-tokenlens-field' },
+            h('span', { className: 'dsh-tokenlens-field-label' }, t('intelSettingsAtHour')),
+            h(
+              'select',
+              {
+                className: 'dsh-tokenlens-input',
+                'data-intel-field': 'atHour',
+                value: String(Number.isFinite(Number(probe.atHour)) ? Number(probe.atHour) : -1),
+                disabled: busy,
+                'aria-label': t('intelSettingsAtHour'),
+                onChange: (event) => setProbe('atHour', event?.target?.value ?? '-1'),
+              },
+              [
+                h('option', { key: 'off', value: '-1' }, t('intelSettingsAtHourOff')),
+                ...Array.from({ length: 24 }, (_, hour) =>
+                  h(
+                    'option',
+                    { key: String(hour), value: String(hour) },
+                    `${String(hour).padStart(2, '0')}:00`,
+                  ),
+                ),
+              ],
+            ),
           ),
           field(
             'maxRunsPerDay',
@@ -8679,6 +8722,13 @@ window.__ModuleLoader__.load({
             { numeric: true },
           ),
         ),
+        // v1.16.2: spell out today's slots so the schedule is verifiable at a glance.
+        (() => {
+          const schedule = probeScheduleText(probe, t)
+          return schedule === null
+            ? null
+            : h('div', { key: 'schedule', className: 'dsh-tokenlens-intel-hint', 'data-intel-schedule': 'true' }, schedule)
+        })(),
         probeStatus === null
           ? null
           : h(
@@ -9418,20 +9468,25 @@ window.__ModuleLoader__.load({
       return 'watch'
     }
 
-    /** The combined verdict pill in the card header. */
+    /**
+     * The combined verdict, rendered as a full-size statement to the right of
+     * the AA block (v1.16.2): a small 「结论」 label plus the verdict at the same
+     * size as the score values, coloured by severity.
+     */
     function buildIntelVerdict(row, probe, t) {
       const kind = intelVerdictOf(row, probe)
       const suffix = INTEL_VERDICT_SUFFIX[kind]
       return h(
-        'span',
+        'div',
         {
           key: 'verdict',
-          className: `dsh-tokenlens-intel-verdict is-${kind}`,
+          className: 'dsh-tokenlens-intel-verdict-wrap',
           'data-intel-verdict': kind,
           role: 'status',
           title: t(`intelVerdictHint${suffix}`),
         },
-        t(`intelVerdict${suffix}`),
+        h('span', { key: 'label', className: 'dsh-tokenlens-intel-score-label' }, t('intelVerdictLabel')),
+        h('span', { key: 'value', className: `dsh-tokenlens-intel-verdict-value is-${kind}` }, t(`intelVerdict${suffix}`)),
       )
     }
 
@@ -10069,7 +10124,8 @@ window.__ModuleLoader__.load({
           ? h('span', { key: 'records', className: 'dsh-tokenlens-intel-probe-records' }, t('intelProbeRecords', { n: probe.recent.length }))
           : null,
         error === null ? null : hint(error),
-        hint(t('intelProbeHint')),
+        // v1.16.2: the 「固定题集 + 程序判分」 explainer was removed at the user's
+        // request — the probe row now ends with the records count.
       )
     }
 
