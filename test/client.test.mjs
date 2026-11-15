@@ -2918,6 +2918,24 @@ test('the TPS and health cards share one axis and one hovered day (v1.13.0)', as
     )
     assert.equal(typeof plot.props.onMouseMove, 'function', 'the TPS card hovers by day')
 
+    // v1.14.0: the health chart carries its own Y ticks and a date row whose
+    // positions match the TPS card exactly (same vertical line per day).
+    const intelTicks = findAll(tree, (element) => typeof element.props?.['data-intel-ytick'] === 'string')
+    assert.deepEqual(intelTicks.map((element) => element.props['data-intel-ytick']).sort(), ['0', '100', '70', '85'])
+    const intelLabels = findAll(tree, (element) => typeof element.props?.['data-intel-xlabel'] === 'string')
+    const speedLabels = findAll(tree, (element) => typeof element.props?.['data-speed-xlabel'] === 'string')
+    assert.equal(intelLabels.length, speedLabels.length, 'both axes label the same number of days')
+    assert.deepEqual(
+      intelLabels.map((element) => element.props.style.left),
+      speedLabels.map((element) => element.props.style.left),
+      'every date sits on the same vertical line in both cards',
+    )
+    assert.deepEqual(
+      intelLabels.map((element) => String(element.props.children)),
+      speedLabels.map((element) => String(element.props.children)),
+      'both axes show the same dates',
+    )
+
     // Hover the health-only day from the TPS card: both readouts must switch to
     // that date, and the TPS card says it has no speed sample there.
     plot.props.onMouseMove({ currentTarget: { clientWidth: 320 }, offsetX: 300 })

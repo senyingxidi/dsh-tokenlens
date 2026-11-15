@@ -4086,6 +4086,11 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-model.is-active{border-color:currentColor;color:var(--dsw-alias-label-primary,currentColor);background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.08))}
 .dsh-tokenlens-intel-plot{display:flex;flex-direction:column;gap:2px;min-width:0}
 .dsh-tokenlens-intel-readout{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1.4;min-height:15px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+/* v1.14.0: the health plot shares the TPS card's frame (Y axis + date row), so
+   the two plot areas are identical and dates line up vertically. */
+.dsh-tokenlens-intel-body{display:flex;gap:6px;align-items:stretch;min-width:0}
+.dsh-tokenlens-intel-plotarea{flex:1 1 auto;min-width:0;position:relative}
+.dsh-tokenlens-intel-axis{margin-top:1px}
 .dsh-tokenlens-intel-svg{display:block;width:100%;height:88px;color:#2e9e5b;overflow:visible}
 .dsh-tokenlens-intel[data-intel-level=low] .dsh-tokenlens-intel-svg{color:#d05545}
 .dsh-tokenlens-intel[data-intel-level=watch] .dsh-tokenlens-intel-svg{color:#c98a1b}
@@ -9297,9 +9302,11 @@ window.__ModuleLoader__.load({
         probe: probeScores.has(day) ? probeScores.get(day) : null,
       }))
       const count = days.length
+      // v1.14.0: same plot geometry as the TPS card (320 wide, 4px side pad), so
+      // a date lands on exactly the same vertical line in both cards.
       const width = 320
       const height = 88
-      const pad = 6
+      const pad = 4
       const stepX = count > 1 ? (width - pad * 2) / (count - 1) : 0
       const xOf = (index) => (count > 1 ? pad + stepX * index : width / 2)
       const yOf = (score) => height - pad - (Math.max(0, Math.min(100, score)) / 100) * (height - pad * 2)
@@ -9462,6 +9469,46 @@ window.__ModuleLoader__.load({
         probeMarks,
         hitAreas,
       )
+      // v1.14.0: the same frame as the TPS card — a Y-axis column on the left and
+      // a date row underneath — so the two plot areas are identical and dates
+      // align across the cards.
+      const yAxis = h(
+        'div',
+        { key: 'y', className: 'dsh-tokenlens-intel-yaxis dsh-tokenlens-speed-yaxis', 'aria-hidden': 'true' },
+        [100, 85, 70, 0].map((value) =>
+          h(
+            'span',
+            {
+              key: `yt-${value}`,
+              className: 'dsh-tokenlens-chart-tick dsh-tokenlens-speed-ytick',
+              'data-intel-ytick': String(value),
+              style: { top: `${(yOf(value) / height) * 100}%` },
+            },
+            String(value),
+          ),
+        ),
+      )
+      const xLabels = chartXLabelIndices(count)
+      const xAxis = h(
+        'div',
+        {
+          key: 'axis',
+          className: 'dsh-tokenlens-intel-axis dsh-tokenlens-speed-axis',
+          'data-intel-axis': 'true',
+          'aria-hidden': 'true',
+        },
+        xLabels.map((index) =>
+          h(
+            'span',
+            {
+              key: `x-${index}`,
+              'data-intel-xlabel': String(index),
+              style: { left: `${(xOf(index) / width) * 100}%` },
+            },
+            (days[index]?.day ?? '').slice(5),
+          ),
+        ),
+      )
       const readoutEntry = hovered === null ? null : days[hovered]
       return h(
         'div',
@@ -9473,7 +9520,13 @@ window.__ModuleLoader__.load({
             ? h('span', { key: 'static' }, t('intelLatestLabel', { value: chartDayLabel(days[days.length - 1]?.day ?? '') }))
             : intelReadoutOf(readoutEntry, t),
         ),
-        svg,
+        h(
+          'div',
+          { key: 'body', className: 'dsh-tokenlens-intel-body' },
+          yAxis,
+          h('div', { key: 'plotarea', className: 'dsh-tokenlens-intel-plotarea' }, svg),
+        ),
+        xAxis,
         probeScores.size === 0
           ? null
           : h(
