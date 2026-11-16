@@ -355,6 +355,7 @@ window.__ModuleLoader__.load({
       intelProbeLevelHintNormal: '探针分 ≥85：12 道固定题在你的通道上基本全过，模型能力正常。',
       intelProbeLevelHintWatch: '探针分 70–84：有 1–2 道固定题失败，可能是个别能力退化或题目环境抖动，建议隔天复测。',
       intelProbeLevelHintLow: '探针分 <70：多道固定题失败，能力可能被降级或替换，请结合失败题明细与模型指纹判断。',
+      intelSpeedLegend: '输出速度（TPS）',
       intelProbeChip: '探针 {score}',
       intelProbeAllPass: '12 道题全部通过',
       intelProbeFailedItems: '未通过：{items}',
@@ -780,6 +781,7 @@ window.__ModuleLoader__.load({
       intelProbeLevelHintNormal: 'Probe ≥85: the 12 fixed tasks pass through your route — capability looks normal.',
       intelProbeLevelHintWatch: 'Probe 70-84: one or two fixed tasks failed; could be one weak area or task-env noise — re-check tomorrow.',
       intelProbeLevelHintLow: 'Probe <70: several fixed tasks failed; capability may be degraded or swapped — check the failed tasks and the fingerprint.',
+      intelSpeedLegend: 'Output speed (TPS)',
       intelProbeChip: 'probe {score}',
       intelProbeAllPass: 'all 12 tasks passed',
       intelProbeFailedItems: 'failed: {items}',
@@ -4251,6 +4253,12 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-group-aa{padding-left:10px;margin-left:2px;border-left:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24))}
 .dsh-tokenlens-intel-score-label{align-self:center;margin-right:3px;font-size:11px;line-height:1;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
 .dsh-tokenlens-intel-asof{align-self:center;margin-left:4px;font-size:11px;line-height:1;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
+/* v1.25.0: the overlaid TPS scale on the right edge, plus its legend swatch. */
+.dsh-tokenlens-intel-tpsaxis{position:absolute;top:0;right:0;height:100%;width:26px;pointer-events:none;color:#4f9cf9;font-size:9px;line-height:1;font-variant-numeric:tabular-nums}
+.dsh-tokenlens-intel-tpsaxis>span{position:absolute;right:0;transform:translateY(-50%);opacity:.9}
+.dsh-tokenlens-intel-legend-swatch[data-kind=tps]{background:#4f9cf9}
+/* v1.25.0 (plan A): the old TPS plot is hidden; only its meta row stays. */
+.dsh-tokenlens-perf>.dsh-tokenlens-section[data-speed-section] .dsh-tokenlens-speed-body{display:none}
 .dsh-tokenlens-intel-delta{font-size:10px;line-height:16px;border-radius:999px;padding:0 6px;white-space:nowrap;font-variant-numeric:tabular-nums;cursor:help}
 .dsh-tokenlens-intel-delta.is-down{color:#d05545;background:rgba(208,85,69,.12)}
 .dsh-tokenlens-intel-delta.is-up{color:#2e9e5b;background:rgba(46,158,91,.12)}
@@ -9953,7 +9961,7 @@ window.__ModuleLoader__.load({
      * from `row.days`; the axis is the UNION of both sources, and a day that has
      * only one of the two simply leaves the other series open there.
      */
-    function buildIntelPlot(row, state, t, probe, axisDays, merged = false) {
+    function buildIntelPlot(row, state, t, probe, axisDays, merged = false, speed = null) {
       const health = new Map(row.days.map((entry) => [entry.day, entry]))
       const probeScores = new Map()
       if (probe !== null && probe.enabled === true && Array.isArray(probe.recent)) {
@@ -10041,6 +10049,56 @@ window.__ModuleLoader__.load({
       const yOf = (score) => height - pad - (Math.max(0, Math.min(100, score)) / 100) * (height - pad * 2)
       // The shared hovered DAY drives this chart too (v1.13.0).
       const hovered = dayIndexOf(days, state.hoverDay)
+
+      // v1.25.0: the TPS curve is overlaid on THIS plot with its own right-hand
+      // scale (dashed blue), so the card is one chart instead of two.
+      const tpsByDay = new Map()
+      for (const entry of speed?.byDay ?? []) {
+        if (Number.isFinite(entry?.tps) && entry.tps > 0) tpsByDay.set(entry.day, entry.tps)
+      }
+      const drilledSpeed =
+        drilled !== null && speed !== null ? (speed.byDay ?? []).find((entry) => entry.day === drillDay) ?? null : null
+      const tpsValueAt = (index) => {
+        if (drilled !== null) {
+          const slot = drilledSpeed?.hours?.[days[index]?.hour] ?? null
+          return slot !== null && slot !== undefined && Number.isFinite(slot.tps) ? slot.tps : null
+        }
+        const day = days[index]?.day
+        return day !== undefined && tpsByDay.has(day) ? tpsByDay.get(day) : null
+      }
+      const tpsPairs = []
+      days.forEach((entry, index) => {
+        const value = tpsValueAt(index)
+        if (value !== null) tpsPairs.push({ x: xOf(index), tps: value, index })
+      })
+      const tpsMax = tpsPairs.length === 0 ? 0 : Math.max(...tpsPairs.map((pair) => pair.tps))
+      const yOfTps = (tps) => height - pad - (tps / Math.max(1, tpsMax)) * (height - pad * 2)
+      const tpsLine =
+        tpsPairs.length < 2
+          ? null
+          : h('polyline', {
+              key: 'tps-line',
+              className: 'dsh-tokenlens-intel-tps-line',
+              points: tpsPairs.map((pair) => `${pair.x.toFixed(1)},${yOfTps(pair.tps).toFixed(1)}`).join(' '),
+              fill: 'none',
+              stroke: '#4f9cf9',
+              'stroke-width': '1.3',
+              'stroke-linejoin': 'round',
+              'stroke-dasharray': '4 2',
+              'data-intel-tps-line': 'true',
+              'aria-hidden': 'true',
+            })
+      const tpsAxisLabels = h(
+        'div',
+        { key: 'tps-axis', className: 'dsh-tokenlens-intel-tpsaxis', 'data-intel-tps-axis': 'true', 'aria-hidden': 'true' },
+        [tpsMax, tpsMax / 2, 0].map((value) =>
+          h(
+            'span',
+            { key: `tps-${value}`, style: { top: `${(yOfTps(value) / height) * 100}%` } },
+            `${Math.round(value)}`,
+          ),
+        ),
+      )
 
       let run = []
       const runs = []
@@ -10265,6 +10323,7 @@ window.__ModuleLoader__.load({
         drilled === null ? probeLines : probeConnector,
         drilled === null ? dots : null,
         drilled === null ? probeMarks : probeMarksHourly,
+        tpsLine,
         hitAreas,
       )
       // v1.14.0: the same frame as the TPS card — a Y-axis column on the left and
@@ -10336,6 +10395,7 @@ window.__ModuleLoader__.load({
               guides,
               probeConnector,
               probeMarksHourly,
+              tpsLine,
             )
       const hourlyPoints =
         drilled === null
@@ -10397,8 +10457,9 @@ window.__ModuleLoader__.load({
       const clearHover = () => setHoverDay(null)
       // v1.21.2: the colour legend sits ABOVE the bars (a label strip), so the
       // reader knows what green / violet mean before looking at the chart.
+      const showProbeLegend = drilled === null ? probeScores.size > 0 : probeDots.length > 0
       const legend =
-        (drilled === null ? probeScores.size === 0 : probeDots.length === 0)
+        !showProbeLegend && tpsPairs.length === 0
           ? null
           : h(
               'div',
@@ -10409,12 +10470,23 @@ window.__ModuleLoader__.load({
                 h('span', { key: 'sw', className: 'dsh-tokenlens-intel-legend-swatch', 'data-kind': 'health' }),
                 t('intelHealthLegend'),
               ),
-              h(
-                'span',
-                { key: 'probe', className: 'dsh-tokenlens-intel-legend-item' },
-                h('span', { key: 'sw', className: 'dsh-tokenlens-intel-legend-swatch', 'data-kind': 'probe' }),
-                t('intelProbeLegend'),
-              ),
+              showProbeLegend
+                ? h(
+                    'span',
+                    { key: 'probe', className: 'dsh-tokenlens-intel-legend-item' },
+                    h('span', { key: 'sw', className: 'dsh-tokenlens-intel-legend-swatch', 'data-kind': 'probe' }),
+                    t('intelProbeLegend'),
+                  )
+                : null,
+              // v1.25.0: the dashed blue overlay that shares this plot.
+              tpsPairs.length === 0
+                ? null
+                : h(
+                    'span',
+                    { key: 'tps', className: 'dsh-tokenlens-intel-legend-item' },
+                    h('span', { key: 'sw', className: 'dsh-tokenlens-intel-legend-swatch', 'data-kind': 'tps' }),
+                    t('intelSpeedLegend'),
+                  ),
             )
       return h(
         'div',
@@ -10542,6 +10614,8 @@ window.__ModuleLoader__.load({
                   },
                   intelReadoutOf(readoutEntry, t),
                 ),
+            // v1.25.0: the TPS right-hand scale sits inside the plot area.
+            drilled === null && tpsPairs.length > 0 ? tpsAxisLabels : null,
             // v1.15.3: the date row lives INSIDE the plot area (like the TPS
             // card), so its width excludes the Y-axis column and both cards place
             // every date at the same x.
@@ -10860,7 +10934,7 @@ window.__ModuleLoader__.load({
      * Returns null when the Host sent no payload at all, so an older Host never
      * gets an empty card.
      */
-    function buildIntelligenceSection(state, t, axisDays) {
+    function buildIntelligenceSection(state, t, axisDays, ctx = null) {
       const intelligence = normalizeIntelligence(state.stats?.intelligence ?? null)
       if (intelligence === null || intelligence.enabled !== true) return null
       const providerId = typeof state.providerId === 'string' ? state.providerId : ''
@@ -10933,7 +11007,9 @@ window.__ModuleLoader__.load({
       // another provider's card.
       const probeForCard = scopeProbe(intelligence.probe, providerId)
       children.push(buildIntelSummary(active, t, probeForCard))
-      children.push(buildIntelPlot(active, state, t, probeForCard, axisDays, true))
+      children.push(
+        buildIntelPlot(active, state, t, probeForCard, axisDays, true, ctx?.currentRow?.speed ?? null),
+      )
       // v1.16.3: the 「解码速度 / 首 token / 每请求输出」 signal row was removed at
       // the user's request; those numbers are still in the hover readout.
       const probeRow = buildIntelProbe(probeForCard, state, t)
@@ -10961,7 +11037,7 @@ window.__ModuleLoader__.load({
       const intelligenceView = normalizeIntelligence(state.stats?.intelligence ?? null)
       const activeIntel = activeIntelRow(intelligenceView, state)
       const axisDays = sharedDayAxis(statsCtx, activeIntel, intelligenceView?.probe ?? null)
-      const intelSection = buildIntelligenceSection(state, t, axisDays)
+      const intelSection = buildIntelligenceSection(state, t, axisDays, statsCtx)
       // v0.30.0: BOTH the 数据 and 图表 views use the same explicit two-row
       // layout — row 1 = provider capacity + local-token summary, row 2 = the
       // full-width 明细 card (the details tables get the whole width). The rows

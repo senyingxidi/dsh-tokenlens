@@ -3234,6 +3234,10 @@ test('the TPS and health cards share one axis and one hovered day (v1.13.0)', as
     // positions match the TPS card exactly (same vertical line per day).
     const intelTicks = findAll(tree, (element) => typeof element.props?.['data-intel-ytick'] === 'string')
     assert.deepEqual(intelTicks.map((element) => element.props['data-intel-ytick']).sort(), ['0', '100', '70', '85'])
+    // v1.25.0 (plan A): TPS is overlaid on the health plot with its own right
+    // axis, so there is literally one chart.
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-tps-line'] === 'true'), 'the TPS line shares the health plot')
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-tps-axis'] === 'true'), 'a right-hand TPS scale is drawn')
     // v1.24.0 (plan B): the two charts share one card, so the daily view draws
     // the date row once — on the TPS layer — and the health layer has no axis.
     const intelLabels = findAll(tree, (element) => typeof element.props?.['data-intel-xlabel'] === 'string')
