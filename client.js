@@ -4154,7 +4154,10 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-modal-title{font-size:15px;font-weight:600;line-height:1.4;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsh-tokenlens-modal-close{border:0;background:0 0;color:var(--dsw-alias-label-tertiary,#aaa);font-size:20px;line-height:1;padding:0 4px;cursor:pointer;border-radius:6px}
 .dsh-tokenlens-modal-close:hover{color:var(--dsw-alias-label-primary,#fff);background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.16))}
-.dsh-tokenlens-modal-body{padding:10px 12px;min-height:0;flex:1 1 auto;overflow:hidden}
+/* v1.23.2: the usage dialog scrolls inside the modal body, so a short screen can
+   always reach the last card; the management page keeps its own inner scroller. */
+.dsh-tokenlens-modal-body{padding:10px 12px;min-height:0;flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.dsh-tokenlens-modal-body:has(> .dsh-tokenlens-dialog-manage){overflow:hidden}
 .dsh-tokenlens-dialog-manage{max-height:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .dsh-tokenlens-modal-foot{align-items:center;gap:8px;flex-wrap:wrap;display:flex;justify-content:flex-end;padding:8px 12px;border-top:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.2));flex:none}
 @media (max-width:680px){.dsh-tokenlens-overlay{padding:8px}.dsh-tokenlens-modal{width:calc(100vw - 16px);max-height:calc(100vh - 16px)}.dsh-tokenlens-modal-body{padding:8px 10px}.dsh-tokenlens-modal-foot{padding:8px 10px}}
@@ -4661,7 +4664,10 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-icon{flex:none;display:block;vertical-align:0;overflow:visible;color:inherit;pointer-events:none}
 .dsh-tokenlens-toolbar .dsh-tokenlens-manage{font-size:12px}
 /* Responsive density: last so the compact rules win over the base ones. */
-@media (max-height:800px){.dsh-tokenlens-dialog{gap:6px}.dsh-tokenlens-section{padding:7px 9px;gap:6px}.dsh-tokenlens-section-head{gap:4px 6px}.dsh-tokenlens-cards{gap:5px}.dsh-tokenlens-card{padding:6px 8px}.dsh-tokenlens-card-row{line-height:1.4}.dsh-tokenlens-subtitle{font-size:11px}.dsh-tokenlens-balance{padding:8px 10px}.dsh-tokenlens-balance-amount{font-size:19px}.dsh-tokenlens-chart-bars,.dsh-tokenlens-chart-grid,.dsh-tokenlens-chart-crosshair{height:140px}.dsh-tokenlens-chart-yaxis{height:142px}}
+/* v1.23.2: on a short screen the charts shrink instead of pushing the last card
+   out of reach (the body scrolls, this just keeps more of it visible). */
+@media (max-height:900px){.dsh-tokenlens-intel-svg.is-hourly{height:120px}.dsh-tokenlens-intel-bars{height:120px}.dsh-tokenlens-intel-overlay{height:120px}.dsh-tokenlens-chart-bars,.dsh-tokenlens-chart-grid,.dsh-tokenlens-chart-crosshair{height:118px}.dsh-tokenlens-chart-yaxis{height:120px}.dsh-tokenlens-speed-svg{height:80px}.dsh-tokenlens-intel-svg{height:74px}}
+@media (max-height:800px){.dsh-tokenlens-dialog{gap:6px}.dsh-tokenlens-section{padding:7px 9px;gap:6px}.dsh-tokenlens-section-head{gap:4px 6px}.dsh-tokenlens-cards{gap:5px}.dsh-tokenlens-card{padding:6px 8px}.dsh-tokenlens-card-row{line-height:1.4}.dsh-tokenlens-subtitle{font-size:11px}.dsh-tokenlens-balance{padding:8px 10px}.dsh-tokenlens-balance-amount{font-size:19px}.dsh-tokenlens-chart-bars,.dsh-tokenlens-chart-grid,.dsh-tokenlens-chart-crosshair{height:100px}.dsh-tokenlens-chart-yaxis{height:102px}.dsh-tokenlens-intel-bars,.dsh-tokenlens-intel-overlay{height:100px}}
 @media (max-width:680px){.dsh-tokenlens-details-toggle{align-self:stretch}}
 `
 
