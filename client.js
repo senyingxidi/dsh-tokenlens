@@ -4354,7 +4354,7 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-legend{display:flex;flex-wrap:wrap;gap:3px 12px;color:var(--dsw-alias-label-tertiary);font-size:10px;line-height:1.4;margin:0 0 4px}
 .dsh-tokenlens-intel-legend-item{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
 .dsh-tokenlens-intel-legend-swatch{display:inline-block;width:8px;height:2px;border-radius:1px;background:#2e9e5b}
-.dsh-tokenlens-intel-legend-swatch[data-kind=probe]{background:#7a6ff0;border-top:1px dashed #7a6ff0}
+.dsh-tokenlens-intel-legend-swatch[data-kind=probe]{background:#e05a8a;border-top:1px dashed #e05a8a}
 @media (max-width:680px){.dsh-tokenlens-chart-layout-row>*{flex-basis:100%!important}}
 .dsh-tokenlens-details-charts{min-width:0}
 /* Data-mode 明细: three FULL-WIDTH blocks stacked vertically (v0.30.0 layout). */
@@ -10275,7 +10275,7 @@ window.__ModuleLoader__.load({
           className: 'dsh-tokenlens-intel-probe-line',
           points: probeDots.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
           fill: 'none',
-          stroke: '#7a6ff0',
+          stroke: '#e05a8a',
           'stroke-width': '1.4',
           'stroke-dasharray': '3 3',
           'stroke-linecap': 'round',
@@ -10290,28 +10290,24 @@ window.__ModuleLoader__.load({
           y: (point.y - 2.2).toFixed(1),
           width: '4.4',
           height: '4.4',
-          fill: '#7a6ff0',
+          fill: '#e05a8a',
           'data-intel-probe-dot': String(point.index),
           'aria-hidden': 'true',
         }),
       )
-      // v1.27.0: both views are curves now, so the old hourly bars are gone.
-      const barWidth = Math.max(1, slotWidth * 0.92)
-      // The probe's hourly mark keeps the slot width so it is easy to spot.
-      const probeTickWidth = barWidth
+      // v1.30.1: the hourly probe is a DOT now (the old slot-wide violet bar read
+      // as a second chart element); same colour language as the daily marks.
       const probeMarksHourly =
         drilled === null
           ? null
           : probeDots.map((point) =>
-              h('rect', {
+              h('circle', {
                 key: `probe-mark-${point.index}`,
                 className: 'dsh-tokenlens-intel-probe-mark',
-                x: (point.x - probeTickWidth / 2).toFixed(1),
-                y: (point.y - 1.4).toFixed(1),
-                width: probeTickWidth.toFixed(1),
-                height: '2.8',
-                rx: '1.4',
-                fill: '#7a6ff0',
+                cx: point.x.toFixed(1),
+                cy: point.y.toFixed(1),
+                r: '2.6',
+                fill: '#e05a8a',
                 'data-intel-probe-mark': String(point.index),
                 'aria-hidden': 'true',
               }),
@@ -10324,7 +10320,7 @@ window.__ModuleLoader__.load({
               className: 'dsh-tokenlens-intel-probe-line',
               points: probeDots.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
               fill: 'none',
-              stroke: '#7a6ff0',
+              stroke: '#e05a8a',
               'stroke-width': '1.2',
               'stroke-linecap': 'round',
               'data-intel-probe-line': 'true',
