@@ -4168,6 +4168,10 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-perf{display:flex;flex-direction:column;gap:6px;min-width:0;padding:8px 10px}
 .dsh-tokenlens-perf>.dsh-tokenlens-section{padding:0;border:0;border-radius:0;background:none;box-shadow:none;gap:6px}
 .dsh-tokenlens-perf-divider{border-top:1px dashed var(--dsw-alias-border-subtle,rgba(127,127,127,.28));margin:1px 0 0}
+/* v1.24.1: one card, one hierarchy — the health card keeps the main title, the
+   TPS block reads as its subsection. */
+.dsh-tokenlens-perf>[data-speed-section]>.dsh-tokenlens-section-head .dsh-tokenlens-section-title{font-size:12px;font-weight:500}
+.dsh-tokenlens-perf>[data-intel]>.dsh-tokenlens-section-head .dsh-tokenlens-section-title{font-size:13px}
 .dsh-tokenlens-providers{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px;align-items:start}
 .dsh-tokenlens-providers>*{min-width:0}
 @media (max-width:680px){.dsh-tokenlens-providers{grid-template-columns:minmax(0,1fr)}}
@@ -5643,9 +5647,17 @@ window.__ModuleLoader__.load({
      * Hover one DAY on the shared axis (v1.13.0): the TPS card and the health
      * card both light up that day and show their own numbers for it.
      */
-    /** Drill the health card into one day's hours (v1.19.0). */
+    /**
+     * Drill the merged card into one day's hours (v1.19.0; synced to the TPS
+     * layer since v1.24.1). Passing '' returns BOTH layers to the daily view.
+     */
     function setIntelDay(day) {
-      store.set({ intelDay: typeof day === 'string' ? day : '' })
+      const next = typeof day === 'string' ? day : ''
+      store.set({
+        intelDay: next,
+        speedDay: next === '' ? null : next,
+        speedHover: null,
+      })
     }
 
     function setHoverDay(day) {
@@ -5694,12 +5706,14 @@ window.__ModuleLoader__.load({
     function activateSpeedDay(day) {
       if (typeof day !== 'string' || day === '') return
       const next = store.get().speedDay === day ? null : day
-      store.set({ speedDay: next, speedHover: null })
+      // v1.24.1: the merged card drills both layers together — picking a day on
+      // the TPS chart shows the same day's hours on the health chart.
+      store.set({ speedDay: next, speedHover: null, intelDay: next === null ? '' : next })
     }
 
     /** Leave the hourly TPS drill-down and chart the daily trend again (v1.7.7). */
     function clearSpeedDay() {
-      if (store.get().speedDay !== null) store.set({ speedDay: null, speedHover: null })
+      if (store.get().speedDay !== null) store.set({ speedDay: null, speedHover: null, intelDay: '' })
     }
 
     /** The active today bucket of the current stats scope (v0.27.2). */

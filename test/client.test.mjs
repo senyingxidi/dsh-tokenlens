@@ -2864,11 +2864,14 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
     if (payload.action === 'hello') return { ok: true }
     if (payload.action === 'stats') {
       const stats = healthStatsFixture()
+      const hourSlots = [
+        { hour: 2, score: 80, tps: 42, ttftSeconds: 3, steps: 3 },
+        { hour: 3, score: 90, tps: 44, ttftSeconds: 2.5, steps: 3 },
+      ]
       stats.intelligence.rows[0].hours = {
-        '2026-10-23': [
-          { hour: 2, score: 80, tps: 42, ttftSeconds: 3, steps: 3 },
-          { hour: 3, score: 90, tps: 44, ttftSeconds: 2.5, steps: 3 },
-        ],
+        '2026-10-23': hourSlots,
+        '2026-10-24': hourSlots,
+        '2026-10-25': hourSlots,
       }
       // v1.20.1: a probe run with an exact instant lands on the hourly axis too.
       const probeAt = new Date(2026, 9, 23, 2, 30).toISOString()
@@ -2912,6 +2915,17 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
     out.props.onClick()
     tree = renderDialog(plugin)
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-drill'] === 'in'), 'back on the daily curve')
+    // v1.24.1: the two layers drill together — clicking a TPS day also opens the
+    // health layer's hourly view for that day.
+    const speedDay = findElement(tree, (element) => element.props?.['data-speed-day'] !== undefined)
+    assert.ok(speedDay, 'the TPS layer has a drillable day')
+    speedDay.props.onClick()
+    tree = renderDialog(plugin)
+    assert.equal(
+      findElement(tree, (element) => element.props?.['data-intel-view'] !== undefined).props['data-intel-view'],
+      'hour',
+      'the health layer follows the TPS drill-down',
+    )
   } finally {
     plugin.dispose()
   }
