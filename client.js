@@ -4278,7 +4278,7 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-score-label{align-self:center;margin-right:3px;font-size:11px;line-height:1;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
 .dsh-tokenlens-intel-asof{align-self:center;margin-left:4px;font-size:11px;line-height:1;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
 /* v1.25.0: the overlaid TPS scale on the right edge, plus its legend swatch. */
-.dsh-tokenlens-intel-tpsaxis{position:absolute;top:0;right:0;height:100%;width:34px;pointer-events:none;color:#56b4e9;font-size:9px;line-height:1;font-variant-numeric:tabular-nums}
+.dsh-tokenlens-intel-tpsaxis{position:absolute;top:0;right:0;height:100%;width:22px;pointer-events:none;color:#56b4e9;font-size:9px;line-height:1;font-variant-numeric:tabular-nums}
 .dsh-tokenlens-intel-tpsaxis>span{position:absolute;right:0;transform:translateY(-50%);opacity:.9}
 .dsh-tokenlens-intel-legend-swatch[data-kind=tps]{background:#56b4e9}
 /* v1.25.0 (plan A): the old TPS plot is hidden; only its meta row stays. */
@@ -4306,7 +4306,7 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-body{display:flex;gap:6px;align-items:stretch;min-width:0}
 /* v1.26.2: reserve a column on the right for the TPS scale so the violet probe
    tick (and the last data point) never sits on top of its labels. */
-.dsh-tokenlens-intel-plotarea{flex:1 1 auto;min-width:0;position:relative;padding-right:34px}
+.dsh-tokenlens-intel-plotarea{flex:1 1 auto;min-width:0;position:relative;padding-right:22px}
 .dsh-tokenlens-intel-axis{margin-top:1px}
 /* v1.15.3: title + 「?」 help, and section blocks in the settings tab. */
 .dsh-tokenlens-intel-title-wrap{display:inline-flex;align-items:center;gap:5px;min-width:0}
@@ -4324,7 +4324,7 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
 .dsh-tokenlens-field-hint{font-size:11px;line-height:1.4;color:var(--dsw-alias-label-tertiary);margin-top:2px}
 @media (max-width:560px){.dsh-tokenlens-intel-grid{grid-template-columns:1fr}}
-.dsh-tokenlens-intel-svg{display:block;width:100%;height:120px;color:#2e9e5b;overflow:visible}
+.dsh-tokenlens-intel-svg{display:block;width:100%;height:156px;color:#2e9e5b;overflow:visible}
 /* v1.20.9: hourly bars reuse the TPS card's flex-bar layout verbatim. */
 .dsh-tokenlens-intel-bars{display:flex;align-items:flex-end;gap:2px;box-sizing:border-box;height:160px;min-width:0;padding:2px 1px 0;border-bottom:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24));position:relative;z-index:1;overflow:hidden}
 .dsh-tokenlens-intel-slot{flex:1 1 0;min-width:0;height:100%;display:flex;align-items:flex-end;justify-content:center;cursor:pointer}
@@ -4713,8 +4713,8 @@ window.__ModuleLoader__.load({
 /* Responsive density: last so the compact rules win over the base ones. */
 /* v1.23.2: on a short screen the charts shrink instead of pushing the last card
    out of reach (the body scrolls, this just keeps more of it visible). */
-@media (max-height:900px){.dsh-tokenlens-intel-svg{height:100px}.dsh-tokenlens-intel-bars{height:120px}.dsh-tokenlens-intel-overlay{height:120px}.dsh-tokenlens-chart-bars,.dsh-tokenlens-chart-grid,.dsh-tokenlens-chart-crosshair{height:118px}.dsh-tokenlens-chart-yaxis{height:120px}.dsh-tokenlens-speed-svg{height:80px}}
-@media (max-height:800px){.dsh-tokenlens-dialog{gap:6px}.dsh-tokenlens-section{padding:7px 9px;gap:6px}.dsh-tokenlens-section-head{gap:4px 6px}.dsh-tokenlens-cards{gap:5px}.dsh-tokenlens-card{padding:6px 8px}.dsh-tokenlens-card-row{line-height:1.4}.dsh-tokenlens-subtitle{font-size:11px}.dsh-tokenlens-balance{padding:8px 10px}.dsh-tokenlens-balance-amount{font-size:19px}.dsh-tokenlens-chart-bars,.dsh-tokenlens-chart-grid,.dsh-tokenlens-chart-crosshair{height:100px}.dsh-tokenlens-chart-yaxis{height:102px}.dsh-tokenlens-intel-bars,.dsh-tokenlens-intel-overlay{height:100px}.dsh-tokenlens-intel-svg{height:84px}}
+@media (max-height:900px){.dsh-tokenlens-intel-svg{height:130px}.dsh-tokenlens-intel-bars{height:120px}.dsh-tokenlens-intel-overlay{height:120px}.dsh-tokenlens-chart-bars,.dsh-tokenlens-chart-grid,.dsh-tokenlens-chart-crosshair{height:118px}.dsh-tokenlens-chart-yaxis{height:120px}.dsh-tokenlens-speed-svg{height:80px}}
+@media (max-height:800px){.dsh-tokenlens-dialog{gap:6px}.dsh-tokenlens-section{padding:7px 9px;gap:6px}.dsh-tokenlens-section-head{gap:4px 6px}.dsh-tokenlens-cards{gap:5px}.dsh-tokenlens-card{padding:6px 8px}.dsh-tokenlens-card-row{line-height:1.4}.dsh-tokenlens-subtitle{font-size:11px}.dsh-tokenlens-balance{padding:8px 10px}.dsh-tokenlens-balance-amount{font-size:19px}.dsh-tokenlens-chart-bars,.dsh-tokenlens-chart-grid,.dsh-tokenlens-chart-crosshair{height:100px}.dsh-tokenlens-chart-yaxis{height:102px}.dsh-tokenlens-intel-bars,.dsh-tokenlens-intel-overlay{height:100px}.dsh-tokenlens-intel-svg{height:110px}}
 @media (max-width:680px){.dsh-tokenlens-details-toggle{align-self:stretch}}
 `
 
@@ -10073,8 +10073,10 @@ window.__ModuleLoader__.load({
       // up vertically even with identical slot maths.
       // v1.30.3: one plot size for BOTH modes — the daily and hourly curves must
       // occupy the same box, so only the x scale changes when drilling.
-      const height = 120
-      const pad = 4
+      // v1.30.7: taller plot and near-edge x padding — the curve should fill the
+      // card instead of floating inside it.
+      const height = 156
+      const pad = 2
       const xPad = drilled !== null ? 0 : pad
       const stepX = count > 1 ? (width - xPad * 2) / (count - 1) : 0
       // v1.20.6: the hourly view uses the SAME 24 equal slots the TPS card uses
@@ -10396,9 +10398,9 @@ window.__ModuleLoader__.load({
         {
           key: 'y',
           className: 'dsh-tokenlens-intel-yaxis dsh-tokenlens-speed-yaxis',
-          // v1.30.6: a compact 34px column matches the 34px TPS column on the
-          // right, so the curve sits with equal breathing room on both sides.
-          style: { width: '34px', minWidth: '34px' },
+          // v1.30.7: 22px on both sides — just enough for the labels, so the
+          // curve reaches close to both card edges.
+          style: { width: '22px', minWidth: '22px' },
           'aria-hidden': 'true',
         },
         [100, 85, 70, 60].map((value) =>

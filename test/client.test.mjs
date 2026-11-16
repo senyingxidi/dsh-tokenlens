@@ -2960,9 +2960,9 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
     const yAxisBox = (root) =>
       findElement(root, (element) => String(element.props?.className).includes('dsh-tokenlens-intel-yaxis'))
     assert.equal(intelSvg(tree).props.viewBox, dailySvgBox, 'daily and hourly share one plot box')
-    assert.equal(intelSvg(tree).props.viewBox.split(' ')[3], '120', 'the hourly plot is 120 tall')
-    // v1.30.6: a compact column that mirrors the 34px TPS scale on the right.
-    assert.equal(yAxisBox(tree).props.style.width, '34px', 'the y-axis column matches the right scale column')
+    assert.equal(intelSvg(tree).props.viewBox.split(' ')[3], '156', 'the hourly plot is 156 tall')
+    // v1.30.7: a compact column that mirrors the 22px TPS scale on the right.
+    assert.equal(yAxisBox(tree).props.style.width, '22px', 'the y-axis column matches the right scale column')
     // One probe run in this fixture, so there is no connector to compare (the
     // daily dashed style is asserted on the daily view elsewhere).
     const hourlyProbeLine = findElement(tree, (element) => element.props?.['data-intel-probe-line'] === 'true')
