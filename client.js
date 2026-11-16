@@ -292,7 +292,10 @@ window.__ModuleLoader__.load({
       intelProbeForeign: '当前供应商暂无探针记录（最近一次来自 {provider}）',
       intelProbeFailed: '上次失败：{error}',
       intelProbeRecords: '{n} 次记录',
-      intelProbeHint: '固定题集 + 程序判分，同一题集内分数可跨天比较',
+      intelProbeHint: '固定锚题 + 每月轮换参数化题，程序判分；同轮次内分数可跨天比较',
+      intelProbeRotation: '轮次 r{n}',
+      intelProbeRotationDays: '轮次 r{n} · {days} 天后换题',
+      intelProbeRotationHint: '题集版本 {version}：4 道固定锚题 + 8 道按月换参数的题，换题后曲线自动分段',
       intelProbeError: '无法启动：{error}',
       intelSettingsTitle: '模型能力监测',
       intelSettingsAaTitle: '公开基线（Artificial Analysis）',
@@ -539,7 +542,7 @@ window.__ModuleLoader__.load({
       manageTabSettings: '插件设置',
       manageTabIntelligence: '模型能力监测',
       intelligencePanelHint:
-        '公开基线（可选）与金丝雀探针都只影响这张健康卡片：基线给一个业界参考分，探针用你自己的通道跑固定题集。两者都不读你的对话内容。',
+        '公开基线（可选）与金丝雀探针都只影响这张健康卡片：基线给一个业界参考分，探针用你自己的通道跑固定锚题 + 每月自动换参数的题集。两者都不读你的对话内容。',
       intelligencePanelUnsupported: '当前 Host 版本不提供这些设置（需要 v1.11.0 以上）。',
       manageTabsLabel: '管理分区',
       settingsHint: '修改后立即保存；默认值在下次打开用量详情时生效',
@@ -718,7 +721,10 @@ window.__ModuleLoader__.load({
       intelProbeForeign: 'No probe run for this provider (the latest one came from {provider})',
       intelProbeFailed: 'Last run failed: {error}',
       intelProbeRecords: '{n} runs',
-      intelProbeHint: 'Fixed task set with code grading; scores compare across days within one set',
+      intelProbeHint: 'Fixed anchors + monthly regenerated tasks, code-graded; scores compare within one rotation',
+      intelProbeRotation: 'run {n}',
+      intelProbeRotationDays: 'run {n} · rotates in {days}d',
+      intelProbeRotationHint: 'Set {version}: 4 fixed anchors + 8 tasks regenerated monthly; the curve splits on rotation',
       intelProbeError: 'Could not start: {error}',
       intelSettingsTitle: 'Model capability monitoring',
       intelSettingsAaTitle: 'Public baseline (Artificial Analysis)',
@@ -967,7 +973,7 @@ window.__ModuleLoader__.load({
       manageTabSettings: 'Plugin settings',
       manageTabIntelligence: 'Model monitoring',
       intelligencePanelHint:
-        'Both settings only affect the health card: the baseline gives an industry reference score, the probe runs a fixed task set through your own route. Neither reads your conversations.',
+        'Both settings only affect the health card: the baseline gives an industry reference score, the probe runs fixed anchors plus a parameterised set that rotates monthly through your own route. Neither reads your conversations.',
       intelligencePanelUnsupported: 'This Host version does not expose these settings (needs v1.11.0+).',
       manageTabsLabel: 'Management sections',
       settingsHint: 'Changes save immediately; the defaults apply the next time the usage dialog opens',
@@ -2132,6 +2138,15 @@ window.__ModuleLoader__.load({
               runsToday: Number.isFinite(probeRaw.runsToday) ? probeRaw.runsToday : 0,
               // v1.20.2: the slot the scheduler considered due.
               plannedAt: stringOrEmpty(probeRaw.plannedAt),
+              // v1.30.0: the current question rotation (anchors + seeded items).
+              rotation:
+                probeRaw.rotation !== null && typeof probeRaw.rotation === 'object'
+                  ? {
+                      index: Number.isFinite(probeRaw.rotation.index) ? probeRaw.rotation.index : null,
+                      version: stringOrEmpty(probeRaw.rotation.version),
+                      nextRotationAt: stringOrEmpty(probeRaw.rotation.nextRotationAt),
+                    }
+                  : null,
               maxRunsPerDay: Number.isFinite(probeRaw.maxRunsPerDay) ? probeRaw.maxRunsPerDay : 1,
               lastRun: runOf(probeRaw.lastRun),
               recent: Array.isArray(probeRaw.recent)
@@ -4326,6 +4341,7 @@ window.__ModuleLoader__.load({
 /* v1.9.0: the canary probe row. */
 .dsh-tokenlens-intel-probe{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0;border-top:1px dashed var(--dsw-alias-border-subtle,rgba(127,127,127,.24));padding-top:6px;margin-top:2px}
 .dsh-tokenlens-intel-probe-title{color:var(--dsw-alias-label-secondary,currentColor);font-size:11px;font-weight:600;white-space:nowrap}
+.dsh-tokenlens-intel-probe-rotation{font-size:10px;line-height:1.4;color:var(--dsw-alias-label-tertiary);white-space:nowrap;border:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24));border-radius:999px;padding:0 6px}
 .dsh-tokenlens-intel-probe-score{color:var(--dsw-alias-label-secondary,currentColor);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dsh-tokenlens-intel-probe-records{color:var(--dsw-alias-label-tertiary);font-size:10px;white-space:nowrap}
 .dsh-tokenlens-intel-probe .dsh-tokenlens-link-button{padding:0;font-size:11px}
@@ -10704,6 +10720,19 @@ window.__ModuleLoader__.load({
       // (computer asleep / dialog closed at the slot) is not a bug.
       const plannedClock =
         typeof probe.plannedAt === 'string' && probe.plannedAt !== '' ? formatClock(probe.plannedAt) : ''
+      // v1.30.0: the set rotates monthly (4 anchors stay fixed), so the row says
+      // which rotation the score belongs to and when the next one starts.
+      const rotationIndex = probe.rotation?.index ?? null
+      const rotationDays =
+        probe.rotation?.nextRotationAt !== undefined && probe.rotation?.nextRotationAt !== ''
+          ? Math.max(0, Math.ceil((Date.parse(probe.rotation.nextRotationAt) - Date.now()) / 86_400_000))
+          : null
+      const rotationText =
+        rotationIndex === null || Number.isNaN(rotationIndex)
+          ? ''
+          : rotationDays === null
+            ? t('intelProbeRotation', { n: rotationIndex })
+            : t('intelProbeRotationDays', { n: rotationIndex, days: rotationDays })
       const scoreText =
         last === null
           ? probe.foreignProvider !== ''
@@ -10753,6 +10782,18 @@ window.__ModuleLoader__.load({
           },
           scoreText,
         ),
+        rotationText === ''
+          ? null
+          : h(
+              'span',
+              {
+                key: 'rotation',
+                className: 'dsh-tokenlens-intel-probe-rotation',
+                'data-intel-probe-rotation': String(rotationIndex),
+                title: t('intelProbeRotationHint', { version: probe.rotation?.version ?? '' }),
+              },
+              rotationText,
+            ),
         delta === null || delta === 0
           ? null
           : h(

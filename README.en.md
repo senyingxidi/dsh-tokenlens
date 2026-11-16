@@ -160,7 +160,7 @@ One run is 12–16 requests (~15k–20k tokens), capped by a daily count, a per-
 
 ## Development
 
-Node.js ≥ 24, zero runtime dependencies: `node --test` runs the 440 tests.
+Node.js ≥ 24, zero runtime dependencies: `node --test` runs the 450 tests.
 
 Release: `node scripts/bump-version.mjs <version> "<note>"` updates `package.json`, `PLUGIN_VERSION` and `CHANGELOG.md`; see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 

@@ -2750,6 +2750,40 @@ test("the header shows today's hourly average for both scores (v1.22.0)", async 
   }
 })
 
+test('the probe row names its rotation and the days until the next one (v1.30.0)', async () => {
+  const at = new Date(2026, 10, 16, 9, 30).toISOString()
+  const nextRotationAt = new Date(2026, 11, 1, 0, 0).toISOString()
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.probe = {
+        enabled: true,
+        configured: true,
+        reason: null,
+        providerId: 'opencode-go',
+        setVersion: 'canary-v2-r24322',
+        rotation: { index: 24322, version: 'canary-v2-r24322', nextRotationAt },
+        running: false,
+        runsToday: 1,
+        maxRunsPerDay: 6,
+        lastRun: { at, score: 88, tokens: 900, error: null, fingerprint: '', items: [], providerId: 'opencode-go', modelId: 'm' },
+        recent: [{ at, score: 88, setVersion: 'canary-v2-r24322', providerId: 'opencode-go', modelId: 'm' }],
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    const badge = findElement(tree, (element) => element.props?.['data-intel-probe-rotation'] === '24322')
+    assert.ok(badge, 'the rotation badge renders')
+    assert.match(textOf(badge), /轮次 r24322/)
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('probe scores are scoped to the provider on screen (v1.23.1)', async () => {
   const at = new Date(2026, 10, 16, 9, 30).toISOString()
   const plugin = loadPlugin((payload) => {

@@ -1,8 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  CANARY_ANCHOR_IDS,
   CANARY_ITEMS,
   CANARY_SET_VERSION,
+  canaryItemsFor,
+  canaryRotationIndex,
+  canaryRotationInfo,
+  canarySetVersionFor,
   cleanReply,
   firstInteger,
   parseJsonLoose,
@@ -209,4 +214,57 @@ test('the token budget stops the run early instead of overspending', async () =>
   assert.ok(run.items.length < 12, 'the run stops once the budget is spent')
   assert.equal(run.items[run.items.length - 1].detail, 'budget')
   assert.equal(run.score !== null, true)
+})
+
+test('the rotating set is 4 anchors plus 8 seeded items (v1.30.0)', () => {
+  const date = new Date('2026-11-05T00:00:00Z')
+  const items = canaryItemsFor(date)
+  assert.equal(items.length, 12)
+  assert.equal(items.filter((item) => CANARY_ANCHOR_IDS.includes(item.id)).length, 4, 'four fixed anchors')
+  assert.equal(items.filter((item) => item.id.startsWith('gen-')).length, 8, 'eight generated items')
+  for (const item of items) {
+    assert.equal(typeof item.build(), 'string')
+    assert.ok(item.weight >= 0)
+    assert.equal(typeof item.grade, 'function')
+  }
+})
+
+test('one rotation is stable, the next month is a different set (v1.30.0)', () => {
+  const early = canaryItemsFor(new Date('2026-11-01T00:00:00Z'))
+  const late = canaryItemsFor(new Date('2026-11-28T00:00:00Z'))
+  assert.deepEqual(early.map((item) => item.build()), late.map((item) => item.build()), 'same month, same questions')
+  const next = canaryItemsFor(new Date('2026-12-01T00:00:00Z'))
+  assert.notDeepEqual(early.map((item) => item.build()), next.map((item) => item.build()), 'new month, new questions')
+  assert.notEqual(canarySetVersionFor(new Date('2026-11-10T00:00:00Z')), canarySetVersionFor(new Date('2026-12-10T00:00:00Z')))
+  assert.equal(canaryRotationIndex(new Date('2026-11-05T00:00:00Z')), 2026 * 12 + 10, 'months since 1970-01')
+})
+
+test('the rotation info names the next switch date (v1.30.0)', () => {
+  const info = canaryRotationInfo(new Date('2026-11-05T00:00:00Z'))
+  assert.equal(info.version, canarySetVersionFor(new Date('2026-11-05T00:00:00Z')))
+  assert.equal(info.nextRotationAt, '2026-12-01T00:00:00.000Z')
+})
+
+test('generated items grade their own seed correctly (v1.30.0)', () => {
+  const items = canaryItemsFor(new Date('2026-11-05T00:00:00Z'))
+  const byId = Object.fromEntries(items.map((item) => [item.id, item]))
+
+  const arithmetic = byId['gen-arithmetic']
+  const prompt = arithmetic.build()
+  const match = prompt.match(/分别有 (\d+) 颗、3 颗、4 颗。小明每天吃掉 (\d+) 颗，吃了 (\d+) 天后又放进 (\d+) 颗/)
+  assert.ok(match, 'the arithmetic prompt keeps its shape')
+  const expected = Number(match[1]) + 3 + 4 - Number(match[2]) * Number(match[3]) + Number(match[4])
+  assert.equal(arithmetic.grade([String(expected)]).pass, true)
+  assert.equal(arithmetic.grade([String(expected + 1)]).pass, false)
+
+  const code = byId['gen-code-output']
+  const codeMatch = code.build().match(/let x = (\d+);\nfor \(let i = 0; i < (\d+); i\+\+\) x \*= (\d+);/)
+  assert.ok(codeMatch, 'the code prompt keeps its shape')
+  const codeExpected = String(Number(codeMatch[1]) * Number(codeMatch[3]) ** Number(codeMatch[2]))
+  assert.equal(code.grade([codeExpected]).pass, true)
+  assert.equal(code.grade(['0']).pass, false)
+
+  // A rotated run carries its own weights, so scoring needs no global lookup.
+  assert.equal(scoreRun(items.slice(0, 4).map((item) => ({ id: item.id, pass: true, weight: item.weight }))), 100)
+  assert.equal(scoreRun([{ id: 'gen-unknown', pass: true, weight: 2 }]), 100)
 })

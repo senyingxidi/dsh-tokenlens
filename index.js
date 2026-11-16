@@ -24,7 +24,13 @@ import { DEFAULT_KEY_REF, dshHomeOf, resolveApiKey } from './lib/key-source.mjs'
 import { createUsageStats } from './lib/usage-stats.mjs'
 import { buildIntelligence } from './lib/intelligence.mjs'
 import { createAaBaseline } from './lib/aa-baseline.mjs'
-import { CANARY_BASE_URLS, CANARY_SET_VERSION, runCanary } from './lib/canary.mjs'
+import {
+  CANARY_BASE_URLS,
+  canaryItemsFor,
+  canaryRotationInfo,
+  canarySetVersionFor,
+  runCanary,
+} from './lib/canary.mjs'
 import { appendCanaryRun, defaultCanaryFile, loadCanaryRuns, normalizeRun } from './lib/canary-store.mjs'
 import { defaultIntelligenceFile, loadIntelligenceStore, saveIntelligenceStore } from './lib/intelligence-store.mjs'
 import {
@@ -93,7 +99,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.29.0'
+export const PLUGIN_VERSION = '1.30.0'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -1784,7 +1790,8 @@ export function apply(ctx, rawConfig) {
       reason: plan.reason,
       providerId: plan.providerId,
       modelId: plan.modelId,
-      setVersion: CANARY_SET_VERSION,
+      setVersion: canarySetVersionFor(new Date()),
+      rotation: canaryRotationInfo(new Date()),
       running: canary.running,
       runsToday: probeRunsToday(),
       maxRunsPerDay: plan.probe.maxRunsPerDay,
@@ -1839,7 +1846,10 @@ export function apply(ctx, rawConfig) {
         if (typeof key.value !== 'string' || key.value.trim() === '') {
           throw new UsageError('missing-key', `no credential resolved for ${plan.providerId}`, { retryable: false })
         }
+        const rotationInfo = canaryRotationInfo(new Date())
         const result = await runCanary({
+          items: canaryItemsFor(new Date()),
+          setVersion: rotationInfo.version,
           baseURL: plan.baseURL,
           apiKey: key.value,
           model: plan.modelId,
