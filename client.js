@@ -4278,7 +4278,7 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-score-label{align-self:center;margin-right:3px;font-size:11px;line-height:1;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
 .dsh-tokenlens-intel-asof{align-self:center;margin-left:4px;font-size:11px;line-height:1;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
 /* v1.25.0: the overlaid TPS scale on the right edge, plus its legend swatch. */
-.dsh-tokenlens-intel-tpsaxis{position:absolute;top:0;right:0;height:100%;width:22px;pointer-events:none;color:#56b4e9;font-size:9px;line-height:1;font-variant-numeric:tabular-nums}
+.dsh-tokenlens-intel-tpsaxis{position:absolute;top:0;right:0;width:22px;pointer-events:none;color:#56b4e9;font-size:9px;line-height:1;font-variant-numeric:tabular-nums}
 .dsh-tokenlens-intel-tpsaxis>span{position:absolute;right:0;transform:translateY(-50%);opacity:.9}
 .dsh-tokenlens-intel-legend-swatch[data-kind=tps]{background:#56b4e9}
 /* v1.25.0 (plan A): the old TPS plot is hidden; only its meta row stays. */
@@ -10077,13 +10077,14 @@ window.__ModuleLoader__.load({
       // card instead of floating inside it.
       const height = 156
       const pad = 2
-      const xPad = drilled !== null ? 0 : pad
+      // v1.30.9: the same side padding in BOTH modes, so the daily and hourly
+      // curves start/end at identical x positions.
+      const xPad = pad
+      // v1.30.9: ONE spacing formula for both modes (first point on the left pad,
+      // last on the right pad), so the curve's drawn width never changes when
+      // drilling — the hourly view is a curve, not slots, and needs no inset.
       const stepX = count > 1 ? (width - xPad * 2) / (count - 1) : 0
-      // v1.20.6: the hourly view uses the SAME 24 equal slots the TPS card uses
-      // (centres at pad + slot*(h+0.5)); point-spacing centres left visible gaps.
-      const slotWidth = (width - xPad * 2) / Math.max(1, count)
-      const xOf = (index) =>
-        drilled !== null ? xPad + slotWidth * (index + 0.5) : count > 1 ? xPad + stepX * index : width / 2
+      const xOf = (index) => (count > 1 ? xPad + stepX * index : width / 2)
       // v1.26.0: the health axis is ZOOMED to 60..100 — real scores live in the
       // top band, so a 0..100 axis wasted 80% of the plot. Values below 60 are
       // clamped to the baseline and flagged by a red marker line.
@@ -10175,7 +10176,15 @@ window.__ModuleLoader__.load({
         : null
       const tpsAxisLabels = h(
         'div',
-        { key: 'tps-axis', className: 'dsh-tokenlens-intel-tpsaxis', 'data-intel-tps-axis': 'true', 'aria-hidden': 'true' },
+        {
+          key: 'tps-axis',
+          className: 'dsh-tokenlens-intel-tpsaxis',
+          'data-intel-tps-axis': 'true',
+          // v1.30.9: pin the scale to the PLOT height (not the plot+axis row),
+          // so its 0 tick lands inside the chart like the left column's 60.
+          style: { height: `${height}px` },
+          'aria-hidden': 'true',
+        },
         [tpsMax, tpsMax / 2, 0].map((value) =>
           h(
             'span',
