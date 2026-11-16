@@ -10412,8 +10412,9 @@ window.__ModuleLoader__.load({
               'data-intel-ytick': String(value),
               style:
                 value === 60
-                  ? // The lowest tick must not collide with the date row below it.
-                    { top: '100%', transform: 'translateY(-100%)' }
+                  ? // v1.30.8: lift the lowest tick INTO the plot box, clear of the
+                    // date row that lives underneath it.
+                    { top: 'auto', bottom: '16px', transform: 'none' }
                   : { top: `${(yOf(value) / height) * 100}%` },
             },
             String(value),
@@ -10435,7 +10436,17 @@ window.__ModuleLoader__.load({
             {
               key: `x-${index}`,
               'data-intel-xlabel': String(index),
-              style: { left: `${(xOf(index) / width) * 100}%` },
+              // v1.30.8: edge labels align to the plot edge instead of centring
+              // over it, so they never run into the side axis columns.
+              style: {
+                left: `${(xOf(index) / width) * 100}%`,
+                transform:
+                  index === 0
+                    ? 'translateX(0)'
+                    : index === count - 1
+                      ? 'translateX(-100%)'
+                      : 'translateX(-50%)',
+              },
             },
             drilled !== null
               ? `${String(days[index]?.hour ?? 0).padStart(2, '0')}:00`
