@@ -4164,6 +4164,10 @@ window.__ModuleLoader__.load({
 @media (max-height:720px){.dsh-tokenlens-modal-head{padding:6px 10px}.dsh-tokenlens-modal-body{padding:7px 10px}.dsh-tokenlens-modal-foot{padding:6px 10px}.dsh-tokenlens-modal-title{font-size:14px}}
 @media (max-height:620px){.dsh-tokenlens-modal-head{padding:5px 10px}.dsh-tokenlens-modal-body{padding:6px 8px}.dsh-tokenlens-modal-foot{padding:5px 10px;gap:6px}}
 .dsh-tokenlens-dialog{display:flex;flex-direction:column;gap:8px;min-width:0;box-sizing:border-box;width:100%;max-width:100%}
+/* v1.24.0 (plan B): one card holding both charts — flatten the nested frames. */
+.dsh-tokenlens-perf{display:flex;flex-direction:column;gap:6px;min-width:0;padding:8px 10px}
+.dsh-tokenlens-perf>.dsh-tokenlens-section{padding:0;border:0;border-radius:0;background:none;box-shadow:none;gap:6px}
+.dsh-tokenlens-perf-divider{border-top:1px dashed var(--dsw-alias-border-subtle,rgba(127,127,127,.28));margin:1px 0 0}
 .dsh-tokenlens-providers{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px;align-items:start}
 .dsh-tokenlens-providers>*{min-width:0}
 @media (max-width:680px){.dsh-tokenlens-providers{grid-template-columns:minmax(0,1fr)}}
@@ -9935,7 +9939,7 @@ window.__ModuleLoader__.load({
      * from `row.days`; the axis is the UNION of both sources, and a day that has
      * only one of the two simply leaves the other series open there.
      */
-    function buildIntelPlot(row, state, t, probe, axisDays) {
+    function buildIntelPlot(row, state, t, probe, axisDays, merged = false) {
       const health = new Map(row.days.map((entry) => [entry.day, entry]))
       const probeScores = new Map()
       if (probe !== null && probe.enabled === true && Array.isArray(probe.recent)) {
@@ -10527,7 +10531,10 @@ window.__ModuleLoader__.load({
             // v1.15.3: the date row lives INSIDE the plot area (like the TPS
             // card), so its width excludes the Y-axis column and both cards place
             // every date at the same x.
-            xAxis,
+            // v1.24.0 (plan B): merged into one card with the TPS chart below, so
+            // the DAILY view draws the date row once (on the lower layer); the
+            // hourly drill keeps its own row because its axis is hours.
+            merged === true && drilled === null ? null : xAxis,
           ),
         ),
       )
@@ -10912,7 +10919,7 @@ window.__ModuleLoader__.load({
       // another provider's card.
       const probeForCard = scopeProbe(intelligence.probe, providerId)
       children.push(buildIntelSummary(active, t, probeForCard))
-      children.push(buildIntelPlot(active, state, t, probeForCard, axisDays))
+      children.push(buildIntelPlot(active, state, t, probeForCard, axisDays, true))
       // v1.16.3: the 「解码速度 / 首 token / 每请求输出」 signal row was removed at
       // the user's request; those numbers are still in the hover readout.
       const probeRow = buildIntelProbe(probeForCard, state, t)
@@ -10959,20 +10966,19 @@ window.__ModuleLoader__.load({
           { key: 'row-details', className: 'dsh-tokenlens-chart-layout-row' },
           buildStatsDetails(state, statsCtx, t),
         ),
-        // v1.7.0: the output-speed trend sits under 明细, as its own full-width row.
+        // v1.24.0 (plan B): the health curve and the TPS curve share ONE card —
+        // two stacked layers, one frame, one shared X axis / hovered day.
         h(
           'div',
-          { key: 'row-speed', className: 'dsh-tokenlens-chart-layout-row' },
-          buildSpeedSection(state, statsCtx, t, axisDays),
+          { key: 'row-perf', className: 'dsh-tokenlens-chart-layout-row' },
+          h(
+            'div',
+            { key: 'perf', className: 'dsh-tokenlens-section dsh-tokenlens-perf', 'data-perf-merged': 'true' },
+            intelSection,
+            intelSection === null ? null : h('div', { key: 'perf-divider', className: 'dsh-tokenlens-perf-divider', 'aria-hidden': 'true' }),
+            buildSpeedSection(state, statsCtx, t, axisDays),
+          ),
         ),
-        // v1.8.0: the model health curve, its own full-width row.
-        intelSection === null
-          ? null
-          : h(
-              'div',
-              { key: 'row-intel', className: 'dsh-tokenlens-chart-layout-row' },
-              intelSection,
-            ),
       )
       const body = [buildManageButton(state, t), statsArea]
       const displayVersion = currentPluginVersionOf(state)

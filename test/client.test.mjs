@@ -3220,26 +3220,24 @@ test('the TPS and health cards share one axis and one hovered day (v1.13.0)', as
     // positions match the TPS card exactly (same vertical line per day).
     const intelTicks = findAll(tree, (element) => typeof element.props?.['data-intel-ytick'] === 'string')
     assert.deepEqual(intelTicks.map((element) => element.props['data-intel-ytick']).sort(), ['0', '100', '70', '85'])
+    // v1.24.0 (plan B): the two charts share one card, so the daily view draws
+    // the date row once — on the TPS layer — and the health layer has no axis.
     const intelLabels = findAll(tree, (element) => typeof element.props?.['data-intel-xlabel'] === 'string')
     const speedLabels = findAll(tree, (element) => typeof element.props?.['data-speed-xlabel'] === 'string')
-    assert.equal(intelLabels.length, speedLabels.length, 'both axes label the same number of days')
-    assert.deepEqual(
-      intelLabels.map((element) => element.props.style.left),
-      speedLabels.map((element) => element.props.style.left),
-      'every date sits on the same vertical line in both cards',
+    assert.ok(speedLabels.length > 0, 'the shared date row is drawn on the lower layer')
+    assert.equal(intelLabels.length, 0, 'the health layer no longer duplicates the date row')
+    assert.equal(
+      findAll(tree, (element) => typeof element.props?.['data-intel-hover'] === 'string').length,
+      4,
+      'the health layer keeps one slot per shared day',
     )
-    assert.deepEqual(
-      intelLabels.map((element) => String(element.props.children)),
-      speedLabels.map((element) => String(element.props.children)),
-      'both axes show the same dates',
-    )
-    // v1.15.3: the health date row sits INSIDE the plot area (like the TPS one),
-    // so it does not stretch across the Y-axis column.
+    // v1.24.0 (plan B): with the shared card there is no second date row to
+    // mis-align at all — the health layer only keeps its slots.
     const intelPlotarea = findElement(tree, (element) => element.props?.['data-intel-plotarea'] === 'true')
     assert.equal(
       findAll(intelPlotarea, (element) => element.props?.['data-intel-axis'] === 'true').length,
-      1,
-      'the health date row lives inside its plot area',
+      0,
+      'the health layer has no duplicate date row in the merged card',
     )
 
     // Hover the health-only day from the TPS card: both readouts must switch to
