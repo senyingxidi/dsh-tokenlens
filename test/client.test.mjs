@@ -2961,12 +2961,14 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
       findElement(root, (element) => String(element.props?.className).includes('dsh-tokenlens-intel-yaxis'))
     assert.equal(intelSvg(tree).props.viewBox, dailySvgBox, 'daily and hourly share one plot box')
     assert.equal(intelSvg(tree).props.viewBox.split(' ')[3], '120', 'the hourly plot is 120 tall')
-    assert.equal(yAxisBox(tree).props.style.width, '58px', 'the hourly y-axis column is 58px')
+    // v1.30.6: a compact column that mirrors the 34px TPS scale on the right.
+    assert.equal(yAxisBox(tree).props.style.width, '34px', 'the y-axis column matches the right scale column')
     // One probe run in this fixture, so there is no connector to compare (the
     // daily dashed style is asserted on the daily view elsewhere).
     const hourlyProbeLine = findElement(tree, (element) => element.props?.['data-intel-probe-line'] === 'true')
     if (hourlyProbeLine !== undefined) {
-      assert.equal(hourlyProbeLine.props['stroke-dasharray'], '3 3', 'the hourly probe line is dashed like the daily one')
+      // v1.30.6: the probe is a solid line again, in both views.
+      assert.equal(hourlyProbeLine.props['stroke-dasharray'], undefined, 'the hourly probe line is solid')
       assert.equal(String(hourlyProbeLine.props['stroke-width']), '1.4')
     }
     assert.match(textOf(tree), /探针分/, 'the hourly legend names the probe colour')

@@ -4278,7 +4278,7 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-score-label{align-self:center;margin-right:3px;font-size:11px;line-height:1;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
 .dsh-tokenlens-intel-asof{align-self:center;margin-left:4px;font-size:11px;line-height:1;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
 /* v1.25.0: the overlaid TPS scale on the right edge, plus its legend swatch. */
-.dsh-tokenlens-intel-tpsaxis{position:absolute;top:0;right:0;height:100%;width:26px;pointer-events:none;color:#56b4e9;font-size:9px;line-height:1;font-variant-numeric:tabular-nums}
+.dsh-tokenlens-intel-tpsaxis{position:absolute;top:0;right:0;height:100%;width:34px;pointer-events:none;color:#56b4e9;font-size:9px;line-height:1;font-variant-numeric:tabular-nums}
 .dsh-tokenlens-intel-tpsaxis>span{position:absolute;right:0;transform:translateY(-50%);opacity:.9}
 .dsh-tokenlens-intel-legend-swatch[data-kind=tps]{background:#56b4e9}
 /* v1.25.0 (plan A): the old TPS plot is hidden; only its meta row stays. */
@@ -4286,7 +4286,7 @@ window.__ModuleLoader__.load({
    the old rule only caught the daily plot, so the hourly TPS chart still showed
    up as a second bar chart under the merged curve. */
 .dsh-tokenlens-perf>.dsh-tokenlens-section[data-speed-section]>:not(.dsh-tokenlens-section-head){display:none}
-.dsh-tokenlens-intel-delta{font-size:10px;line-height:16px;border-radius:999px;padding:0 6px;white-space:nowrap;font-variant-numeric:tabular-nums;cursor:help}
+.dsh-tokenlens-intel-delta{font-size:12px;line-height:18px;border-radius:999px;padding:0 7px;white-space:nowrap;font-variant-numeric:tabular-nums;cursor:help}
 .dsh-tokenlens-intel-delta.is-down{color:#d05545;background:rgba(208,85,69,.12)}
 .dsh-tokenlens-intel-delta.is-up{color:#2e9e5b;background:rgba(46,158,91,.12)}
 .dsh-tokenlens-intel-delta.is-same,.dsh-tokenlens-intel-delta.is-none{color:var(--dsw-alias-label-tertiary);background:rgba(127,127,127,.12)}
@@ -4306,7 +4306,7 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-body{display:flex;gap:6px;align-items:stretch;min-width:0}
 /* v1.26.2: reserve a column on the right for the TPS scale so the violet probe
    tick (and the last data point) never sits on top of its labels. */
-.dsh-tokenlens-intel-plotarea{flex:1 1 auto;min-width:0;position:relative;padding-right:26px}
+.dsh-tokenlens-intel-plotarea{flex:1 1 auto;min-width:0;position:relative;padding-right:34px}
 .dsh-tokenlens-intel-axis{margin-top:1px}
 /* v1.15.3: title + 「?」 help, and section blocks in the settings tab. */
 .dsh-tokenlens-intel-title-wrap{display:inline-flex;align-items:center;gap:5px;min-width:0}
@@ -4324,7 +4324,7 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
 .dsh-tokenlens-field-hint{font-size:11px;line-height:1.4;color:var(--dsw-alias-label-tertiary);margin-top:2px}
 @media (max-width:560px){.dsh-tokenlens-intel-grid{grid-template-columns:1fr}}
-.dsh-tokenlens-intel-svg{display:block;width:100%;height:120px;color:#0072b2;overflow:visible}
+.dsh-tokenlens-intel-svg{display:block;width:100%;height:120px;color:#2e9e5b;overflow:visible}
 /* v1.20.9: hourly bars reuse the TPS card's flex-bar layout verbatim. */
 .dsh-tokenlens-intel-bars{display:flex;align-items:flex-end;gap:2px;box-sizing:border-box;height:160px;min-width:0;padding:2px 1px 0;border-bottom:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24));position:relative;z-index:1;overflow:hidden}
 .dsh-tokenlens-intel-slot{flex:1 1 0;min-width:0;height:100%;display:flex;align-items:flex-end;justify-content:center;cursor:pointer}
@@ -4354,13 +4354,13 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-probe .dsh-tokenlens-link-button{padding:0;font-size:11px}
 .dsh-tokenlens-intel-spark{width:96px;height:14px;flex:0 0 auto;color:#e69f00;opacity:.85}
 .dsh-tokenlens-intel-probe .dsh-tokenlens-intel-hint{flex:1 1 100%;min-width:0}
-.dsh-tokenlens-intel-probe-delta{font-size:10px;line-height:16px;border-radius:999px;padding:0 6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dsh-tokenlens-intel-probe-delta{font-size:12px;line-height:18px;border-radius:999px;padding:0 7px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .dsh-tokenlens-intel-probe-delta.is-down{color:#d05545;background:rgba(208,85,69,.12)}
 .dsh-tokenlens-intel-probe-delta.is-up{color:#2e9e5b;background:rgba(46,158,91,.12)}
 /* v1.21.2: the legend is a strip ABOVE the chart now. */
 .dsh-tokenlens-intel-legend{display:flex;flex-wrap:wrap;gap:3px 12px;color:var(--dsw-alias-label-tertiary);font-size:10px;line-height:1.4;margin:0 0 4px}
 .dsh-tokenlens-intel-legend-item{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
-.dsh-tokenlens-intel-legend-swatch{display:inline-block;width:8px;height:2px;border-radius:1px;background:#0072b2}
+.dsh-tokenlens-intel-legend-swatch{display:inline-block;width:8px;height:2px;border-radius:1px;background:#2e9e5b}
 .dsh-tokenlens-intel-legend-swatch[data-kind=probe]{background:#e69f00;border-top:1px dashed #e69f00}
 @media (max-width:680px){.dsh-tokenlens-chart-layout-row>*{flex-basis:100%!important}}
 .dsh-tokenlens-details-charts{min-width:0}
@@ -10288,7 +10288,7 @@ window.__ModuleLoader__.load({
           fill: 'none',
           stroke: '#e69f00',
           'stroke-width': '1.4',
-          'stroke-dasharray': '3 3',
+          // v1.30.6: the probe is a SOLID line again (both views).
           'stroke-linecap': 'round',
           'vector-effect': 'non-scaling-stroke',
           'aria-hidden': 'true',
@@ -10334,9 +10334,8 @@ window.__ModuleLoader__.load({
               points: probeDots.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
               fill: 'none',
               stroke: '#e69f00',
-              // Same dash/width/cap as the daily probe line (v1.30.2).
+              // Same solid/width/cap as the daily probe line (v1.30.6).
               'stroke-width': '1.4',
-              'stroke-dasharray': '3 3',
               'stroke-linecap': 'round',
               'stroke-linejoin': 'round',
               'vector-effect': 'non-scaling-stroke',
@@ -10397,9 +10396,9 @@ window.__ModuleLoader__.load({
         {
           key: 'y',
           className: 'dsh-tokenlens-intel-yaxis dsh-tokenlens-speed-yaxis',
-          // v1.30.3: BOTH modes reserve the same 58px y-axis column, so the plot
-          // area width never changes when drilling in or out.
-          style: { width: '58px', minWidth: '58px' },
+          // v1.30.6: a compact 34px column matches the 34px TPS column on the
+          // right, so the curve sits with equal breathing room on both sides.
+          style: { width: '34px', minWidth: '34px' },
           'aria-hidden': 'true',
         },
         [100, 85, 70, 60].map((value) =>
@@ -10409,7 +10408,11 @@ window.__ModuleLoader__.load({
               key: `yt-${value}`,
               className: 'dsh-tokenlens-chart-tick dsh-tokenlens-speed-ytick',
               'data-intel-ytick': String(value),
-              style: { top: `${(yOf(value) / height) * 100}%` },
+              style:
+                value === 60
+                  ? // The lowest tick must not collide with the date row below it.
+                    { top: '100%', transform: 'translateY(-100%)' }
+                  : { top: `${(yOf(value) / height) * 100}%` },
             },
             String(value),
           ),
