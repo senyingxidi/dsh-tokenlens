@@ -93,7 +93,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.28.1'
+export const PLUGIN_VERSION = '1.29.0'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -1763,7 +1763,7 @@ export function apply(ctx, rawConfig) {
     if (Number.isInteger(probe.atHour) && probe.atHour >= 0) {
       const anchor = new Date(now)
       anchor.setHours(probe.atHour, 0, 0, 0)
-      if (now < anchor.getTime()) return anchor.toISOString()
+      if (now < anchor.getTime()) anchor.setDate(anchor.getDate() - 1)
       const slot = anchor.getTime() + Math.floor((now - anchor.getTime()) / intervalMs) * intervalMs
       return new Date(slot).toISOString()
     }
@@ -1907,8 +1907,11 @@ export function apply(ctx, rawConfig) {
       const nowDate = new Date(now)
       const anchor = new Date(nowDate)
       anchor.setHours(atHour, 0, 0, 0)
-      if (nowDate.getTime() < anchor.getTime()) return
-      const intervalMs = Math.max(1, plan.probe.intervalHours) * 3600_000
+      // v1.29.0: continuous slots across midnight — before today's anchor the
+      // sequence is still running from YESTERDAY's anchor, so the 00:00/04:00
+      // checks of a 4-hour schedule actually fire.
+      if (nowDate.getTime() < anchor.getTime()) anchor.setDate(anchor.getDate() - 1)
+      const intervalMs = Math.max(1, Math.min(24, plan.probe.intervalHours)) * 3600_000
       const slot = anchor.getTime() + Math.floor((now - anchor.getTime()) / intervalMs) * intervalMs
       const lastSuccess = [...canary.runs].reverse().find((run) => run.score !== null) ?? null
       const lastAt = lastSuccess === null ? Number.NaN : Date.parse(lastSuccess.at)

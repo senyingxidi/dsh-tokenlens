@@ -3263,24 +3263,23 @@ test('the TPS and health cards share one axis and one hovered day (v1.13.0)', as
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-tps-line'] === 'true'), 'the TPS line shares the health plot')
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-tps-area'] === 'true'), 'the TPS area sits under the health line')
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-tps-axis'] === 'true'), 'a right-hand TPS scale is drawn')
-    // v1.24.0 (plan B): the two charts share one card, so the daily view draws
-    // the date row once — on the TPS layer — and the health layer has no axis.
+    // v1.29.0: the merged card owns the only visible plot, so the date row lives
+    // on the health layer (the old TPS layer is hidden by CSS).
     const intelLabels = findAll(tree, (element) => typeof element.props?.['data-intel-xlabel'] === 'string')
-    const speedLabels = findAll(tree, (element) => typeof element.props?.['data-speed-xlabel'] === 'string')
-    assert.ok(speedLabels.length > 0, 'the shared date row is drawn on the lower layer')
-    assert.equal(intelLabels.length, 0, 'the health layer no longer duplicates the date row')
+    assert.ok(intelLabels.length > 0, 'the merged chart draws its own date row')
+    assert.match(textOf(intelLabels[0]), /^\d{2}-\d{2}$/, 'dates are MM-DD')
     assert.equal(
       findAll(tree, (element) => typeof element.props?.['data-intel-hover'] === 'string').length,
       4,
       'the health layer keeps one slot per shared day',
     )
-    // v1.24.0 (plan B): with the shared card there is no second date row to
-    // mis-align at all — the health layer only keeps its slots.
+    // v1.29.0: the date row lives inside the health plot area (the merged card's
+    // only visible plot), so its width excludes the Y-axis column.
     const intelPlotarea = findElement(tree, (element) => element.props?.['data-intel-plotarea'] === 'true')
     assert.equal(
       findAll(intelPlotarea, (element) => element.props?.['data-intel-axis'] === 'true').length,
-      0,
-      'the health layer has no duplicate date row in the merged card',
+      1,
+      'the merged card draws its date row inside its plot area',
     )
 
     // Hover the health-only day from the TPS card: both readouts must switch to
@@ -8207,7 +8206,8 @@ test('the 模型能力监测 tab saves the AA key and probe target (v1.11.0, own
     tree = renderDialog(plugin)
     const schedule = findElement(tree, (element) => element.props?.['data-intel-schedule'] === 'true')
     assert.ok(schedule, 'the slot preview renders once an hour is chosen')
-    assert.match(textOf(schedule), /10:00 \/ 14:00 \/ 18:00 \/ 22:00/)
+    // v1.29.0: continuous across midnight — 10:00 + 4h = six slots per 24h.
+    assert.match(textOf(schedule), /10:00 \/ 14:00 \/ 18:00 \/ 22:00 \/ 02:00 \/ 06:00/)
     // Restore the defaults so the save assertions below see the untouched draft.
     findElement(tree, (element) => element.props?.['data-intel-field'] === 'atHour').props.onChange({ target: { value: '-1' } })
     await settle()

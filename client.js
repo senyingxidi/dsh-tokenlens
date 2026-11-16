@@ -8652,8 +8652,11 @@ window.__ModuleLoader__.load({
       const atHour = Number(probe.atHour)
       if (!Number.isFinite(atHour) || atHour < 0 || atHour > 23) return null
       const interval = Math.max(1, Math.min(24, Number(probe.intervalHours) || 24))
+      // v1.29.0: the schedule is CONTINUOUS across midnight — 08:00 + 4h gives
+      // 08/12/16/20/00/04 (six checks per 24h), not four with a 12h overnight gap.
       const slots = []
-      for (let hour = atHour; hour < 24 && slots.length < 24; hour += interval) {
+      for (let offset = 0; offset < 24 && slots.length < 24; offset += interval) {
+        const hour = (atHour + offset) % 24
         slots.push(`${String(hour).padStart(2, '0')}:00`)
       }
       return t('intelSettingsSchedule', { slots: slots.join(' / ') })
@@ -10541,7 +10544,9 @@ window.__ModuleLoader__.load({
             // v1.24.0 (plan B): merged into one card with the TPS chart below, so
             // the DAILY view draws the date row once (on the lower layer); the
             // hourly drill keeps its own row because its axis is hours.
-            merged === true && drilled === null ? null : xAxis,
+            // v1.29.0: the merged card owns the only plot, so it must draw the
+            // date row itself — the old TPS layer that used to carry it is hidden.
+            xAxis,
           ),
         ),
       )
