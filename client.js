@@ -4261,7 +4261,10 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-tpsaxis>span{position:absolute;right:0;transform:translateY(-50%);opacity:.9}
 .dsh-tokenlens-intel-legend-swatch[data-kind=tps]{background:#4f9cf9}
 /* v1.25.0 (plan A): the old TPS plot is hidden; only its meta row stays. */
-.dsh-tokenlens-perf>.dsh-tokenlens-section[data-speed-section] .dsh-tokenlens-speed-body{display:none}
+/* v1.28.1: hide EVERYTHING in the TPS block except its head (title + averages) —
+   the old rule only caught the daily plot, so the hourly TPS chart still showed
+   up as a second bar chart under the merged curve. */
+.dsh-tokenlens-perf>.dsh-tokenlens-section[data-speed-section]>:not(.dsh-tokenlens-section-head){display:none}
 .dsh-tokenlens-intel-delta{font-size:10px;line-height:16px;border-radius:999px;padding:0 6px;white-space:nowrap;font-variant-numeric:tabular-nums;cursor:help}
 .dsh-tokenlens-intel-delta.is-down{color:#d05545;background:rgba(208,85,69,.12)}
 .dsh-tokenlens-intel-delta.is-up{color:#2e9e5b;background:rgba(46,158,91,.12)}
