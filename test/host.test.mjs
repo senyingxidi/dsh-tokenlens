@@ -2086,6 +2086,10 @@ test('the stats action attaches the model health card payload (v1.8.0)', async (
   assert.equal(result.body.ok, true)
   const intelligence = result.body.stats.intelligence
   assert.ok(intelligence, 'the health payload rides with the statistics')
+  // v1.31.0: the zero-cost channel fingerprint rides along, empty on a fresh profile.
+  assert.equal(intelligence.fingerprint.enabled, true)
+  assert.equal(intelligence.fingerprint.status, 'unknown')
+  assert.equal(intelligence.fingerprint.costTokens, 0)
   assert.equal(intelligence.attribution, 'Artificial Analysis')
   assert.equal(intelligence.baseline.available, false, 'no AA key configured: no public baseline')
   assert.equal(intelligence.rows.length, 1)

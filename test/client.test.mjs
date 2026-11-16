@@ -2784,6 +2784,55 @@ test('the probe row names its rotation and the days until the next one (v1.30.0)
   }
 })
 
+test('the card shows the zero-cost channel fingerprint and its spot-check list (v1.31.0)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.fingerprint = {
+        enabled: true,
+        status: 'drift',
+        changes: [{ key: 'model', from: 'deepseek-v4.1-flash', to: 'qwen-max' }],
+        costTokens: 8,
+        runs: 1,
+        running: false,
+        error: null,
+      }
+      stats.intelligence.probe = {
+        enabled: true,
+        configured: true,
+        reason: null,
+        providerId: 'opencode-go',
+        modelId: 'm',
+        setVersion: 'canary-v2-r24322',
+        running: false,
+        runsToday: 1,
+        maxRunsPerDay: 6,
+        lastRun: null,
+        recent: [],
+        spotCheck: [{ id: 'code-output', detail: 'truncated', prompt: '下面这段 JavaScript 会输出什么？' }],
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    let tree = await settleDialog(plugin, 'opencode-go')
+    const row = findElement(tree, (element) => element.props?.['data-intel-fingerprint'] === 'drift')
+    assert.ok(row, 'the channel-check row renders with its drift state')
+    assert.match(textOf(row), /通道校验/)
+    assert.match(textOf(row), /指纹变化/)
+    // The spot-check list is local-only: opening it shows the failed prompt.
+    findElement(tree, (element) => element.props?.['data-intel-fp-spot'] === 'true').props.onClick()
+    tree = renderDialog(plugin)
+    const panel = findElement(tree, (element) => element.props?.['data-intel-fp-spot-panel'] === 'true')
+    assert.ok(panel, 'the spot-check panel opens')
+    assert.match(textOf(panel), /下面这段 JavaScript 会输出什么？/)
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('probe scores are scoped to the provider on screen (v1.23.1)', async () => {
   const at = new Date(2026, 10, 16, 9, 30).toISOString()
   const plugin = loadPlugin((payload) => {

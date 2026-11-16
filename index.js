@@ -33,6 +33,14 @@ import {
 } from './lib/canary.mjs'
 import { appendCanaryRun, defaultCanaryFile, loadCanaryRuns, normalizeRun } from './lib/canary-store.mjs'
 import { defaultIntelligenceFile, loadIntelligenceStore, saveIntelligenceStore } from './lib/intelligence-store.mjs'
+import { FINGERPRINT_VERSION, collectFingerprint, compareFingerprint } from './lib/fingerprint.mjs'
+import {
+  defaultFingerprintFile,
+  fingerprintOf,
+  loadFingerprints,
+  recordFingerprint,
+  saveFingerprints,
+} from './lib/fingerprint-store.mjs'
 import {
   DEFAULT_SETTINGS,
   DETAILS_DEFAULTS,
@@ -99,7 +107,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.30.9'
+export const PLUGIN_VERSION = '1.31.0'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -1655,6 +1663,15 @@ export function apply(ctx, rawConfig) {
     lastAttemptAt: 0,
   }
 
+  /**
+   * The zero-cost channel fingerprint (v1.31.0): `/models`, an invalid request
+   * and a single-token completion. Collected after each probe run and on demand;
+   * its only token cost is the one-token call (a handful of tokens).
+   */
+  const fingerprintFile = defaultFingerprintFile(statsHome)
+  const fingerprints = loadFingerprints(fingerprintFile)
+  const fingerprintState = { running: false, last: null, lastError: null }
+
   /** The local `YYYY-MM-DD` of an ISO instant (the plan's calendar day). */
   function localDayOf(iso) {
     const date = new Date(iso)
@@ -1813,6 +1830,22 @@ export function apply(ctx, rawConfig) {
               providerId: last.providerId ?? '',
               modelId: last.model ?? '',
             },
+      // v1.31.0: failed tasks become a copy-paste spot-check list (the card never
+      // sends anything; the user compares against the official chat by hand).
+      spotCheck:
+        last === null
+          ? []
+          : (Array.isArray(last.items) ? last.items : [])
+              .filter((item) => item.pass !== true)
+              .map((item) => {
+                const definition = canaryItemsFor(new Date()).find((entry) => entry.id === item.id) ?? null
+                return {
+                  id: item.id,
+                  detail: typeof item.detail === 'string' ? item.detail : '',
+                  prompt: definition === null ? '' : String(definition.build?.() ?? '').slice(0, 2000),
+                }
+              })
+              .filter((item) => item.prompt !== ''),
       recent: canary.runs
         .filter((run) => run.score !== null)
         .slice(-20)
@@ -1826,6 +1859,71 @@ export function apply(ctx, rawConfig) {
           modelId: run.model ?? '',
         })),
       error: canary.lastError,
+    }
+  }
+
+  /**
+   * Collect one channel fingerprint for the probe's current route.
+   *
+   * The first successful sample becomes the baseline; later samples are compared
+   * against it and the change list is what the card shows. A network failure is
+   * recorded as `lastError` and does not throw.
+   */
+  async function observeFingerprint(plan) {
+    if (fingerprintState.running) return null
+    fingerprintState.running = true
+    try {
+      const key = await resolveApiKey({
+        config: { apiKey: plan.apiKey, apiKeyRef: plan.apiKeyRef },
+        credentials: ctx.get('credentials'),
+        env: process.env,
+      })
+      if (typeof key.value !== 'string' || key.value.trim() === '') {
+        fingerprintState.lastError = 'missing-key'
+        return null
+      }
+      const entry = await collectFingerprint({
+        baseURL: plan.baseURL,
+        apiKey: key.value,
+        model: plan.modelId,
+        providerId: plan.providerId,
+      })
+      const outcome = recordFingerprint(fingerprints, entry, compareFingerprint, {})
+      saveFingerprints(fingerprintFile, fingerprints)
+      fingerprintState.last = { entry, outcome }
+      fingerprintState.lastError = null
+      noteStatus('fingerprint', { status: outcome.status, at: entry.at })
+      return outcome
+    } catch (error) {
+      fingerprintState.lastError = String(error?.code ?? error?.message ?? error)
+      warn(`channel fingerprint failed: ${fingerprintState.lastError}`)
+      return null
+    } finally {
+      fingerprintState.running = false
+    }
+  }
+
+  /** What the card sees: the baseline, the latest sample and their comparison. */
+  function fingerprintStatus() {
+    const lastRun = [...canary.runs].reverse().find((run) => typeof run?.providerId === 'string' && run.providerId !== '') ?? null
+    const providerId = lastRun?.providerId ?? ''
+    const modelId = lastRun?.model ?? ''
+    const stored = providerId === '' ? null : fingerprintOf(fingerprints, providerId, modelId)
+    const last = fingerprintState.last
+    return {
+      enabled: true,
+      version: FINGERPRINT_VERSION,
+      running: fingerprintState.running,
+      providerId,
+      modelId,
+      status: last?.outcome?.status ?? (stored?.baseline === null || stored === null ? 'unknown' : 'match'),
+      changes: last?.outcome?.changes ?? [],
+      last: last?.entry ?? stored?.recent?.[stored.recent.length - 1] ?? null,
+      baseline: stored?.baseline ?? null,
+      recent: stored?.recent ?? [],
+      costTokens: fingerprints.totals?.tokens ?? 0,
+      runs: fingerprints.totals?.runs ?? 0,
+      error: fingerprintState.lastError,
     }
   }
 
@@ -1873,6 +1971,9 @@ export function apply(ctx, rawConfig) {
         }
         canary.lastError = null
         noteStatus('probe', { at: run?.at ?? null, score: run?.score ?? null, tokens: run?.tokens ?? 0 })
+        // v1.31.0: piggyback the zero-cost fingerprint on the probe's own route,
+        // so the card always has a fresh "is this still the same model" sample.
+        void observeFingerprint(plan)
         return run
       } catch (error) {
         canary.lastError = String(error?.code ?? error?.message ?? error)
@@ -1881,7 +1982,7 @@ export function apply(ctx, rawConfig) {
           at: new Date().toISOString(),
           providerId: plan.providerId,
           model: plan.modelId,
-          setVersion: CANARY_SET_VERSION,
+          setVersion: canarySetVersionFor(new Date()),
           score: null,
           error: canary.lastError,
           tokens: 0,
@@ -2125,6 +2226,7 @@ export function apply(ctx, rawConfig) {
             maxModels: config.stats.intelligence.maxModels,
           }),
           probe: probeStatus(stats),
+          fingerprint: fingerprintStatus(),
         },
       }
     } catch (error) {
@@ -2565,6 +2667,19 @@ export function apply(ctx, rawConfig) {
           reason: outcome.reason ?? null,
           probe: probeStatus(current),
         })
+      }
+      if (action === 'fingerprintRun') {
+        // v1.31.0: manual "check now" — costs a handful of tokens at most.
+        if (statsService === null) {
+          return json({ ok: false, error: { code: 'stats-unavailable', message: 'token statistics are disabled', retryable: false } })
+        }
+        const current = await statsService.get({})
+        const plan = probePlan(current)
+        if (plan.configured !== true) {
+          return json({ ok: true, ran: false, reason: plan.reason, fingerprint: fingerprintStatus() })
+        }
+        const outcome = await observeFingerprint(plan)
+        return json({ ok: true, ran: outcome !== null, reason: outcome === null ? fingerprintState.lastError : null, fingerprint: fingerprintStatus() })
       }
       if (action === 'providers') return json(await providersPayload())
       if (action === 'updateCheck') return json({ ok: true, update: await runUpdateCheck() })

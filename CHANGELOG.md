@@ -4,6 +4,24 @@
 
 **版本记录约定**：同一发布日只保留一个章节，标题取当日**最后一个**已发布版本号；当日多次发布的改动合并到该章节，并在标题下注明当日实际发布过的版本号（npm 上仍可安装这些独立版本）。若当日已有发布，后续小改动不再单独增加版本号，而是并入下一篇日志。这样日志按天规整、不出现同日多个小版本。
 
+## 1.31.0 — 2026-11-17
+
+**通道指纹（第一期 + 第二期）：零成本验"是不是同一个模型"，不花补全 token。**
+
+- 新增 `lib/fingerprint.mjs`：一次采集三件事
+  1. `GET /models`（0 token）：端点是否还提供这个模型、响应头 `server` / `x-request-id` 格式；
+  2. 故意发一个空 `messages` 的非法请求（0 token）：错误形状（HTTP 状态、`error.type`、文案）是上游栈的指纹；
+  3. `max_tokens:1` 的单 token 补全（约 8 token）：回显的 `model`、`system_fingerprint`、`usage.prompt_tokens`（tokenizer 指纹）、`finish_reason`、延迟。
+  网络失败不会抛错，而是记为该调用自己的指纹（"连不上"也是一种信号）。
+- 新增 `lib/fingerprint-store.mjs`：按 `provider::model` 保存**基线**（首次采样即基线）与最近 20 次样本，统计累计 token；原子写盘（temp + rename）。
+- Host：每次探针运行后顺带采集一次指纹（同一通道、同一 Key），新增 `fingerprintRun` 手动动作；`stats.intelligence.fingerprint` 下发 `status`（match / drift / unknown）、变化项、基线与累计 token。
+- 对比项：`model` 变化、`system_fingerprint` 变化、**tokenizer 计数变化**（同题不同切分 → 不同模型家族）、`server` / `request-id` 前缀、模型是否仍在列表里。
+- 客户端：探针行下方新增「通道校验」行（绿点=一致、红点=变化、灰点=未知），带「核对一次」按钮与累计 token；探针最近一次失败题生成**抽查清单**（本地复制题目到官方 chat 对照，0 token，卡片不发任何请求）。
+
+### 测试
+
+- 450 → 456：指纹采集（三路请求、字段、成本、失败降级）、对比（match / drift / unknown 与变化项）、存储往返与累计、Host wire、客户端校验行与抽查面板。
+
 ## 1.30.9 — 2026-11-16
 
 - **日视图与小时视图的曲线绘制宽度不一致**：小时视图原来按"24 个等宽槽位中心"定位（首尾各内缩半个槽位），日视图按"首尾贴 pad"定位。现在两者共用同一个间距公式（首点落在左 pad、末点落在右 pad），曲线的起止 x 完全一致，切换视图时曲线宽度不跳。

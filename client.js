@@ -292,6 +292,20 @@ window.__ModuleLoader__.load({
       intelProbeForeign: '当前供应商暂无探针记录（最近一次来自 {provider}）',
       intelProbeFailed: '上次失败：{error}',
       intelProbeRecords: '{n} 次记录',
+      intelFpTitle: '通道校验',
+      intelFpMatch: '指纹一致',
+      intelFpDrift: '指纹变化',
+      intelFpUnknown: '指纹未知',
+      intelFpRun: '核对一次',
+      intelFpCost: '累计 {n} token',
+      intelFpChanges: '变化项：{items}',
+      intelFpSpot: '抽查清单',
+      intelFpSpotTitle: '抽查清单（复制到官方 chat 核对，0 token）',
+      intelFpSpotEmpty: '最近一次探针没有失败题',
+      intelFpSpotCopy: '复制题目',
+      intelFpSpotCopied: '已复制',
+      intelFpSpotClose: '关闭',
+      intelFpSpotOpen: '打开官方 chat',
       intelProbeHint: '固定锚题 + 每月轮换参数化题，程序判分；同轮次内分数可跨天比较',
       intelProbeRotation: '轮次 r{n}',
       intelProbeRotationDays: '轮次 r{n} · {days} 天后换题',
@@ -721,6 +735,20 @@ window.__ModuleLoader__.load({
       intelProbeForeign: 'No probe run for this provider (the latest one came from {provider})',
       intelProbeFailed: 'Last run failed: {error}',
       intelProbeRecords: '{n} runs',
+      intelFpTitle: 'Channel check',
+      intelFpMatch: 'fingerprint matches',
+      intelFpDrift: 'fingerprint changed',
+      intelFpUnknown: 'no baseline yet',
+      intelFpRun: 'Check now',
+      intelFpCost: '{n} tokens total',
+      intelFpChanges: 'Changed: {items}',
+      intelFpSpot: 'Spot-check list',
+      intelFpSpotTitle: 'Spot-check list (paste into the official chat, 0 tokens)',
+      intelFpSpotEmpty: 'The last probe had no failed tasks',
+      intelFpSpotCopy: 'Copy prompt',
+      intelFpSpotCopied: 'Copied',
+      intelFpSpotClose: 'Close',
+      intelFpSpotOpen: 'Open official chat',
       intelProbeHint: 'Fixed anchors + monthly regenerated tasks, code-graded; scores compare within one rotation',
       intelProbeRotation: 'run {n}',
       intelProbeRotationDays: 'run {n} · rotates in {days}d',
@@ -2161,12 +2189,46 @@ window.__ModuleLoader__.load({
                       modelId: stringOrEmpty(entry.modelId ?? entry.model),
                     }))
                 : [],
+              // v1.31.0: failed tasks with their prompt text, for the copy-paste
+              // spot-check list (nothing is sent from the card).
+              spotCheck: Array.isArray(probeRaw.spotCheck)
+                ? probeRaw.spotCheck
+                    .filter((entry) => entry !== null && typeof entry === 'object' && typeof entry.id === 'string')
+                    .map((entry) => ({
+                      id: entry.id,
+                      detail: stringOrEmpty(entry.detail),
+                      prompt: stringOrEmpty(entry.prompt),
+                    }))
+                    .filter((entry) => entry.prompt !== '')
+                : [],
               error: probeRaw.error === null || probeRaw.error === undefined ? null : stringOrEmpty(probeRaw.error) || 'error',
+            }
+      const fingerprintRaw = raw.fingerprint !== null && typeof raw.fingerprint === 'object' ? raw.fingerprint : null
+      const fingerprint =
+        fingerprintRaw === null
+          ? null
+          : {
+              enabled: fingerprintRaw.enabled === true,
+              status: ['match', 'drift', 'unknown'].includes(fingerprintRaw.status) ? fingerprintRaw.status : 'unknown',
+              changes: Array.isArray(fingerprintRaw.changes)
+                ? fingerprintRaw.changes
+                    .filter((entry) => entry !== null && typeof entry === 'object' && typeof entry.key === 'string')
+                    .map((entry) => ({
+                      key: entry.key,
+                      from: stringOrEmpty(entry.from),
+                      to: stringOrEmpty(entry.to),
+                    }))
+                : [],
+              costTokens: Number.isFinite(fingerprintRaw.costTokens) ? fingerprintRaw.costTokens : 0,
+              runs: Number.isFinite(fingerprintRaw.runs) ? fingerprintRaw.runs : 0,
+              running: fingerprintRaw.running === true,
+              error: fingerprintRaw.error === null || fingerprintRaw.error === undefined ? null : stringOrEmpty(fingerprintRaw.error) || 'error',
             }
       return {
         enabled: raw.enabled !== false,
         attribution: stringOrEmpty(raw.attribution) || 'Artificial Analysis',
         probe,
+        fingerprint,
         baseline: {
           available: baseline.available === true,
           hasKey: baseline.hasKey === true,
@@ -2695,6 +2757,9 @@ window.__ModuleLoader__.load({
         // background, so this only disables the button while polling).
         probeInFlight: false,
         probeError: null,
+        // v1.31.0: channel-fingerprint check in flight / spot-check list open.
+        fingerprintInFlight: false,
+        fpSpotOpen: false,
         // v1.2.0 chart drill-down: the clicked day whose 0..23 hour histogram
         // is charted instead of the daily trend, or null (daily trend).
         chartDay: null,
@@ -3027,6 +3092,27 @@ window.__ModuleLoader__.load({
         store.set({ probeError: transportError(error) })
       } finally {
         store.set({ probeInFlight: false })
+      }
+    }
+
+    /**
+     * Run one zero-cost channel fingerprint (v1.31.0): `/models`, an invalid
+     * request and a single-token completion. Never throws.
+     */
+    async function requestFingerprint() {
+      if (store.get().fingerprintInFlight === true) return
+      store.set({ fingerprintInFlight: true })
+      try {
+        const data = await call({ action: 'fingerprintRun' })
+        if (data === null || typeof data !== 'object' || data.ok !== true) {
+          store.set({ probeError: normalizeError(data?.error) })
+          return
+        }
+        void refreshStats()
+      } catch (error) {
+        store.set({ probeError: transportError(error) })
+      } finally {
+        store.set({ fingerprintInFlight: false })
       }
     }
 
@@ -4348,6 +4434,22 @@ window.__ModuleLoader__.load({
 /* v1.9.0: the canary probe row. */
 .dsh-tokenlens-intel-probe{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0;border-top:1px dashed var(--dsw-alias-border-subtle,rgba(127,127,127,.24));padding-top:6px;margin-top:2px}
 .dsh-tokenlens-intel-probe-title{color:var(--dsw-alias-label-secondary,currentColor);font-size:11px;font-weight:600;white-space:nowrap}
+/* v1.31.0: the zero-cost channel fingerprint row + spot-check panel. */
+.dsh-tokenlens-intel-fp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary);border-top:1px dashed var(--dsw-alias-border-subtle,rgba(127,127,127,.24));padding-top:6px;margin-top:2px}
+.dsh-tokenlens-intel-fp-label{color:var(--dsw-alias-label-tertiary)}
+.dsh-tokenlens-intel-fp-dot{width:6px;height:6px;border-radius:50%;background:#7a7a7a;flex:0 0 auto}
+.dsh-tokenlens-intel-fp[data-intel-fingerprint=match] .dsh-tokenlens-intel-fp-dot{background:#2e9e5b}
+.dsh-tokenlens-intel-fp[data-intel-fingerprint=drift] .dsh-tokenlens-intel-fp-dot{background:#d05545}
+.dsh-tokenlens-intel-fp-state.is-match{color:#2e9e5b}
+.dsh-tokenlens-intel-fp-state.is-drift{color:#d05545}
+.dsh-tokenlens-intel-fp-state.is-unknown{color:var(--dsw-alias-label-tertiary)}
+.dsh-tokenlens-intel-fp-meta{color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}
+.dsh-tokenlens-intel-fp-wrap{display:flex;flex-direction:column;gap:6px}
+.dsh-tokenlens-intel-fp-spot{display:flex;flex-direction:column;gap:8px;border:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24));border-radius:8px;padding:8px;min-width:0}
+.dsh-tokenlens-intel-fp-spot-title{font-size:11px;color:var(--dsw-alias-label-tertiary)}
+.dsh-tokenlens-intel-fp-item{display:flex;flex-direction:column;gap:4px;min-width:0}
+.dsh-tokenlens-intel-fp-item-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--dsw-alias-label-secondary,currentColor)}
+.dsh-tokenlens-intel-fp-prompt{max-height:120px;overflow:auto;white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;line-height:1.5;background:rgba(127,127,127,.08);border-radius:4px;padding:6px;margin:0}
 .dsh-tokenlens-intel-probe-rotation{font-size:10px;line-height:1.4;color:var(--dsw-alias-label-tertiary);white-space:nowrap;border:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24));border-radius:999px;padding:0 6px}
 .dsh-tokenlens-intel-probe-score{color:var(--dsw-alias-label-secondary,currentColor);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dsh-tokenlens-intel-probe-records{color:var(--dsw-alias-label-tertiary);font-size:10px;white-space:nowrap}
@@ -10721,6 +10823,113 @@ window.__ModuleLoader__.load({
       return { ...probe, recent, lastRun, foreignProvider }
     }
 
+    /**
+     * The 「通道校验」 row (v1.31.0).
+     *
+     * Zero-cost by default: it shows whether the latest fingerprint still matches
+     * the route's baseline (`/models`, error shape, one-token completion). The
+     * manual check costs a handful of tokens; the spot-check list costs none.
+     */
+    function buildFingerprintRow(fingerprint, probe, state, t) {
+      if (fingerprint === null || fingerprint.enabled !== true) return null
+      const status = fingerprint.status
+      const changes = fingerprint.changes.map((change) => change.key)
+      const statusText =
+        status === 'drift' ? t('intelFpDrift') : status === 'unknown' ? t('intelFpUnknown') : t('intelFpMatch')
+      const busy = fingerprint.running === true || state.fingerprintInFlight === true
+      const spot = probe?.spotCheck ?? []
+      const row = h(
+        'div',
+        {
+          key: 'fp',
+          className: 'dsh-tokenlens-intel-fp',
+          'data-intel-fingerprint': status,
+          title: changes.length === 0 ? '' : t('intelFpChanges', { items: changes.join(', ') }),
+        },
+        h('span', { key: 'label', className: 'dsh-tokenlens-intel-fp-label' }, t('intelFpTitle')),
+        h('span', { key: 'dot', className: 'dsh-tokenlens-intel-fp-dot', 'aria-hidden': 'true' }),
+        h('span', { key: 'state', className: `dsh-tokenlens-intel-fp-state is-${status}`, 'data-intel-fp-status': status }, statusText),
+        fingerprint.costTokens > 0
+          ? h('span', { key: 'cost', className: 'dsh-tokenlens-intel-fp-meta' }, t('intelFpCost', { n: fingerprint.costTokens }))
+          : null,
+        h(
+          'button',
+          {
+            key: 'run',
+            type: 'button',
+            className: 'dsh-tokenlens-link-button',
+            'data-intel-fp-run': 'true',
+            disabled: busy,
+            onClick: () => {
+              void requestFingerprint()
+            },
+          },
+          busy ? t('intelProbeRunning') : t('intelFpRun'),
+        ),
+        spot.length === 0
+          ? null
+          : h(
+              'button',
+              {
+                key: 'spot',
+                type: 'button',
+                className: 'dsh-tokenlens-link-button',
+                'data-intel-fp-spot': 'true',
+                onClick: () => store.set({ fpSpotOpen: store.get().fpSpotOpen !== true }),
+              },
+              t('intelFpSpot'),
+            ),
+        h('a', { key: 'chat', className: 'dsh-tokenlens-link-button', href: 'https://chat.deepseek.com', target: '_blank', rel: 'noreferrer noopener' }, t('intelFpSpotOpen')),
+      )
+      if (state.fpSpotOpen !== true || spot.length === 0) return row
+      return h(
+        'div',
+        { key: 'fp-wrap', className: 'dsh-tokenlens-intel-fp-wrap' },
+        row,
+        h(
+          'div',
+          { key: 'spot-panel', className: 'dsh-tokenlens-intel-fp-spot', 'data-intel-fp-spot-panel': 'true' },
+          h('div', { key: 'title', className: 'dsh-tokenlens-intel-fp-spot-title' }, t('intelFpSpotTitle')),
+          ...spot.map((item, index) =>
+            h(
+              'div',
+              { key: `item-${index}`, className: 'dsh-tokenlens-intel-fp-item' },
+              h(
+                'div',
+                { key: 'head', className: 'dsh-tokenlens-intel-fp-item-head' },
+                h('span', { key: 'id', className: 'dsh-tokenlens-intel-fp-item-id' }, `${item.id} · ${item.detail}`),
+                h(
+                  'button',
+                  {
+                    key: 'copy',
+                    type: 'button',
+                    className: 'dsh-tokenlens-link-button',
+                    'data-intel-fp-copy': item.id,
+                    onClick: () => {
+                      const nav = typeof navigator === 'undefined' ? null : navigator
+                      if (nav?.clipboard?.writeText) void nav.clipboard.writeText(item.prompt)
+                    },
+                  },
+                  t('intelFpSpotCopy'),
+                ),
+              ),
+              h('pre', { key: 'prompt', className: 'dsh-tokenlens-intel-fp-prompt' }, item.prompt),
+            ),
+          ),
+          h(
+            'button',
+            {
+              key: 'close',
+              type: 'button',
+              className: 'dsh-tokenlens-link-button',
+              onClick: () => store.set({ fpSpotOpen: false }),
+            },
+            t('intelFpSpotClose'),
+          ),
+        ),
+      )
+    }
+
     function buildIntelProbe(probe, state, t) {
       if (probe === null) return null
       const title = h('span', { key: 'title', className: 'dsh-tokenlens-intel-probe-title' }, t('intelProbeTitle'))
@@ -11005,6 +11214,9 @@ window.__ModuleLoader__.load({
       // the user's request; those numbers are still in the hover readout.
       const probeRow = buildIntelProbe(probeForCard, state, t)
       if (probeRow !== null) children.push(probeRow)
+      // v1.31.0: the zero-cost channel fingerprint line, right under the probe.
+      const fpRow = buildFingerprintRow(intelligence.fingerprint, probeForCard, state, t)
+      if (fpRow !== null) children.push(fpRow)
       return h(
         'div',
         {
