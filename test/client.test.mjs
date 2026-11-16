@@ -2930,6 +2930,10 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
   })
   try {
     let tree = await settleDialog(plugin, 'opencode-go')
+    const dailySvgBox = findElement(
+      tree,
+      (element) => typeof element.props?.viewBox === 'string' && String(element.props.className).includes('dsh-tokenlens-intel-svg'),
+    ).props.viewBox
     findElement(tree, (element) => element.props?.['data-intel-drill'] === 'in').props.onClick()
     tree = renderDialog(plugin)
     const labels = findAll(tree, (element) => typeof element.props?.['data-intel-xlabel'] === 'string')
@@ -2949,6 +2953,15 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
     const hourlyMark = findAll(tree, (element) => typeof element.props?.['data-intel-probe-mark'] === 'string')[0]
     assert.equal(hourlyMark.type, 'circle', 'probe marks are circles in both views')
     assert.equal(String(hourlyMark.props.r), '2.2')
+    // v1.30.3: both modes must occupy the same plot box — same viewBox height and
+    // the same 58px y-axis column, so the curve area does not jump when drilling.
+    const intelSvg = (root) =>
+      findElement(root, (element) => typeof element.props?.viewBox === 'string' && String(element.props.className).includes('dsh-tokenlens-intel-svg'))
+    const yAxisBox = (root) =>
+      findElement(root, (element) => String(element.props?.className).includes('dsh-tokenlens-intel-yaxis'))
+    assert.equal(intelSvg(tree).props.viewBox, dailySvgBox, 'daily and hourly share one plot box')
+    assert.equal(intelSvg(tree).props.viewBox.split(' ')[3], '120', 'the hourly plot is 120 tall')
+    assert.equal(yAxisBox(tree).props.style.width, '58px', 'the hourly y-axis column is 58px')
     // One probe run in this fixture, so there is no connector to compare (the
     // daily dashed style is asserted on the daily view elsewhere).
     const hourlyProbeLine = findElement(tree, (element) => element.props?.['data-intel-probe-line'] === 'true')
