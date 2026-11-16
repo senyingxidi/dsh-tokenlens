@@ -2931,6 +2931,24 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
   }
 })
 
+test('the zoomed health axis flags a score below the 60 floor (v1.26.0)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.rows[0].days[0].score = 55
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-floor'] === 'true'), 'the floor marker renders')
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('a configured canary probe shows its score, sparkline and manual button (v1.9.0)', async () => {
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }
@@ -3233,10 +3251,12 @@ test('the TPS and health cards share one axis and one hovered day (v1.13.0)', as
     // v1.14.0: the health chart carries its own Y ticks and a date row whose
     // positions match the TPS card exactly (same vertical line per day).
     const intelTicks = findAll(tree, (element) => typeof element.props?.['data-intel-ytick'] === 'string')
-    assert.deepEqual(intelTicks.map((element) => element.props['data-intel-ytick']).sort(), ['0', '100', '70', '85'])
+    // v1.26.0: the health axis is zoomed to the 60..100 band.
+    assert.deepEqual(intelTicks.map((element) => element.props['data-intel-ytick']).sort(), ['100', '60', '70', '85'])
     // v1.25.0 (plan A): TPS is overlaid on the health plot with its own right
     // axis, so there is literally one chart.
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-tps-line'] === 'true'), 'the TPS line shares the health plot')
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-tps-area'] === 'true'), 'the TPS area sits under the health line')
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-tps-axis'] === 'true'), 'a right-hand TPS scale is drawn')
     // v1.24.0 (plan B): the two charts share one card, so the daily view draws
     // the date row once — on the TPS layer — and the health layer has no axis.

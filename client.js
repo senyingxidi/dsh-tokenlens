@@ -10046,7 +10046,12 @@ window.__ModuleLoader__.load({
       const slotWidth = (width - xPad * 2) / Math.max(1, count)
       const xOf = (index) =>
         drilled !== null ? xPad + slotWidth * (index + 0.5) : count > 1 ? xPad + stepX * index : width / 2
-      const yOf = (score) => height - pad - (Math.max(0, Math.min(100, score)) / 100) * (height - pad * 2)
+      // v1.26.0: the health axis is ZOOMED to 60..100 — real scores live in the
+      // top band, so a 0..100 axis wasted 80% of the plot. Values below 60 are
+      // clamped to the baseline and flagged by a red marker line.
+      const HEALTH_FLOOR = 60
+      const yOf = (score) =>
+        height - pad - (Math.max(0, Math.min(1, (score - HEALTH_FLOOR) / (100 - HEALTH_FLOOR)))) * (height - pad * 2)
       // The shared hovered DAY drives this chart too (v1.13.0).
       const hovered = dayIndexOf(days, state.hoverDay)
 
@@ -10073,6 +10078,24 @@ window.__ModuleLoader__.load({
       })
       const tpsMax = tpsPairs.length === 0 ? 0 : Math.max(...tpsPairs.map((pair) => pair.tps))
       const yOfTps = (tps) => height - pad - (tps / Math.max(1, tpsMax)) * (height - pad * 2)
+      // v1.26.0 (prototype B): TPS is an area under the health line, plus a thin
+      // definition stroke; both share the right-hand TPS scale.
+      const tpsArea =
+        tpsPairs.length < 2
+          ? null
+          : h('polygon', {
+              key: 'tps-area',
+              className: 'dsh-tokenlens-intel-tps-area',
+              points: [
+                `${tpsPairs[0].x.toFixed(1)},${(height - pad).toFixed(1)}`,
+                ...tpsPairs.map((pair) => `${pair.x.toFixed(1)},${yOfTps(pair.tps).toFixed(1)}`),
+                `${tpsPairs[tpsPairs.length - 1].x.toFixed(1)},${(height - pad).toFixed(1)}`,
+              ].join(' '),
+              fill: 'rgba(79,156,249,.16)',
+              stroke: 'none',
+              'data-intel-tps-area': 'true',
+              'aria-hidden': 'true',
+            })
       const tpsLine =
         tpsPairs.length < 2
           ? null
@@ -10082,12 +10105,29 @@ window.__ModuleLoader__.load({
               points: tpsPairs.map((pair) => `${pair.x.toFixed(1)},${yOfTps(pair.tps).toFixed(1)}`).join(' '),
               fill: 'none',
               stroke: '#4f9cf9',
-              'stroke-width': '1.3',
+              'stroke-width': '1.2',
               'stroke-linejoin': 'round',
-              'stroke-dasharray': '4 2',
               'data-intel-tps-line': 'true',
               'aria-hidden': 'true',
             })
+      // Anything at/below the 60 floor gets a red baseline so a clamped point is
+      // never silently mistaken for "exactly 60".
+      const belowFloor = days.some((entry) => entry.score !== null && entry.score < HEALTH_FLOOR)
+      const floorMark = belowFloor
+        ? h('line', {
+            key: 'floor',
+            className: 'dsh-tokenlens-intel-floor',
+            x1: '0',
+            x2: String(width),
+            y1: (height - pad).toFixed(1),
+            y2: (height - pad).toFixed(1),
+            stroke: '#d05545',
+            'stroke-width': '1.2',
+            'stroke-dasharray': '3 3',
+            'data-intel-floor': 'true',
+            'aria-hidden': 'true',
+          })
+        : null
       const tpsAxisLabels = h(
         'div',
         { key: 'tps-axis', className: 'dsh-tokenlens-intel-tpsaxis', 'data-intel-tps-axis': 'true', 'aria-hidden': 'true' },
@@ -10323,7 +10363,9 @@ window.__ModuleLoader__.load({
         drilled === null ? probeLines : probeConnector,
         drilled === null ? dots : null,
         drilled === null ? probeMarks : probeMarksHourly,
+        tpsArea,
         tpsLine,
+        floorMark,
         hitAreas,
       )
       // v1.14.0: the same frame as the TPS card — a Y-axis column on the left and
@@ -10340,7 +10382,7 @@ window.__ModuleLoader__.load({
           style: drilled === null ? undefined : { width: '58px', minWidth: '58px' },
           'aria-hidden': 'true',
         },
-        [100, 85, 70, 0].map((value) =>
+        [100, 85, 70, 60].map((value) =>
           h(
             'span',
             {
@@ -10400,13 +10442,19 @@ window.__ModuleLoader__.load({
       const hourlyPoints =
         drilled === null
           ? null
-          : days.map((entry) => ({ total: entry.score === null ? 0 : entry.score, entry, hour: entry.hour }))
+          : days.map((entry) => ({
+              // Zoomed to the 60..100 band so the bars fill the plot like the
+              // daily curve does (v1.26.0).
+              total: entry.score === null ? 0 : Math.max(0, Math.min(40, entry.score - 60)),
+              entry,
+              hour: entry.hour,
+            }))
       // The shared builder drives its readout/crosshair from an index + onHover;
       // wire those to the health card's day-keyed hover state so hovering an
       // hourly bar shows the same readout the daily curve shows.
       const hourlyHover = drilled === null ? null : dayIndexOf(days, state.hoverDay)
       const hourlySpec = {
-        max: 100,
+        max: 40,
         hoverIndex: hourlyHover,
         onHover: (index) => {
           const entry = index === null || index === undefined ? undefined : days[index]
