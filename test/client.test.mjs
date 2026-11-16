@@ -2903,8 +2903,10 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
     // v1.19.5: older Hosts send EPOCH hours; they must convert to local clock
     // instead of all collapsing into 23:00.
     assert.equal(findAll(tree, (element) => element.props?.['data-intel-drill'] === 'out').length, 24, 'every hour has a column')
-    // v1.20.0: the hourly view is drawn as bars (one per hour with a score).
-    assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-bar'] === 'string').length, 2, 'two bars for two scored hours')
+    // v1.27.0: the hourly view is a CURVE — two scored hours become two dots on
+    // one polyline instead of bars.
+    assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-dot'] === 'string').length, 2, 'two dots for two scored hours')
+    assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-bar'] === 'string').length, 0, 'no bars in the hourly view')
     // v1.20.5: the probe rides on top as a same-width violet tick at its score.
     // Two runs in the same hour collapse into ONE averaged tick (v1.22.2).
     assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-probe-mark'] === 'string').length, 1)

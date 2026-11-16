@@ -10268,33 +10268,9 @@ window.__ModuleLoader__.load({
           'aria-hidden': 'true',
         }),
       )
-      // v1.20.0: the hourly view is a BAR chart (one bar per hour), the daily
-      // view keeps the line. Same 0..100 scale, same guides.
-      // v1.20.4: one full-width health bar per hour (like the TPS card) and the
-      // probe shown as a violet line + dots ON TOP — two side-by-side bars read
-      // as a broken barcode.
+      // v1.27.0: both views are curves now, so the old hourly bars are gone.
       const barWidth = Math.max(1, slotWidth * 0.92)
-      const bars =
-        drilled === null
-          ? null
-          : points.map((point) => {
-              // v1.20.5: same width the TPS card's hourly bars get — one slot
-              // width, not a fraction of the point spacing.
-              return h('rect', {
-                key: `bar-${point.index}`,
-                className: 'dsh-tokenlens-intel-bar',
-                x: (point.x - barWidth / 2).toFixed(1),
-                y: point.y.toFixed(1),
-                width: barWidth.toFixed(1),
-                height: Math.max(0.5, height - pad - point.y).toFixed(1),
-                rx: '1.5',
-                fill: 'currentColor',
-                'data-intel-bar': String(point.index),
-                'aria-hidden': 'true',
-              })
-            })
-      // v1.20.5: probe = a violet tick of the SAME width as the bars, sitting at
-      // the probe's score height, joined by one line to the next probe point.
+      // The probe's hourly mark keeps the slot width so it is easy to spot.
       const probeTickWidth = barWidth
       const probeMarksHourly =
         drilled === null
@@ -10362,11 +10338,11 @@ window.__ModuleLoader__.load({
         },
         guides,
         crosshair,
-        drilled === null ? lines : bars,
+        lines,
         // Daily: violet line + dot per run. Hourly: a same-width violet tick at
         // the probe height, joined by one line to the next probe point.
         drilled === null ? probeLines : probeConnector,
-        drilled === null ? dots : null,
+        dots,
         drilled === null ? probeMarks : probeMarksHourly,
         tpsArea,
         tpsLine,
@@ -10423,79 +10399,6 @@ window.__ModuleLoader__.load({
           ),
         ),
       )
-      // v1.21.0: the hourly view is rendered by the SAME chart builder the TPS
-      // card uses (buildChartPlot), so the bars, axis and slots are literally the
-      // same component — only the bar heights (0..100 health score) and the
-      // overlay (guides + violet probe line) differ.
-      const hourlyOverlay =
-        drilled === null
-          ? null
-          : h(
-              'svg',
-              {
-                key: 'overlay',
-                className: 'dsh-tokenlens-intel-overlay',
-                viewBox: `0 0 ${width} ${height}`,
-                preserveAspectRatio: 'none',
-                'aria-hidden': 'true',
-              },
-              guides,
-              probeConnector,
-              probeMarksHourly,
-              tpsLine,
-            )
-      const hourlyPoints =
-        drilled === null
-          ? null
-          : days.map((entry) => ({
-              // Zoomed to the 60..100 band so the bars fill the plot like the
-              // daily curve does (v1.26.0).
-              total: entry.score === null ? 0 : Math.max(0, Math.min(40, entry.score - 60)),
-              entry,
-              hour: entry.hour,
-            }))
-      // The shared builder drives its readout/crosshair from an index + onHover;
-      // wire those to the health card's day-keyed hover state so hovering an
-      // hourly bar shows the same readout the daily curve shows.
-      const hourlyHover = drilled === null ? null : dayIndexOf(days, state.hoverDay)
-      const hourlySpec = {
-        max: 40,
-        hoverIndex: hourlyHover,
-        onHover: (index) => {
-          const entry = index === null || index === undefined ? undefined : days[index]
-          setIntelHover(entry === undefined ? null : entry.day)
-        },
-        skipEmptyHover: true,
-        tickText: (value) => `${Math.round(value)}`,
-        labelIndices: [0, 3, 6, 9, 12, 15, 18, 21, 23].filter((hour) => hour < days.length),
-        xLabel: (point) => ({
-          text: `${String(point.hour).padStart(2, '0')}:00`,
-          attrs: { 'data-intel-xlabel': String(point.hour) },
-        }),
-        bar: (point, index, meta) =>
-          h(
-            'div',
-            {
-              key: `slot-${index}`,
-              className: 'dsh-tokenlens-chart-bar-wrap',
-              'data-intel-hover': String(index),
-              'data-intel-drill': 'out',
-              'data-intel-hovered': meta.hovered ? 'true' : 'false',
-              onMouseEnter: () => setIntelHover(point.entry.day),
-              onClick: () => setIntelDay(''),
-            },
-            point.entry.score === null
-              ? null
-              : h('div', {
-                  key: 'bar',
-                  className: 'dsh-tokenlens-intel-bar-fill',
-                  'data-intel-bar': String(index),
-                  style: { height: `${Math.max(2, (point.total / meta.max) * 100)}%` },
-                }),
-          ),
-        overlay: hourlyOverlay,
-        readout: (point) => intelReadoutOf(point.entry, t),
-      }
       const readoutEntry = hovered === null ? null : days[hovered]
       // The line above the chart is the static latest-day summary; hovering the
       // plot puts the same information in a bubble over the point (v1.15.0),
@@ -10586,9 +10489,7 @@ window.__ModuleLoader__.load({
               ),
         ),
         legend,
-        drilled !== null
-          ? buildChartPlot(state, hourlyPoints, hourlySpec)
-          : h(
+        h(
           'div',
           {
             key: 'body',
@@ -10606,54 +10507,11 @@ window.__ModuleLoader__.load({
               onMouseLeave: clearHover,
               onPointerLeave: clearHover,
             },
-            // v1.20.9: hourly bars are real flex siblings (the SAME layout the
-            // TPS card uses: 24 flex slots, 2px gap, 1px side padding), so the
-            // two charts cannot drift apart. The SVG above stays only as an
-            // absolute overlay for the guides and the violet probe line.
-            drilled === null
-              ? svg
-              : h(
-                  React.Fragment,
-                  { key: 'hourly' },
-                  h(
-                    'div',
-                    { key: 'bars', className: 'dsh-tokenlens-intel-bars', 'data-intel-bars': 'true' },
-                    days.map((entry, index) =>
-                      h(
-                        'div',
-                        {
-                          key: `slot-${index}`,
-                          className: 'dsh-tokenlens-intel-slot',
-                          'data-intel-hover': String(index),
-                          'data-intel-drill': 'out',
-                          onMouseEnter: () => setIntelHover(entry.day),
-                          onClick: () => setIntelDay(''),
-                        },
-                        entry.score === null
-                          ? null
-                          : h('div', {
-                              key: 'bar',
-                              className: 'dsh-tokenlens-intel-bar-fill',
-                              'data-intel-bar': String(index),
-                              style: { height: `${Math.max(2, entry.score)}%` },
-                            }),
-                      ),
-                    ),
-                  ),
-                  h(
-                    'svg',
-                    {
-                      key: 'overlay',
-                      className: 'dsh-tokenlens-intel-overlay',
-                      viewBox: `0 0 ${width} ${height}`,
-                      preserveAspectRatio: 'none',
-                      'aria-hidden': 'true',
-                    },
-                    guides,
-                    probeConnector,
-                    probeMarksHourly,
-                  ),
-                ),
+            // v1.27.0: the hourly view is a CURVE too (same SVG pipeline as the
+            // daily view), so the card reads the same in both modes — bars are
+            // gone. Hover still comes from the plot area, clicks from the hit
+            // columns.
+            svg,
             readoutEntry === null
               ? null
               : h(
@@ -10668,7 +10526,7 @@ window.__ModuleLoader__.load({
                   intelReadoutOf(readoutEntry, t),
                 ),
             // v1.25.0: the TPS right-hand scale sits inside the plot area.
-            drilled === null && tpsPairs.length > 0 ? tpsAxisLabels : null,
+            tpsPairs.length > 0 ? tpsAxisLabels : null,
             // v1.15.3: the date row lives INSIDE the plot area (like the TPS
             // card), so its width excludes the Y-axis column and both cards place
             // every date at the same x.
