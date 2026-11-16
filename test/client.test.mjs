@@ -2944,6 +2944,18 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
     // v1.20.5: the probe rides on top as a same-width violet tick at its score.
     // Two runs in the same hour collapse into ONE averaged tick (v1.22.2).
     assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-probe-mark'] === 'string').length, 1)
+    // v1.30.2: the hourly probe must use the SAME mark + line style as the daily
+    // view (small circle, dashed 1.4px rose line), not a slot-wide bar.
+    const hourlyMark = findAll(tree, (element) => typeof element.props?.['data-intel-probe-mark'] === 'string')[0]
+    assert.equal(hourlyMark.type, 'circle', 'probe marks are circles in both views')
+    assert.equal(String(hourlyMark.props.r), '2.2')
+    // One probe run in this fixture, so there is no connector to compare (the
+    // daily dashed style is asserted on the daily view elsewhere).
+    const hourlyProbeLine = findElement(tree, (element) => element.props?.['data-intel-probe-line'] === 'true')
+    if (hourlyProbeLine !== undefined) {
+      assert.equal(hourlyProbeLine.props['stroke-dasharray'], '3 3', 'the hourly probe line is dashed like the daily one')
+      assert.equal(String(hourlyProbeLine.props['stroke-width']), '1.4')
+    }
     assert.match(textOf(tree), /探针分/, 'the hourly legend names the probe colour')
     // v1.28.0: the TPS overlay merges into the hourly view too (falls back to the
     // per-model hour slot when provider-level hourly samples are missing).

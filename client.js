@@ -10282,14 +10282,16 @@ window.__ModuleLoader__.load({
           'vector-effect': 'non-scaling-stroke',
           'aria-hidden': 'true',
         })
+      // v1.30.2: the daily and hourly views must share ONE visual language, so the
+      // probe mark is a small circle in both (it used to be a square here and a
+      // slot-wide bar in the hourly view).
       const probeMarks = probeDots.map((point) =>
-        h('rect', {
+        h('circle', {
           key: `probe-${point.index}`,
           className: 'dsh-tokenlens-intel-probe-dot',
-          x: (point.x - 2.2).toFixed(1),
-          y: (point.y - 2.2).toFixed(1),
-          width: '4.4',
-          height: '4.4',
+          cx: point.x.toFixed(1),
+          cy: point.y.toFixed(1),
+          r: '2.2',
           fill: '#e05a8a',
           'data-intel-probe-dot': String(point.index),
           'aria-hidden': 'true',
@@ -10306,7 +10308,7 @@ window.__ModuleLoader__.load({
                 className: 'dsh-tokenlens-intel-probe-mark',
                 cx: point.x.toFixed(1),
                 cy: point.y.toFixed(1),
-                r: '2.6',
+                r: '2.2',
                 fill: '#e05a8a',
                 'data-intel-probe-mark': String(point.index),
                 'aria-hidden': 'true',
@@ -10321,8 +10323,12 @@ window.__ModuleLoader__.load({
               points: probeDots.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
               fill: 'none',
               stroke: '#e05a8a',
-              'stroke-width': '1.2',
+              // Same dash/width/cap as the daily probe line (v1.30.2).
+              'stroke-width': '1.4',
+              'stroke-dasharray': '3 3',
               'stroke-linecap': 'round',
+              'stroke-linejoin': 'round',
+              'vector-effect': 'non-scaling-stroke',
               'data-intel-probe-line': 'true',
               'aria-hidden': 'true',
             })
