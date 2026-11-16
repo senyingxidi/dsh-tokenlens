@@ -10070,8 +10070,13 @@ window.__ModuleLoader__.load({
         drilled !== null && speed !== null ? (speed.byDay ?? []).find((entry) => entry.day === drillDay) ?? null : null
       const tpsValueAt = (index) => {
         if (drilled !== null) {
+          // Prefer the provider's hourly TPS slot; fall back to the SAME hour's
+          // per-model slot (the one the curve is drawn from), so the overlay
+          // never disappears when provider-level hourly attribution is missing.
           const slot = drilledSpeed?.hours?.[days[index]?.hour] ?? null
-          return slot !== null && slot !== undefined && Number.isFinite(slot.tps) ? slot.tps : null
+          if (slot !== null && slot !== undefined && Number.isFinite(slot.tps)) return slot.tps
+          const modelTps = days[index]?.entry?.tps
+          return Number.isFinite(modelTps) ? modelTps : null
         }
         const day = days[index]?.day
         return day !== undefined && tpsByDay.has(day) ? tpsByDay.get(day) : null

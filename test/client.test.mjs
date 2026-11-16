@@ -2911,6 +2911,9 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
     // Two runs in the same hour collapse into ONE averaged tick (v1.22.2).
     assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-probe-mark'] === 'string').length, 1)
     assert.match(textOf(tree), /探针分/, 'the hourly legend names the probe colour')
+    // v1.28.0: the TPS overlay merges into the hourly view too (falls back to the
+    // per-model hour slot when provider-level hourly samples are missing).
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-tps-line'] === 'true'), 'the hourly view keeps the TPS overlay')
     const out = findElement(tree, (element) => element.props?.['data-intel-drill'] === 'out')
     assert.ok(out, 'an hourly bar returns to the daily view')
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-drill-back'] === 'true'), 'a back control renders')
