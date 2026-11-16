@@ -4168,6 +4168,9 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-dialog{display:flex;flex-direction:column;gap:8px;min-width:0;box-sizing:border-box;width:100%;max-width:100%}
 /* v1.24.0 (plan B): one card holding both charts — flatten the nested frames. */
 .dsh-tokenlens-perf{display:flex;flex-direction:column;gap:6px;min-width:0;padding:8px 10px}
+/* v1.26.1: the merged card must claim the full row like the old speed card did
+   (row > [data-speed-section]); without this it shrinks to its content width. */
+.dsh-tokenlens-chart-layout-row>.dsh-tokenlens-perf{flex:1 1 100%;min-width:0}
 .dsh-tokenlens-perf>.dsh-tokenlens-section{padding:0;border:0;border-radius:0;background:none;box-shadow:none;gap:6px}
 .dsh-tokenlens-perf-divider{border-top:1px dashed var(--dsw-alias-border-subtle,rgba(127,127,127,.28));margin:1px 0 0}
 /* v1.24.1: one card, one hierarchy — the health card keeps the main title, the
