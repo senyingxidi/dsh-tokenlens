@@ -4280,7 +4280,9 @@ window.__ModuleLoader__.load({
 /* v1.14.0: the health plot shares the TPS card's frame (Y axis + date row), so
    the two plot areas are identical and dates line up vertically. */
 .dsh-tokenlens-intel-body{display:flex;gap:6px;align-items:stretch;min-width:0}
-.dsh-tokenlens-intel-plotarea{flex:1 1 auto;min-width:0;position:relative}
+/* v1.26.2: reserve a column on the right for the TPS scale so the violet probe
+   tick (and the last data point) never sits on top of its labels. */
+.dsh-tokenlens-intel-plotarea{flex:1 1 auto;min-width:0;position:relative;padding-right:26px}
 .dsh-tokenlens-intel-axis{margin-top:1px}
 /* v1.15.3: title + 「?」 help, and section blocks in the settings tab. */
 .dsh-tokenlens-intel-title-wrap{display:inline-flex;align-items:center;gap:5px;min-width:0}
