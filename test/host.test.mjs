@@ -1548,6 +1548,13 @@ test('normalize applies documented defaults and coerces raw values', () => {
         timeoutMs: 90_000,
         budgetTokens: 120_000,
       },
+      official: {
+        enabled: false,
+        baseURL: '',
+        modelId: '',
+        apiKey: '',
+        apiKeyRef: 'OFFICIAL_API_KEY',
+      },
     },
   })
   assert.deepEqual(defaults.providers['opencode-go'], {
@@ -2230,6 +2237,8 @@ test('the management page stores the AA key write-only and the probe target (v1.
     intelligence: {
       aaApiKey: 'aa-test-key',
       probe: { enabled: true, providerId: 'deepseek', modelId: 'deepseek-v4.1-flash', baseURL: 'https://probe.test/v1' },
+      // v1.31.2: the official endpoint is saved to the same store, key included.
+      official: { enabled: true, baseURL: 'https://api.official.test/v1', modelId: 'deepseek-v4.1-flash', apiKey: 'sk-official-test' },
     },
   })
   assert.equal(saved.body.ok, true)
@@ -2238,16 +2247,24 @@ test('the management page stores the AA key write-only and the probe target (v1.
   assert.equal(saved.body.intelligence.probe.providerId, 'deepseek')
   assert.equal(saved.body.intelligence.probe.runnable, true)
   assert.equal(JSON.stringify(saved.body).includes('aa-test-key'), false, 'the key never travels back')
+  assert.equal(saved.body.intelligence.official.enabled, true)
+  assert.equal(saved.body.intelligence.official.baseURL, 'https://api.official.test/v1')
+  assert.equal(saved.body.intelligence.official.hasKey, true, 'only the presence flag is reported')
+  assert.equal(saved.body.intelligence.official.runnable, true)
+  assert.equal(JSON.stringify(saved.body).includes('sk-official-test'), false, 'the official key never travels back')
 
   const stored = JSON.parse(await readFile(join(dshHome, 'dsh-tokenlens', 'intelligence.json'), 'utf8'))
   assert.equal(stored.aaApiKey, 'aa-test-key')
   assert.equal(stored.probe.modelId, 'deepseek-v4.1-flash')
+  assert.equal(stored.official.apiKey, 'sk-official-test', 'the official key is persisted in the store')
+  assert.equal(stored.official.modelId, 'deepseek-v4.1-flash')
 
   // A fresh plugin instance on the same DSH home adopts the stored settings.
   const second = harness(t, { credentials: okCredentials, config })
   const reloaded = await bridge(second.captured, { action: 'providers' })
   assert.equal(reloaded.body.intelligence.aaConfigured, true)
   assert.equal(reloaded.body.intelligence.probe.providerId, 'deepseek')
+  assert.equal(reloaded.body.intelligence.official.baseURL, 'https://api.official.test/v1', 'the official config reloads')
 
   // Clearing works and is persisted.
   const cleared = await bridge(captured, { action: 'intelligenceUpdate', intelligence: { aaApiKey: null } })

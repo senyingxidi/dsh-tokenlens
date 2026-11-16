@@ -25,6 +25,7 @@ import { createUsageStats } from './lib/usage-stats.mjs'
 import { buildIntelligence } from './lib/intelligence.mjs'
 import { createAaBaseline } from './lib/aa-baseline.mjs'
 import {
+  CANARY_ANCHOR_IDS,
   CANARY_BASE_URLS,
   canaryItemsFor,
   canaryRotationInfo,
@@ -34,6 +35,8 @@ import {
 import { appendCanaryRun, defaultCanaryFile, loadCanaryRuns, normalizeRun } from './lib/canary-store.mjs'
 import { defaultIntelligenceFile, loadIntelligenceStore, saveIntelligenceStore } from './lib/intelligence-store.mjs'
 import { FINGERPRINT_VERSION, collectFingerprint, compareFingerprint } from './lib/fingerprint.mjs'
+import { pairRecord } from './lib/official.mjs'
+import { defaultPairFile, latestPairFor, loadPairs, recordPair, savePairs } from './lib/pair-store.mjs'
 import {
   defaultFingerprintFile,
   fingerprintOf,
@@ -107,7 +110,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.31.1'
+export const PLUGIN_VERSION = '1.31.2'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -192,6 +195,15 @@ const DEFAULTS = {
         samples: 3,
         timeoutMs: 90_000,
         budgetTokens: 120_000,
+      },
+      // v1.31.2: the official endpoint used by the "official comparison" run.
+      // OFF by default: it spends tokens and needs a separate official key.
+      official: {
+        enabled: false,
+        baseURL: '',
+        modelId: '',
+        apiKey: '',
+        apiKeyRef: 'OFFICIAL_API_KEY',
       },
     },
   },
@@ -308,9 +320,29 @@ export function normalize(raw) {
           ? Math.min(8, intelligenceRaw.maxModels)
           : DEFAULTS.stats.intelligence.maxModels,
         probe: normalizeProbe(intelligenceRaw.probe),
+        official: normalizeOfficial(intelligenceRaw.official),
       },
     },
     providers,
+  }
+}
+
+/**
+ * The official-comparison config (v1.31.2).
+ *
+ * `baseURL` / `modelId` / the key are explicit: guessing an "official" host for
+ * an arbitrary relay would silently compare against the wrong thing.
+ */
+function normalizeOfficial(raw) {
+  const value = raw !== null && typeof raw === 'object' ? raw : {}
+  const official = DEFAULTS.stats.intelligence.official
+  const text = (input, fallback) => (typeof input === 'string' ? input.trim() : fallback)
+  return {
+    enabled: value.enabled === true,
+    baseURL: text(value.baseURL, official.baseURL),
+    modelId: text(value.modelId, official.modelId),
+    apiKey: text(value.apiKey, official.apiKey),
+    apiKeyRef: text(value.apiKeyRef, official.apiKeyRef) || official.apiKeyRef,
   }
 }
 
@@ -1051,6 +1083,20 @@ export function apply(ctx, rawConfig) {
           runnable: settingsProbe.configured,
           reason: settingsProbe.reason,
         },
+        official: {
+          enabled: config.stats.intelligence.official.enabled,
+          baseURL: config.stats.intelligence.official.baseURL,
+          modelId: config.stats.intelligence.official.modelId,
+          hasKey: config.stats.intelligence.official.apiKey !== '',
+          keyRef: config.stats.intelligence.official.apiKeyRef,
+          // The official run only needs its own key and endpoint; the relay side
+          // comes from the probe plan, which the card already resolves.
+          runnable:
+            config.stats.intelligence.official.baseURL !== '' &&
+            config.stats.intelligence.official.modelId !== '' &&
+            (config.stats.intelligence.official.apiKey !== '' || config.stats.intelligence.official.apiKeyRef !== ''),
+          last: latestPairFor(pairs, settingsProbe.providerId, settingsProbe.modelId) ?? null,
+        },
       },
     }
   }
@@ -1638,6 +1684,12 @@ export function apply(ctx, rawConfig) {
       ...intelligenceStore.probe,
     })
   }
+  if (intelligenceStore.official !== null && typeof intelligenceStore.official === 'object') {
+    config.stats.intelligence.official = normalizeOfficial({
+      ...config.stats.intelligence.official,
+      ...intelligenceStore.official,
+    })
+  }
 
   const aaBaseline = createAaBaseline({
     dshHome: statsHome,
@@ -1671,6 +1723,14 @@ export function apply(ctx, rawConfig) {
   const fingerprintFile = defaultFingerprintFile(statsHome)
   const fingerprints = loadFingerprints(fingerprintFile)
   const fingerprintState = { running: false, last: null, lastError: null }
+
+  /**
+   * Official comparison (v1.31.2): on-demand dual runs of the 4 anchor tasks
+   * against a separately configured official endpoint.
+   */
+  const pairsFile = defaultPairFile(statsHome)
+  const pairs = loadPairs(pairsFile)
+  const officialState = { running: false, last: null, lastError: null, at: null }
 
   /** The local `YYYY-MM-DD` of an ISO instant (the plan's calendar day). */
   function localDayOf(iso) {
@@ -1900,6 +1960,86 @@ export function apply(ctx, rawConfig) {
       return null
     } finally {
       fingerprintState.running = false
+    }
+  }
+
+  /**
+   * Run one official comparison (v1.31.2): the 4 anchor tasks on the relay and on
+   * the configured official endpoint, then compare the graded results.
+   *
+   * Only anchors are used: they never change between rotations, so the pair stays
+   * comparable even when the monthly set has moved on.
+   */
+  async function runOfficialPair(stats) {
+    if (officialState.running) return { ok: false, reason: 'running' }
+    const plan = probePlan(stats)
+    if (plan.configured !== true) return { ok: false, reason: plan.reason }
+    const cfg = config.stats.intelligence.official
+    if (cfg.enabled !== true) return { ok: false, reason: 'official-disabled' }
+    if (cfg.baseURL === '' || cfg.modelId === '') return { ok: false, reason: 'official-unconfigured' }
+    officialState.running = true
+    try {
+      const relayKey = await resolveApiKey({
+        config: { apiKey: plan.apiKey, apiKeyRef: plan.apiKeyRef },
+        credentials: ctx.get('credentials'),
+        env: process.env,
+      })
+      const officialKey = await resolveApiKey({
+        config: { apiKey: cfg.apiKey, apiKeyRef: cfg.apiKeyRef },
+        credentials: ctx.get('credentials'),
+        env: process.env,
+      })
+      if (typeof relayKey.value !== 'string' || relayKey.value.trim() === '') return { ok: false, reason: 'missing-relay-key' }
+      if (typeof officialKey.value !== 'string' || officialKey.value.trim() === '') return { ok: false, reason: 'missing-official-key' }
+
+      const items = canaryItemsFor(new Date()).filter((item) => CANARY_ANCHOR_IDS.includes(item.id))
+      const setVersion = canarySetVersionFor(new Date())
+      const options = { items, setVersion, timeoutMs: plan.probe.timeoutMs, budgetTokens: 60_000, samples: 3 }
+
+      const relayStarted = Date.now()
+      const relay = await runCanary({ ...options, baseURL: plan.baseURL, apiKey: relayKey.value, model: plan.modelId })
+      const relayLatencyMs = Date.now() - relayStarted
+      const officialStarted = Date.now()
+      const official = await runCanary({ ...options, baseURL: cfg.baseURL, apiKey: officialKey.value, model: cfg.modelId })
+      const officialLatencyMs = Date.now() - officialStarted
+
+      const pair = pairRecord({
+        at: new Date().toISOString(),
+        providerId: plan.providerId,
+        modelId: plan.modelId,
+        officialProviderId: 'official',
+        officialModelId: cfg.modelId,
+        relay: { ...relay, latencyMs: relayLatencyMs },
+        official: { ...official, latencyMs: officialLatencyMs },
+      })
+      recordPair(pairs, pair)
+      savePairs(pairsFile, pairs)
+      officialState.last = pair
+      officialState.lastError = null
+      officialState.at = pair.at
+      noteStatus('official', { at: pair.at, status: pair.comparison.status, agreement: pair.comparison.agreement })
+      warn(`official comparison: ${pair.comparison.status} agreement=${pair.comparison.agreement}`)
+      return { ok: true, pair }
+    } catch (error) {
+      officialState.lastError = String(error?.code ?? error?.message ?? error)
+      warn(`official comparison failed: ${officialState.lastError}`)
+      return { ok: false, reason: officialState.lastError }
+    } finally {
+      officialState.running = false
+    }
+  }
+
+  /** What the card sees for the official comparison. */
+  function officialStatus() {
+    const cfg = config.stats.intelligence.official
+    const last = officialState.last ?? (pairs.pairs.length === 0 ? null : pairs.pairs[pairs.pairs.length - 1])
+    return {
+      enabled: cfg.enabled,
+      configured: cfg.baseURL !== '' && cfg.modelId !== '',
+      running: officialState.running,
+      last,
+      recent: pairs.pairs.slice(-6),
+      error: officialState.lastError,
     }
   }
 
@@ -2227,6 +2367,7 @@ export function apply(ctx, rawConfig) {
           }),
           probe: probeStatus(stats),
           fingerprint: fingerprintStatus(),
+          official: officialStatus(),
         },
       }
     } catch (error) {
@@ -2612,6 +2753,12 @@ export function apply(ctx, rawConfig) {
             atHour: config.stats.intelligence.probe.atHour,
             maxRunsPerDay: config.stats.intelligence.probe.maxRunsPerDay,
           },
+          official: {
+            enabled: config.stats.intelligence.official.enabled,
+            baseURL: config.stats.intelligence.official.baseURL,
+            modelId: config.stats.intelligence.official.modelId,
+            apiKey: intelligenceStore.official?.apiKey ?? '',
+          },
         }
         if (Object.prototype.hasOwnProperty.call(patch, 'aaApiKey')) {
           if (patch.aaApiKey === null) next.aaApiKey = ''
@@ -2639,11 +2786,35 @@ export function apply(ctx, rawConfig) {
             throw new UsageError('parse', 'probe.baseURL must start with http:// or https://', { retryable: false })
           }
         }
+        if (patch.official !== null && typeof patch.official === 'object') {
+          const source = patch.official
+          if (typeof source.enabled === 'boolean') next.official.enabled = source.enabled
+          if (typeof source.baseURL === 'string') {
+            const url = source.baseURL.trim()
+            if (url !== '' && !/^https?:\/\//i.test(url)) {
+              throw new UsageError('parse', 'official.baseURL must start with http:// or https://', { retryable: false })
+            }
+            next.official.baseURL = url
+          }
+          if (typeof source.modelId === 'string') next.official.modelId = source.modelId.trim()
+          if (source.apiKey === null) next.official.apiKey = ''
+          else if (typeof source.apiKey === 'string' && source.apiKey.trim().length <= 200) {
+            next.official.apiKey = source.apiKey.trim()
+          } else if (source.apiKey !== undefined) {
+            throw new UsageError('parse', 'intelligence.official.apiKey must be a string of at most 200 characters or null', {
+              retryable: false,
+            })
+          }
+        }
         intelligenceStore = saveIntelligenceStore(intelligenceFile, next)
         config.stats.intelligence.apiKey = intelligenceStore.aaApiKey
         config.stats.intelligence.probe = normalizeProbe({
           ...config.stats.intelligence.probe,
           ...intelligenceStore.probe,
+        })
+        config.stats.intelligence.official = normalizeOfficial({
+          ...config.stats.intelligence.official,
+          ...intelligenceStore.official,
         })
         aaBaseline.resetError()
         if (aaBaseline.hasKey()) void aaBaseline.refreshIfStale()
@@ -2667,6 +2838,16 @@ export function apply(ctx, rawConfig) {
           reason: outcome.reason ?? null,
           probe: probeStatus(current),
         })
+      }
+      if (action === 'officialRun') {
+        // v1.31.2: on-demand only — this one DOES spend a few hundred tokens,
+        // so nothing schedules it automatically.
+        if (statsService === null) {
+          return json({ ok: false, error: { code: 'stats-unavailable', message: 'token statistics are disabled', retryable: false } })
+        }
+        const current = await statsService.get({})
+        const outcome = await runOfficialPair(current)
+        return json({ ok: outcome.ok === true, reason: outcome.reason ?? null, official: officialStatus() })
       }
       if (action === 'fingerprintRun') {
         // v1.31.0: manual "check now" — costs a handful of tokens at most.

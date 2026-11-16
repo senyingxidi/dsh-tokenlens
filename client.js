@@ -292,6 +292,16 @@ window.__ModuleLoader__.load({
       intelProbeForeign: '当前供应商暂无探针记录（最近一次来自 {provider}）',
       intelProbeFailed: '上次失败：{error}',
       intelProbeRecords: '{n} 次记录',
+      intelOfficialTitle: '官方对照',
+      intelOfficialRun: '立即对照',
+      intelOfficialMatch: '一致 {n}%',
+      intelOfficialSoft: '轻微差异 {n}%',
+      intelOfficialSuspect: '可疑 {n}%',
+      intelOfficialNever: '还未对照',
+      intelOfficialPass: '通过率 {n}%',
+      intelOfficialLatency: '延迟 {n}%',
+      intelOfficialNotConfigured: '未配置（管理 → 模型能力监测）',
+      intelOfficialHint: '用同一套锚题同时打中转与官方端点，比对一致率、通过率差与延迟差；仅在点击「立即对照」时花费 token',
       intelFpTitle: '通道校验',
       intelFpMatch: '指纹一致',
       intelFpDrift: '指纹变化',
@@ -316,6 +326,15 @@ window.__ModuleLoader__.load({
       intelSettingsAaGet: '获取免费 Key ↗',
       intelSettingsAaGetHint: '打开 Artificial Analysis 的 API Key 管理页（免费注册，免费档 100 次/24 小时）',
       intelSettingsAaHint: '只拉取模型列表与综合分，用于卡片右上角的 AA 参考分；Key 只存在本机，不会回传浏览器。',
+      intelSettingsOfficialTitle: '官方对照（可选）',
+      intelSettingsOfficialHint: '用同一套锚题同时打中转与官方端点，比对一致率、通过率差与延迟差；只在你手动触发时花费 token。',
+      intelSettingsOfficialEnable: '启用官方对照',
+      intelSettingsOfficialBaseURL: '官方端点',
+      intelSettingsOfficialModel: '官方模型',
+      intelSettingsOfficialKey: '官方 API Key',
+      intelSettingsOfficialKeyPh: '粘贴官方平台的 Key',
+      intelSettingsOfficialReady: '官方对照：可运行',
+      intelSettingsOfficialBlocked: '官方对照：缺少端点 / 模型 / Key',
       intelSettingsProbeTitle: '金丝雀探针',
       intelSettingsAaKey: 'AA 免费 Key',
       intelSettingsAaKeyPh: '粘贴 artificialanalysis.ai 的免费 Key',
@@ -735,6 +754,16 @@ window.__ModuleLoader__.load({
       intelProbeForeign: 'No probe run for this provider (the latest one came from {provider})',
       intelProbeFailed: 'Last run failed: {error}',
       intelProbeRecords: '{n} runs',
+      intelOfficialTitle: 'Official comparison',
+      intelOfficialRun: 'Compare now',
+      intelOfficialMatch: 'match {n}%',
+      intelOfficialSoft: 'minor drift {n}%',
+      intelOfficialSuspect: 'suspicious {n}%',
+      intelOfficialNever: 'no comparison yet',
+      intelOfficialPass: 'pass delta {n}%',
+      intelOfficialLatency: 'latency {n}%',
+      intelOfficialNotConfigured: 'not configured (Manage → Model monitoring)',
+      intelOfficialHint: 'Runs the same anchor tasks against the relay and the official endpoint; tokens are spent only when you press Compare now',
       intelFpTitle: 'Channel check',
       intelFpMatch: 'fingerprint matches',
       intelFpDrift: 'fingerprint changed',
@@ -759,6 +788,15 @@ window.__ModuleLoader__.load({
       intelSettingsAaGet: 'Get a free key ↗',
       intelSettingsAaGetHint: 'Open the Artificial Analysis API key page (free signup, 100 requests per 24 h)',
       intelSettingsAaHint: 'Fetches only the model list and composite score for the card corner badge; the key stays on this machine and never travels back to the browser.',
+      intelSettingsOfficialTitle: 'Official comparison (optional)',
+      intelSettingsOfficialHint: 'Runs the same anchor tasks against the relay and the official endpoint; tokens are spent only when you trigger it.',
+      intelSettingsOfficialEnable: 'Enable the official comparison',
+      intelSettingsOfficialBaseURL: 'Official endpoint',
+      intelSettingsOfficialModel: 'Official model',
+      intelSettingsOfficialKey: 'Official API key',
+      intelSettingsOfficialKeyPh: 'Paste the key from the official platform',
+      intelSettingsOfficialReady: 'Official comparison: ready',
+      intelSettingsOfficialBlocked: 'Official comparison: endpoint / model / key missing',
       intelSettingsProbeTitle: 'Canary probe',
       intelSettingsAaKey: 'AA free key',
       intelSettingsAaKeyPh: 'Paste the free key from artificialanalysis.ai',
@@ -1773,6 +1811,15 @@ window.__ModuleLoader__.load({
           runnable: probe.runnable === true,
           reason: stringOrEmpty(probe.reason),
         },
+        // v1.31.2: the official endpoint used by the on-demand comparison.
+        official: {
+          enabled: raw.official?.enabled === true,
+          configured: raw.official?.configured === true,
+          baseURL: stringOrEmpty(raw.official?.baseURL),
+          modelId: stringOrEmpty(raw.official?.modelId),
+          hasKey: raw.official?.hasKey === true,
+          runnable: raw.official?.runnable === true,
+        },
       }
     }
 
@@ -2203,6 +2250,38 @@ window.__ModuleLoader__.load({
                 : [],
               error: probeRaw.error === null || probeRaw.error === undefined ? null : stringOrEmpty(probeRaw.error) || 'error',
             }
+      const pairRaw = raw.official !== null && typeof raw.official === 'object' ? raw.official : null
+      const pairOf = (value) => {
+        if (value === null || typeof value !== 'object') return null
+        const comparison = value.comparison !== null && typeof value.comparison === 'object' ? value.comparison : null
+        return {
+          at: stringOrEmpty(value.at),
+          modelId: stringOrEmpty(value.modelId),
+          officialModelId: stringOrEmpty(value.officialModelId),
+          relayScore: num(value.relay?.score),
+          officialScore: num(value.official?.score),
+          comparison:
+            comparison === null
+              ? null
+              : {
+                  status: ['match', 'soft', 'suspect', 'no-data'].includes(comparison.status) ? comparison.status : 'no-data',
+                  agreement: num(comparison.agreement),
+                  passDelta: num(comparison.passDelta),
+                  latencyDeltaPct: num(comparison.latencyDeltaPct),
+                },
+        }
+      }
+      const official =
+        pairRaw === null
+          ? null
+          : {
+              enabled: pairRaw.enabled === true,
+              configured: pairRaw.configured === true,
+              running: pairRaw.running === true,
+              last: pairOf(pairRaw.last),
+              recent: Array.isArray(pairRaw.recent) ? pairRaw.recent.map(pairOf).filter(Boolean) : [],
+              error: pairRaw.error === null || pairRaw.error === undefined ? null : stringOrEmpty(pairRaw.error) || 'error',
+            }
       const fingerprintRaw = raw.fingerprint !== null && typeof raw.fingerprint === 'object' ? raw.fingerprint : null
       const fingerprint =
         fingerprintRaw === null
@@ -2229,6 +2308,7 @@ window.__ModuleLoader__.load({
         attribution: stringOrEmpty(raw.attribution) || 'Artificial Analysis',
         probe,
         fingerprint,
+        official,
         baseline: {
           available: baseline.available === true,
           hasKey: baseline.hasKey === true,
@@ -2696,6 +2776,7 @@ window.__ModuleLoader__.load({
             atHour: -1,
             maxRunsPerDay: 1,
           },
+          official: { enabled: false, baseURL: '', modelId: '', apiKey: '' },
         },
         /** Whether the draft was edited since the last answered payload. */
         intelDirty: false,
@@ -2760,6 +2841,8 @@ window.__ModuleLoader__.load({
         // v1.31.0: channel-fingerprint check in flight / spot-check list open.
         fingerprintInFlight: false,
         fpSpotOpen: false,
+        // v1.31.2: the official dual-run is on demand only (it spends tokens).
+        officialInFlight: false,
         // v1.2.0 chart drill-down: the clicked day whose 0..23 hour histogram
         // is charted instead of the daily trend, or null (daily trend).
         chartDay: null,
@@ -3116,6 +3199,27 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /**
+     * One official dual-run (v1.31.2). Spends a few hundred tokens, so it is only
+     * ever called from the explicit button. Never throws.
+     */
+    async function requestOfficialRun() {
+      if (store.get().officialInFlight === true) return
+      store.set({ officialInFlight: true })
+      try {
+        const data = await call({ action: 'officialRun' })
+        if (data === null || typeof data !== 'object' || data.ok !== true) {
+          store.set({ probeError: normalizeError(data?.error) })
+          return
+        }
+        void refreshStats()
+      } catch (error) {
+        store.set({ probeError: transportError(error) })
+      } finally {
+        store.set({ officialInFlight: false })
+      }
+    }
+
     // ---------------------------------------------------------------------
     // Provider management bridge actions (v0.9.0). Never throw.
     // ---------------------------------------------------------------------
@@ -3257,6 +3361,12 @@ window.__ModuleLoader__.load({
                       atHour: intel.probe.atHour,
                       maxRunsPerDay: intel.probe.maxRunsPerDay,
                     },
+                    official: {
+                      enabled: intel.official.enabled,
+                      baseURL: intel.official.baseURL,
+                      modelId: intel.official.modelId,
+                      apiKey: '',
+                    },
                   },
                 }
               : {}),
@@ -3319,6 +3429,12 @@ window.__ModuleLoader__.load({
                   intervalHours: intel.probe.intervalHours,
                   atHour: intel.probe.atHour,
                   maxRunsPerDay: intel.probe.maxRunsPerDay,
+                },
+                official: {
+                  enabled: intel.official.enabled,
+                  baseURL: intel.official.baseURL,
+                  modelId: intel.official.modelId,
+                  apiKey: '',
                 },
               },
             }),
@@ -4435,6 +4551,17 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-probe{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0;border-top:1px dashed var(--dsw-alias-border-subtle,rgba(127,127,127,.24));padding-top:6px;margin-top:2px}
 .dsh-tokenlens-intel-probe-title{color:var(--dsw-alias-label-secondary,currentColor);font-size:11px;font-weight:600;white-space:nowrap}
 /* v1.31.0: the zero-cost channel fingerprint row + spot-check panel. */
+/* v1.31.2: the official comparison row. */
+.dsh-tokenlens-intel-official{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary);border-top:1px dashed var(--dsw-alias-border-subtle,rgba(127,127,127,.24));padding-top:6px;margin-top:2px}
+.dsh-tokenlens-intel-official-label{color:var(--dsw-alias-label-tertiary)}
+.dsh-tokenlens-intel-official-dot{width:6px;height:6px;border-radius:50%;background:#7a7a7a;flex:0 0 auto}
+.dsh-tokenlens-intel-official[data-intel-official=match] .dsh-tokenlens-intel-official-dot{background:#2e9e5b}
+.dsh-tokenlens-intel-official[data-intel-official=suspect] .dsh-tokenlens-intel-official-dot{background:#d05545}
+.dsh-tokenlens-intel-official[data-intel-official=soft] .dsh-tokenlens-intel-official-dot{background:#c98a1b}
+.dsh-tokenlens-intel-official-state.is-match{color:#2e9e5b}
+.dsh-tokenlens-intel-official-state.is-soft{color:#c98a1b}
+.dsh-tokenlens-intel-official-state.is-suspect{color:#d05545}
+.dsh-tokenlens-intel-official-meta{color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}
 .dsh-tokenlens-intel-fp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary);border-top:1px dashed var(--dsw-alias-border-subtle,rgba(127,127,127,.24));padding-top:6px;margin-top:2px}
 .dsh-tokenlens-intel-fp-label{color:var(--dsw-alias-label-tertiary)}
 .dsh-tokenlens-intel-fp-dot{width:6px;height:6px;border-radius:50%;background:#7a7a7a;flex:0 0 auto}
@@ -8810,6 +8937,10 @@ window.__ModuleLoader__.load({
       const setProbe = (field, value) =>
         patchManagement({ intelDirty: true, intelDraft: { ...draft, probe: { ...probe, [field]: value } } })
       const setKey = (value) => patchManagement({ intelDirty: true, intelDraft: { ...draft, aaApiKey: value } })
+      // v1.31.2: the official endpoint draft (its key is write-only, like AA's).
+      const official = draft.official ?? { enabled: false, baseURL: '', modelId: '', apiKey: '' }
+      const setOfficial = (field, value) =>
+        patchManagement({ intelDirty: true, intelDraft: { ...draft, official: { ...official, [field]: value } } })
       const field = (key, label, value, onChange, options = {}) =>
         h(
           'div',
@@ -8853,10 +8984,19 @@ window.__ModuleLoader__.load({
           : -1,
         maxRunsPerDay: Number(source.maxRunsPerDay) || 1,
       })
-      const saveWith = (source) =>
+      // The official key is only sent when the user typed a new one; an empty
+      // field means "keep the stored key", exactly like the AA key.
+      const officialPayloadOf = (source) => ({
+        enabled: source.enabled === true,
+        baseURL: String(source.baseURL ?? '').trim(),
+        modelId: String(source.modelId ?? '').trim(),
+        ...(String(source.apiKey ?? '') !== '' ? { apiKey: String(source.apiKey).trim() } : {}),
+      })
+      const saveWith = (source, officialSource = official) =>
         requestIntelligenceUpdate({
           ...(draft.aaApiKey !== '' ? { aaApiKey: draft.aaApiKey } : {}),
           probe: probePayloadOf(source),
+          official: officialPayloadOf(officialSource),
         })
       const save = () => saveWith(probe)
       const aaSection = h(
@@ -9037,11 +9177,62 @@ window.__ModuleLoader__.load({
             ),
         h('div', { key: 'hint', className: 'dsh-tokenlens-intel-hint' }, t('intelSettingsHint')),
       )
+      const officialSection = h(
+        'div',
+        { key: 'official-section', className: 'dsh-tokenlens-intel-section', 'data-intel-section': 'official' },
+        h(
+          'div',
+          { key: 'head', className: 'dsh-tokenlens-intel-section-head' },
+          h('span', { key: 'title', className: 'dsh-tokenlens-subtitle' }, Icon('pulse', 13), t('intelSettingsOfficialTitle')),
+        ),
+        h('div', { key: 'hint', className: 'dsh-tokenlens-intel-hint' }, t('intelSettingsOfficialHint')),
+        h(
+          'label',
+          { key: 'enabled', className: 'dsh-tokenlens-settings-check' },
+          h('input', {
+            type: 'checkbox',
+            checked: official.enabled === true,
+            'data-intel-field': 'officialEnabled',
+            disabled: busy,
+            onChange: (event) => {
+              const checked = event?.target?.checked === true
+              setOfficial('enabled', checked)
+              saveWith(probe, { ...official, enabled: checked })
+            },
+          }),
+          t('intelSettingsOfficialEnable'),
+        ),
+        h(
+          'div',
+          { key: 'grid', className: 'dsh-tokenlens-intel-grid' },
+          field('officialBaseURL', t('intelSettingsOfficialBaseURL'), official.baseURL, (value) => setOfficial('baseURL', value), {
+            placeholder: 'https://api.deepseek.com/v1',
+          }),
+          field('officialModelId', t('intelSettingsOfficialModel'), official.modelId, (value) => setOfficial('modelId', value), {
+            placeholder: 'deepseek-v4.1-flash',
+          }),
+          field('officialApiKey', t('intelSettingsOfficialKey'), official.apiKey, (value) => setOfficial('apiKey', value), {
+            password: true,
+            placeholder: intel.official?.hasKey === true ? t('intelSettingsAaKeySaved') : t('intelSettingsOfficialKeyPh'),
+          }),
+        ),
+        h(
+          'div',
+          {
+            key: 'status',
+            className: 'dsh-tokenlens-provider-status',
+            'data-state': intel.official?.runnable === true ? 'ok' : 'idle',
+            'data-intel-official-status': intel.official?.runnable === true ? 'ready' : 'blocked',
+          },
+          intel.official?.runnable === true ? t('intelSettingsOfficialReady') : t('intelSettingsOfficialBlocked'),
+        ),
+      )
       return h(
         'div',
         { key: 'intel-settings', className: 'dsh-tokenlens-intel-settings', 'data-intel-settings': 'true' },
         aaSection,
         probeSection,
+        officialSection,
         h(
           'div',
           { key: 'actions', className: 'dsh-tokenlens-settings-actions' },
@@ -10824,6 +11015,73 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * The 「官方对照」 row (v1.31.2): agreement / pass delta / latency delta of the
+     * last on-demand dual run, plus the button that starts a new one.
+     */
+    function buildOfficialRow(official, state, t) {
+      if (official === null) return null
+      if (official.enabled !== true && official.last === null) return null
+      const comparison = official.last?.comparison ?? null
+      const status = comparison?.status ?? 'none'
+      const statusText =
+        status === 'match'
+          ? t('intelOfficialMatch', { n: comparison.agreement })
+          : status === 'soft'
+            ? t('intelOfficialSoft', { n: comparison.agreement })
+            : status === 'suspect'
+              ? t('intelOfficialSuspect', { n: comparison.agreement })
+              : t('intelOfficialNever')
+      const busy = official.running === true || state.officialInFlight === true
+      const chips = []
+      if (comparison !== null && Number.isFinite(comparison.passDelta)) {
+        chips.push(
+          h('span', { key: 'pass', className: 'dsh-tokenlens-intel-official-meta' }, t('intelOfficialPass', { n: comparison.passDelta })),
+        )
+      }
+      if (comparison !== null && Number.isFinite(comparison.latencyDeltaPct)) {
+        chips.push(
+          h('span', { key: 'lat', className: 'dsh-tokenlens-intel-official-meta' }, t('intelOfficialLatency', { n: comparison.latencyDeltaPct })),
+        )
+      }
+      const children = [
+        h('span', { key: 'label', className: 'dsh-tokenlens-intel-official-label' }, t('intelOfficialTitle')),
+        h('span', { key: 'dot', className: 'dsh-tokenlens-intel-official-dot', 'aria-hidden': 'true' }),
+        h('span', { key: 'state', className: `dsh-tokenlens-intel-official-state is-${status}` }, statusText),
+        ...chips,
+      ]
+      if (official.configured !== true) {
+        children.push(h('span', { key: 'hint', className: 'dsh-tokenlens-intel-official-meta' }, t('intelOfficialNotConfigured')))
+      } else {
+        children.push(
+          h(
+            'button',
+            {
+              key: 'run',
+              type: 'button',
+              className: 'dsh-tokenlens-link-button',
+              'data-intel-official-run': 'true',
+              disabled: busy,
+              onClick: () => {
+                void requestOfficialRun()
+              },
+            },
+            busy ? t('intelProbeRunning') : t('intelOfficialRun'),
+          ),
+        )
+      }
+      return h(
+        'div',
+        {
+          key: 'official',
+          className: 'dsh-tokenlens-intel-official',
+          'data-intel-official': status,
+          title: t('intelOfficialHint'),
+        },
+        ...children,
+      )
+    }
+
+    /**
      * The 「通道校验」 row (v1.31.0).
      *
      * Zero-cost by default: it shows whether the latest fingerprint still matches
@@ -11217,6 +11475,10 @@ window.__ModuleLoader__.load({
       // v1.31.0: the zero-cost channel fingerprint line, right under the probe.
       const fpRow = buildFingerprintRow(intelligence.fingerprint, probeForCard, state, t)
       if (fpRow !== null) children.push(fpRow)
+      // v1.31.2: the on-demand official comparison result (only when configured
+      // or when a previous pair exists — it costs tokens, so it stays quiet).
+      const officialRow = buildOfficialRow(intelligence.official, state, t)
+      if (officialRow !== null) children.push(officialRow)
       return h(
         'div',
         {

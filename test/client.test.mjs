@@ -2784,6 +2784,44 @@ test('the probe row names its rotation and the days until the next one (v1.30.0)
   }
 })
 
+test('the card shows the official comparison result and its run button (v1.31.2)', async () => {
+  const at = new Date(2026, 10, 17, 9, 0).toISOString()
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.official = {
+        enabled: true,
+        configured: true,
+        running: false,
+        last: {
+          at,
+          modelId: 'deepseek-v4.1-flash',
+          officialModelId: 'deepseek-v4.1-flash',
+          relayScore: 100,
+          officialScore: 100,
+          comparison: { status: 'match', agreement: 94, passDelta: -2, latencyDeltaPct: 8 },
+        },
+        recent: [],
+        error: null,
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    const row = findElement(tree, (element) => element.props?.['data-intel-official'] === 'match')
+    assert.ok(row, 'the official row renders with its match state')
+    assert.match(textOf(row), /官方对照/)
+    assert.match(textOf(row), /一致 94%/)
+    assert.match(textOf(row), /通过率 -2%/)
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-official-run'] === 'true'), 'the run button renders')
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('the card shows the zero-cost channel fingerprint and its spot-check list (v1.31.0)', async () => {
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }
@@ -8315,6 +8353,11 @@ test('the 模型能力监测 tab saves the AA key and probe target (v1.11.0, own
     // v1.15.3: the two settings are visually separated and the AA key links to
     // where the user actually obtains one.
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-section'] === 'aa'), 'the baseline section renders')
+    // v1.31.2: the official endpoint has its own settings section.
+    assert.ok(findElement(tree, (element) => element.props?.['data-intel-section'] === 'official'), 'the official section renders')
+    for (const fieldName of ['officialBaseURL', 'officialModelId', 'officialApiKey']) {
+      assert.ok(findElement(tree, (element) => element.props?.['data-intel-field'] === fieldName), `${fieldName} renders`)
+    }
     // v1.16.0: a probe run can be pinned to a local hour.
     // v1.16.2: it is a dropdown with 24 hours plus "not set", and the dialog
     // previews today's slots so the schedule is verifiable.
