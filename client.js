@@ -378,7 +378,7 @@ window.__ModuleLoader__.load({
       intelHoverProbeAvg: '探针 {score}（{n} 次均）',
       intelProbeAverage: '均{n}段',
       intelScoreAsof: '截至 {day}',
-      intelDrillTitle: '{day} · 小时级健康分（全天 {daily}，点柱子返回）',
+      intelDrillTitle: '{day} · 小时级健康分（全天 {daily}）',
       intelDrillBack: '返回日视图',
       intelDrillNoData: '该日暂无小时级样本（需 Host v1.19.0 并重启 DSH 后生成）',
       intelDays: '{n} 天样本',
@@ -807,7 +807,7 @@ window.__ModuleLoader__.load({
       intelHoverProbeAvg: 'probe {score} (avg of {n})',
       intelProbeAverage: 'avg of {n} marks',
       intelScoreAsof: 'as of {day}',
-      intelDrillTitle: '{day} · hourly health (whole day {daily}, click a bar to go back)',
+      intelDrillTitle: '{day} · hourly health (whole day {daily})',
       intelDrillBack: 'Back to daily',
       intelDrillNoData: 'No hourly samples for that day yet (needs Host v1.19.0 and a DSH restart)',
       intelDays: '{n} days',
@@ -4186,6 +4186,12 @@ window.__ModuleLoader__.load({
 /* v1.26.1: the merged card must claim the full row like the old speed card did
    (row > [data-speed-section]); without this it shrinks to its content width. */
 .dsh-tokenlens-chart-layout-row>.dsh-tokenlens-perf{flex:1 1 100%;min-width:0}
+/* v1.30.4: drilling in must not change the card height — the TPS head gains a
+   back button in hour mode, so pin that row to one line. */
+.dsh-tokenlens-perf>.dsh-tokenlens-section[data-speed-section]>.dsh-tokenlens-section-head{flex-wrap:nowrap;white-space:nowrap;min-height:18px;overflow:hidden}
+.dsh-tokenlens-perf>.dsh-tokenlens-section[data-speed-section]>.dsh-tokenlens-section-head>*{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dsh-tokenlens-perf>.dsh-tokenlens-section[data-speed-section]>.dsh-tokenlens-section-head>button{flex:0 0 auto;overflow:visible}
+.dsh-tokenlens-intel-readout{min-height:15px}
 .dsh-tokenlens-perf>.dsh-tokenlens-section{padding:0;border:0;border-radius:0;background:none;box-shadow:none;gap:6px}
 .dsh-tokenlens-perf-divider{border-top:1px dashed var(--dsw-alias-border-subtle,rgba(127,127,127,.28));margin:1px 0 0}
 /* v1.24.1: one card, one hierarchy — the health card keeps the main title, the
@@ -4272,9 +4278,9 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-score-label{align-self:center;margin-right:3px;font-size:11px;line-height:1;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
 .dsh-tokenlens-intel-asof{align-self:center;margin-left:4px;font-size:11px;line-height:1;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
 /* v1.25.0: the overlaid TPS scale on the right edge, plus its legend swatch. */
-.dsh-tokenlens-intel-tpsaxis{position:absolute;top:0;right:0;height:100%;width:26px;pointer-events:none;color:#4f9cf9;font-size:9px;line-height:1;font-variant-numeric:tabular-nums}
+.dsh-tokenlens-intel-tpsaxis{position:absolute;top:0;right:0;height:100%;width:26px;pointer-events:none;color:#e69f00;font-size:9px;line-height:1;font-variant-numeric:tabular-nums}
 .dsh-tokenlens-intel-tpsaxis>span{position:absolute;right:0;transform:translateY(-50%);opacity:.9}
-.dsh-tokenlens-intel-legend-swatch[data-kind=tps]{background:#4f9cf9}
+.dsh-tokenlens-intel-legend-swatch[data-kind=tps]{background:#e69f00}
 /* v1.25.0 (plan A): the old TPS plot is hidden; only its meta row stays. */
 /* v1.28.1: hide EVERYTHING in the TPS block except its head (title + averages) —
    the old rule only caught the daily plot, so the hourly TPS chart still showed
@@ -4318,7 +4324,7 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
 .dsh-tokenlens-field-hint{font-size:11px;line-height:1.4;color:var(--dsw-alias-label-tertiary);margin-top:2px}
 @media (max-width:560px){.dsh-tokenlens-intel-grid{grid-template-columns:1fr}}
-.dsh-tokenlens-intel-svg{display:block;width:100%;height:120px;color:#2e9e5b;overflow:visible}
+.dsh-tokenlens-intel-svg{display:block;width:100%;height:120px;color:#0072b2;overflow:visible}
 /* v1.20.9: hourly bars reuse the TPS card's flex-bar layout verbatim. */
 .dsh-tokenlens-intel-bars{display:flex;align-items:flex-end;gap:2px;box-sizing:border-box;height:160px;min-width:0;padding:2px 1px 0;border-bottom:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24));position:relative;z-index:1;overflow:hidden}
 .dsh-tokenlens-intel-slot{flex:1 1 0;min-width:0;height:100%;display:flex;align-items:flex-end;justify-content:center;cursor:pointer}
@@ -4330,8 +4336,9 @@ window.__ModuleLoader__.load({
 /* v1.21.3: the bars carry z-index 1 (TPS layout), so the overlay needs 2 or the
    violet probe line/tick hides behind every bar it crosses. */
 .dsh-tokenlens-intel-overlay{position:absolute;left:0;top:0;width:100%;height:160px;pointer-events:none;z-index:2}
-.dsh-tokenlens-intel[data-intel-level=low] .dsh-tokenlens-intel-svg{color:#d05545}
-.dsh-tokenlens-intel[data-intel-level=watch] .dsh-tokenlens-intel-svg{color:#c98a1b}
+/* v1.30.4: the curve hue is FIXED per series (colour is identity, not a status
+   light) — the level already shows on the score chip. Keeps the three lines
+   distinguishable for red-green colour blindness. */
 .dsh-tokenlens-intel-signals{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1.45;min-width:0}
 .dsh-tokenlens-intel-signal{display:inline-flex;align-items:baseline;gap:4px;min-width:0;white-space:nowrap}
 .dsh-tokenlens-intel-signal-label{opacity:.85}
@@ -4345,7 +4352,7 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-probe-score{color:var(--dsw-alias-label-secondary,currentColor);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dsh-tokenlens-intel-probe-records{color:var(--dsw-alias-label-tertiary);font-size:10px;white-space:nowrap}
 .dsh-tokenlens-intel-probe .dsh-tokenlens-link-button{padding:0;font-size:11px}
-.dsh-tokenlens-intel-spark{width:96px;height:14px;flex:0 0 auto;color:#2e9e5b;opacity:.85}
+.dsh-tokenlens-intel-spark{width:96px;height:14px;flex:0 0 auto;color:#cc79a7;opacity:.85}
 .dsh-tokenlens-intel-probe .dsh-tokenlens-intel-hint{flex:1 1 100%;min-width:0}
 .dsh-tokenlens-intel-probe-delta{font-size:10px;line-height:16px;border-radius:999px;padding:0 6px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .dsh-tokenlens-intel-probe-delta.is-down{color:#d05545;background:rgba(208,85,69,.12)}
@@ -4353,8 +4360,8 @@ window.__ModuleLoader__.load({
 /* v1.21.2: the legend is a strip ABOVE the chart now. */
 .dsh-tokenlens-intel-legend{display:flex;flex-wrap:wrap;gap:3px 12px;color:var(--dsw-alias-label-tertiary);font-size:10px;line-height:1.4;margin:0 0 4px}
 .dsh-tokenlens-intel-legend-item{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
-.dsh-tokenlens-intel-legend-swatch{display:inline-block;width:8px;height:2px;border-radius:1px;background:#2e9e5b}
-.dsh-tokenlens-intel-legend-swatch[data-kind=probe]{background:#e05a8a;border-top:1px dashed #e05a8a}
+.dsh-tokenlens-intel-legend-swatch{display:inline-block;width:8px;height:2px;border-radius:1px;background:#0072b2}
+.dsh-tokenlens-intel-legend-swatch[data-kind=probe]{background:#cc79a7;border-top:1px dashed #cc79a7}
 @media (max-width:680px){.dsh-tokenlens-chart-layout-row>*{flex-basis:100%!important}}
 .dsh-tokenlens-details-charts{min-width:0}
 /* Data-mode 明细: three FULL-WIDTH blocks stacked vertically (v0.30.0 layout). */
@@ -10125,7 +10132,7 @@ window.__ModuleLoader__.load({
                 ...tpsPairs.map((pair) => `${pair.x.toFixed(1)},${yOfTps(pair.tps).toFixed(1)}`),
                 `${tpsPairs[tpsPairs.length - 1].x.toFixed(1)},${(height - pad).toFixed(1)}`,
               ].join(' '),
-              fill: 'rgba(79,156,249,.16)',
+              fill: 'rgba(230,159,0,.16)',
               stroke: 'none',
               'data-intel-tps-area': 'true',
               'aria-hidden': 'true',
@@ -10138,7 +10145,7 @@ window.__ModuleLoader__.load({
               className: 'dsh-tokenlens-intel-tps-line',
               points: tpsPairs.map((pair) => `${pair.x.toFixed(1)},${yOfTps(pair.tps).toFixed(1)}`).join(' '),
               fill: 'none',
-              stroke: '#4f9cf9',
+              stroke: '#e69f00',
               'stroke-width': '1.2',
               'stroke-linejoin': 'round',
               'data-intel-tps-line': 'true',
@@ -10277,7 +10284,7 @@ window.__ModuleLoader__.load({
           className: 'dsh-tokenlens-intel-probe-line',
           points: probeDots.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
           fill: 'none',
-          stroke: '#e05a8a',
+          stroke: '#cc79a7',
           'stroke-width': '1.4',
           'stroke-dasharray': '3 3',
           'stroke-linecap': 'round',
@@ -10294,7 +10301,7 @@ window.__ModuleLoader__.load({
           cx: point.x.toFixed(1),
           cy: point.y.toFixed(1),
           r: '2.2',
-          fill: '#e05a8a',
+          fill: '#cc79a7',
           'data-intel-probe-dot': String(point.index),
           'aria-hidden': 'true',
         }),
@@ -10311,7 +10318,7 @@ window.__ModuleLoader__.load({
                 cx: point.x.toFixed(1),
                 cy: point.y.toFixed(1),
                 r: '2.2',
-                fill: '#e05a8a',
+                fill: '#cc79a7',
                 'data-intel-probe-mark': String(point.index),
                 'aria-hidden': 'true',
               }),
@@ -10324,7 +10331,7 @@ window.__ModuleLoader__.load({
               className: 'dsh-tokenlens-intel-probe-line',
               points: probeDots.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
               fill: 'none',
-              stroke: '#e05a8a',
+              stroke: '#cc79a7',
               // Same dash/width/cap as the daily probe line (v1.30.2).
               'stroke-width': '1.4',
               'stroke-dasharray': '3 3',
@@ -10504,19 +10511,8 @@ window.__ModuleLoader__.load({
           drillRequested !== '' && drillDay === ''
             ? h('span', { key: 'nodata', className: 'dsh-tokenlens-intel-asof', 'data-intel-drill-empty': 'true' }, t('intelDrillNoData'))
             : null,
-          drillRequested === ''
-            ? null
-            : h(
-                'button',
-                {
-                  key: 'back',
-                  type: 'button',
-                  className: 'dsh-tokenlens-intel-back',
-                  'data-intel-drill-back': 'true',
-                  onClick: () => setIntelDay(''),
-                },
-                t('intelDrillBack'),
-              ),
+          // v1.30.4: the drill-back control lives in the TPS header row only (the
+          // merged card has room for ONE), so this inline copy is gone.
         ),
         legend,
         h(

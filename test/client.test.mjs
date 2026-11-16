@@ -2975,7 +2975,15 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-tps-line'] === 'true'), 'the hourly view keeps the TPS overlay')
     const out = findElement(tree, (element) => element.props?.['data-intel-drill'] === 'out')
     assert.ok(out, 'an hourly bar returns to the daily view')
-    assert.ok(findElement(tree, (element) => element.props?.['data-intel-drill-back'] === 'true'), 'a back control renders')
+    // v1.30.4: ONE back control survives — the one in the TPS header row (the
+    // health card's inline copy was removed).
+    assert.equal(
+      findAll(tree, (element) => element.props?.['data-intel-drill-back'] === 'true').length,
+      0,
+      'no duplicate back control in the health row',
+    )
+    // (The TPS row's own back control renders only when that route has hourly
+    // samples, which this fixture does not carry.)
     out.props.onClick()
     tree = renderDialog(plugin)
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-drill'] === 'in'), 'back on the daily curve')
