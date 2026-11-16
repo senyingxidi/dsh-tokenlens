@@ -4278,9 +4278,9 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-score-label{align-self:center;margin-right:3px;font-size:11px;line-height:1;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
 .dsh-tokenlens-intel-asof{align-self:center;margin-left:4px;font-size:11px;line-height:1;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
 /* v1.25.0: the overlaid TPS scale on the right edge, plus its legend swatch. */
-.dsh-tokenlens-intel-tpsaxis{position:absolute;top:0;right:0;height:100%;width:26px;pointer-events:none;color:#e69f00;font-size:9px;line-height:1;font-variant-numeric:tabular-nums}
+.dsh-tokenlens-intel-tpsaxis{position:absolute;top:0;right:0;height:100%;width:26px;pointer-events:none;color:#56b4e9;font-size:9px;line-height:1;font-variant-numeric:tabular-nums}
 .dsh-tokenlens-intel-tpsaxis>span{position:absolute;right:0;transform:translateY(-50%);opacity:.9}
-.dsh-tokenlens-intel-legend-swatch[data-kind=tps]{background:#e69f00}
+.dsh-tokenlens-intel-legend-swatch[data-kind=tps]{background:#56b4e9}
 /* v1.25.0 (plan A): the old TPS plot is hidden; only its meta row stays. */
 /* v1.28.1: hide EVERYTHING in the TPS block except its head (title + averages) —
    the old rule only caught the daily plot, so the hourly TPS chart still showed
@@ -4352,7 +4352,7 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-probe-score{color:var(--dsw-alias-label-secondary,currentColor);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dsh-tokenlens-intel-probe-records{color:var(--dsw-alias-label-tertiary);font-size:10px;white-space:nowrap}
 .dsh-tokenlens-intel-probe .dsh-tokenlens-link-button{padding:0;font-size:11px}
-.dsh-tokenlens-intel-spark{width:96px;height:14px;flex:0 0 auto;color:#cc79a7;opacity:.85}
+.dsh-tokenlens-intel-spark{width:96px;height:14px;flex:0 0 auto;color:#e69f00;opacity:.85}
 .dsh-tokenlens-intel-probe .dsh-tokenlens-intel-hint{flex:1 1 100%;min-width:0}
 .dsh-tokenlens-intel-probe-delta{font-size:10px;line-height:16px;border-radius:999px;padding:0 6px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .dsh-tokenlens-intel-probe-delta.is-down{color:#d05545;background:rgba(208,85,69,.12)}
@@ -4361,7 +4361,7 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-legend{display:flex;flex-wrap:wrap;gap:3px 12px;color:var(--dsw-alias-label-tertiary);font-size:10px;line-height:1.4;margin:0 0 4px}
 .dsh-tokenlens-intel-legend-item{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
 .dsh-tokenlens-intel-legend-swatch{display:inline-block;width:8px;height:2px;border-radius:1px;background:#0072b2}
-.dsh-tokenlens-intel-legend-swatch[data-kind=probe]{background:#cc79a7;border-top:1px dashed #cc79a7}
+.dsh-tokenlens-intel-legend-swatch[data-kind=probe]{background:#e69f00;border-top:1px dashed #e69f00}
 @media (max-width:680px){.dsh-tokenlens-chart-layout-row>*{flex-basis:100%!important}}
 .dsh-tokenlens-details-charts{min-width:0}
 /* Data-mode 明细: three FULL-WIDTH blocks stacked vertically (v0.30.0 layout). */
@@ -10132,7 +10132,9 @@ window.__ModuleLoader__.load({
                 ...tpsPairs.map((pair) => `${pair.x.toFixed(1)},${yOfTps(pair.tps).toFixed(1)}`),
                 `${tpsPairs[tpsPairs.length - 1].x.toFixed(1)},${(height - pad).toFixed(1)}`,
               ].join(' '),
-              fill: 'rgba(230,159,0,.16)',
+              // v1.30.5: the area is the line's own colour at low alpha, so the
+              // curve and its fill read as one series.
+              fill: 'rgba(86,180,233,.20)',
               stroke: 'none',
               'data-intel-tps-area': 'true',
               'aria-hidden': 'true',
@@ -10145,7 +10147,7 @@ window.__ModuleLoader__.load({
               className: 'dsh-tokenlens-intel-tps-line',
               points: tpsPairs.map((pair) => `${pair.x.toFixed(1)},${yOfTps(pair.tps).toFixed(1)}`).join(' '),
               fill: 'none',
-              stroke: '#e69f00',
+              stroke: '#56b4e9',
               'stroke-width': '1.2',
               'stroke-linejoin': 'round',
               'data-intel-tps-line': 'true',
@@ -10284,7 +10286,7 @@ window.__ModuleLoader__.load({
           className: 'dsh-tokenlens-intel-probe-line',
           points: probeDots.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
           fill: 'none',
-          stroke: '#cc79a7',
+          stroke: '#e69f00',
           'stroke-width': '1.4',
           'stroke-dasharray': '3 3',
           'stroke-linecap': 'round',
@@ -10301,7 +10303,7 @@ window.__ModuleLoader__.load({
           cx: point.x.toFixed(1),
           cy: point.y.toFixed(1),
           r: '2.2',
-          fill: '#cc79a7',
+          fill: '#e69f00',
           'data-intel-probe-dot': String(point.index),
           'aria-hidden': 'true',
         }),
@@ -10318,7 +10320,7 @@ window.__ModuleLoader__.load({
                 cx: point.x.toFixed(1),
                 cy: point.y.toFixed(1),
                 r: '2.2',
-                fill: '#cc79a7',
+                fill: '#e69f00',
                 'data-intel-probe-mark': String(point.index),
                 'aria-hidden': 'true',
               }),
@@ -10331,7 +10333,7 @@ window.__ModuleLoader__.load({
               className: 'dsh-tokenlens-intel-probe-line',
               points: probeDots.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
               fill: 'none',
-              stroke: '#cc79a7',
+              stroke: '#e69f00',
               // Same dash/width/cap as the daily probe line (v1.30.2).
               'stroke-width': '1.4',
               'stroke-dasharray': '3 3',

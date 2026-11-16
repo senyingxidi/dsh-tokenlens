@@ -3329,6 +3329,11 @@ test('the TPS and health cards share one axis and one hovered day (v1.13.0)', as
     // axis, so there is literally one chart.
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-tps-line'] === 'true'), 'the TPS line shares the health plot')
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-tps-area'] === 'true'), 'the TPS area sits under the health line')
+    // v1.30.5: the TPS stroke and its translucent fill must be the SAME colour.
+    const tpsLineAttrs = findElement(tree, (element) => element.props?.['data-intel-tps-line'] === 'true').props
+    const tpsAreaAttrs = findElement(tree, (element) => element.props?.['data-intel-tps-area'] === 'true').props
+    assert.equal(tpsLineAttrs.stroke, '#56b4e9')
+    assert.equal(String(tpsAreaAttrs.fill).startsWith('rgba(86,180,233'), true, 'the area is the same hue at low alpha')
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-tps-axis'] === 'true'), 'a right-hand TPS scale is drawn')
     // v1.29.0: the merged card owns the only visible plot, so the date row lives
     // on the health layer (the old TPS layer is hidden by CSS).
