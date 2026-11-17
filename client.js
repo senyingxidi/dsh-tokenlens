@@ -289,6 +289,7 @@ window.__ModuleLoader__.load({
       intelProbeLast: '{time} · {score}/100',
       intelProbeLastPlanned: '计划 {planned} · 实际 {time} · {score}/100',
       intelProbeNever: '还没有探针记录',
+      intelProbeOldSet: '旧题集 {version}',
       intelProbeForeign: '当前供应商暂无探针记录（最近一次来自 {provider}）',
       intelProbeFailed: '上次失败：{error}',
       intelProbeRecords: '{n} 次记录',
@@ -754,6 +755,7 @@ window.__ModuleLoader__.load({
       intelProbeLast: '{time} · {score}/100',
       intelProbeLastPlanned: 'planned {planned} · ran {time} · {score}/100',
       intelProbeNever: 'No probe run yet',
+      intelProbeOldSet: 'older set {version}',
       intelProbeForeign: 'No probe run for this provider (the latest one came from {provider})',
       intelProbeFailed: 'Last run failed: {error}',
       intelProbeRecords: '{n} runs',
@@ -10325,15 +10327,15 @@ window.__ModuleLoader__.load({
      */
     function buildIntelPlot(row, state, t, probe, axisDays, merged = false, speed = null) {
       const health = new Map(row.days.map((entry) => [entry.day, entry]))
+      // v1.31.4: every recorded run keeps its mark, but scores from a DIFFERENT
+      // question set (the monthly rotation) are never joined into one line — the
+      // connector breaks at each version change instead of the old days vanishing.
       const probeScores = new Map()
       if (probe !== null && probe.enabled === true && Array.isArray(probe.recent)) {
         for (const run of probe.recent) {
           if (run.score === null || run.at === '') continue
-          // A question-set change makes two scores incomparable: keep only the
-          // runs of the version the Host currently reports.
-          if (probe.setVersion !== '' && run.setVersion !== '' && run.setVersion !== probe.setVersion) continue
           const day = localDayOfIso(run.at)
-          if (day !== '') probeScores.set(day, run.score)
+          if (day !== '') probeScores.set(day, { score: run.score, version: run.setVersion })
         }
       }
       // v1.13.0: the caller hands in the axis shared with the TPS card; without
@@ -10390,7 +10392,8 @@ window.__ModuleLoader__.load({
         day,
         entry: health.get(day) ?? null,
         score: health.get(day)?.score ?? null,
-        probe: probeScores.has(day) ? probeScores.get(day) : null,
+        probe: probeScores.has(day) ? probeScores.get(day).score : null,
+        probeVersion: probeScores.has(day) ? probeScores.get(day).version : '',
       }))
       const count = days.length
       // v1.14.0: same plot geometry as the TPS card (320 wide, 4px side pad), so
@@ -10543,17 +10546,22 @@ window.__ModuleLoader__.load({
       let probeRun = []
       const probeRuns = []
       const probeDots = []
+      let probeVersionOfRun = ''
       days.forEach((entry, index) => {
-        if (entry.probe === null) {
+        // A question-set change breaks the connector: two different sets are not
+        // comparable, so their marks must not be joined by one line.
+        const broken = probeRun.length > 0 && entry.probeVersion !== probeVersionOfRun
+        if (entry.probe === null || broken) {
           if (probeRun.length > 0) {
             probeRuns.push(probeRun)
             probeRun = []
           }
-          return
+          if (entry.probe === null) return
         }
         const point = { x: xOf(index), y: yOf(entry.probe), index }
         probeRun.push(point)
         probeDots.push(point)
+        probeVersionOfRun = entry.probeVersion
       })
       if (probeRun.length > 0) probeRuns.push(probeRun)
 
@@ -10617,21 +10625,26 @@ window.__ModuleLoader__.load({
           'aria-hidden': 'true',
         }),
       )
-      const probeLines =
-        probeDots.length < 2
-          ? null
-          : h('polyline', {
-          key: 'probe-line',
-          className: 'dsh-tokenlens-intel-probe-line',
-          points: probeDots.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
-          fill: 'none',
-          stroke: '#e69f00',
-          'stroke-width': '1.4',
-          // v1.30.6: the probe is a SOLID line again (both views).
-          'stroke-linecap': 'round',
-          'vector-effect': 'non-scaling-stroke',
-          'aria-hidden': 'true',
-        })
+      // v1.31.4: one connector per version run — old marks stay visible, but the
+      // line never joins two different question sets.
+      const probeLines = probeRuns
+        .filter((run) => run.length >= 2)
+        .map((run, index) =>
+          h('polyline', {
+            key: `probe-line-${index}`,
+            className: 'dsh-tokenlens-intel-probe-line',
+            points: run.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
+            fill: 'none',
+            stroke: '#e69f00',
+            'stroke-width': '1.4',
+            // v1.30.6: the probe is a SOLID line again (both views).
+            'stroke-linecap': 'round',
+            'stroke-linejoin': 'round',
+            'vector-effect': 'non-scaling-stroke',
+            'data-intel-probe-version-joins': 'true',
+            'aria-hidden': 'true',
+          }),
+        )
       // v1.30.2: the daily and hourly views must share ONE visual language, so the
       // probe mark is a small circle in both (it used to be a square here and a
       // slot-wide bar in the hourly view).
@@ -10792,6 +10805,16 @@ window.__ModuleLoader__.load({
         ),
       )
       const readoutEntry = hovered === null ? null : days[hovered]
+      // v1.31.4: a mark from a previous question set says so in the readout — its
+      // score is shown, but not as if it belonged to the current set.
+      const readoutTextOf = (entry) => {
+        if (entry === null || entry === undefined) return ''
+        const base = intelReadoutOf(entry, t)
+        if (entry.probeVersion === '' || probe === null || probe.setVersion === '' || entry.probeVersion === probe.setVersion) {
+          return base
+        }
+        return `${base} · ${t('intelProbeOldSet', { version: entry.probeVersion })}`
+      }
       // The line above the chart is the static latest-day summary; hovering the
       // plot puts the same information in a bubble over the point (v1.15.0),
       // exactly like the TPS card.
@@ -10805,6 +10828,7 @@ window.__ModuleLoader__.load({
       const clearHover = () => setHoverDay(null)
       // v1.21.2: the colour legend sits ABOVE the bars (a label strip), so the
       // reader knows what green / violet mean before looking at the chart.
+      // v1.31.4: any recorded run earns the legend entry (old sets included).
       const showProbeLegend = drilled === null ? probeScores.size > 0 : probeDots.length > 0
       const legend =
         !showProbeLegend && tpsPairs.length === 0
@@ -10850,7 +10874,7 @@ window.__ModuleLoader__.load({
           drillDay === ''
             ? lastEntry === null
               ? h('span', { key: 'static' }, t('intelLatestLabel', { value: '' }))
-              : intelReadoutOf(lastEntry, t)
+              : readoutTextOf(lastEntry)
             : h(
                 'span',
                 { key: 'hour-title' },
@@ -10904,7 +10928,7 @@ window.__ModuleLoader__.load({
                     role: 'status',
                     style: chartReadoutStyle(hovered, count),
                   },
-                  intelReadoutOf(readoutEntry, t),
+                  readoutTextOf(readoutEntry),
                 ),
             // v1.25.0: the TPS right-hand scale sits inside the plot area.
             tpsPairs.length > 0 ? tpsAxisLabels : null,
@@ -11046,13 +11070,17 @@ window.__ModuleLoader__.load({
       const recent = (Array.isArray(probe.recent) ? probe.recent : []).filter(
         (run) => run.providerId === '' || run.providerId === wanted,
       )
-      const lastRun =
+      const scopedLast =
         probe.lastRun === null ||
         probe.lastRun === undefined ||
         probe.lastRun.providerId === '' ||
         probe.lastRun.providerId === wanted
           ? probe.lastRun
           : null
+      // v1.31.4: older records carry no providerId, so they stay in `recent` while
+      // `lastRun` (a newer run on another route) is filtered out. Fall back to the
+      // newest scoped run instead of claiming "no probe run yet".
+      const lastRun = scopedLast ?? (recent.length === 0 ? null : recent[recent.length - 1])
       const latestAny = (Array.isArray(probe.recent) ? probe.recent : []).slice(-1)[0] ?? probe.lastRun ?? null
       const foreignProvider =
         recent.length === 0 && latestAny !== null && latestAny.providerId !== '' && latestAny.providerId !== wanted

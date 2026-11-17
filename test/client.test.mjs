@@ -3300,7 +3300,12 @@ test('a question-set change breaks the probe overlay instead of drawing a drop (
   try {
     const tree = await settleDialog(plugin, 'opencode-go')
     const dots = findAll(tree, (element) => typeof element.props?.['data-intel-probe-dot'] === 'string')
-    assert.equal(dots.length, 2, 'only the current set is overlaid')
+    // v1.31.4: every recorded mark stays visible (the old set included)…
+    assert.equal(dots.length, 3, 'all recorded runs keep their mark')
+    // …but the connector only joins runs of the SAME set: v1 (11-12) is a lone
+    // point, v2 (11-13, 11-15) forms the only line.
+    const probeLines = findAll(tree, (element) => element.props?.['data-intel-probe-version-joins'] === 'true')
+    assert.equal(probeLines.length, 1, 'one connector per question set')
     // v1 (40) and v2 (88, 90) must not be averaged into a fake +48.
     assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-probe-delta'] === 'string').length, 1)
     assert.equal(findElement(tree, (element) => element.props?.['data-intel-probe-delta'] === '2')?.props?.['data-intel-probe-delta'], '2')
