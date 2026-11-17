@@ -2779,6 +2779,45 @@ test("the header shows today's hourly average for both scores (v1.22.0)", async 
   }
 })
 
+test('a provider-filtered lastRun falls back to the latest recent run (v1.31.5)', async () => {
+  const at = new Date(2026, 10, 17, 9, 0).toISOString()
+  const earlier = new Date(2026, 10, 16, 9, 0).toISOString()
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.probe = {
+        enabled: true,
+        configured: true,
+        reason: null,
+        providerId: 'opencode-go',
+        modelId: 'm',
+        setVersion: 'canary-v2-r1',
+        running: false,
+        runsToday: 0,
+        maxRunsPerDay: 1,
+        // A run on ANOTHER route: scopeProbe filters it out of lastRun.
+        lastRun: { at, score: 90, tokens: 1, error: null, fingerprint: '', items: [], providerId: 'commandcode', modelId: 'm' },
+        // An older record without providerId: it stays in `recent`.
+        recent: [{ at: earlier, score: 88, setVersion: 'canary-v2-r1', providerId: '', modelId: '' }],
+        error: null,
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    // Rendering must not throw: the fallback row has no `items` array.
+    const tree = await settleDialog(plugin, 'opencode-go')
+    const row = findElement(tree, (element) => element.props?.['data-intel-probe'] === 'ready')
+    assert.ok(row, 'the probe row renders')
+    assert.match(textOf(row), /88\/100/, 'it shows the newest scoped run instead of "no records"')
+    assert.doesNotMatch(textOf(row), /还没有探针记录/)
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('the probe row names its rotation and the days until the next one (v1.30.0)', async () => {
   const at = new Date(2026, 10, 16, 9, 30).toISOString()
   const nextRotationAt = new Date(2026, 11, 1, 0, 0).toISOString()

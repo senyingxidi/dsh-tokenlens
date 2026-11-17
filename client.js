@@ -11319,7 +11319,7 @@ window.__ModuleLoader__.load({
         : t('intelProbeError', { error: String(state.probeError.code ?? 'error') })
       // The delta is only meaningful inside one question set: a version change
       // starts a new series rather than a drop.
-      const scored = probe.recent.filter(
+      const scored = (Array.isArray(probe.recent) ? probe.recent : []).filter(
         (run) => probe.setVersion === '' || run.setVersion === '' || run.setVersion === probe.setVersion,
       )
       const latestScore = scored.length === 0 ? null : scored[scored.length - 1].score
@@ -11328,7 +11328,10 @@ window.__ModuleLoader__.load({
         latestScore === null || earlier.length === 0
           ? null
           : latestScore - Math.round(earlier.reduce((sum, run) => sum + run.score, 0) / earlier.length)
-      const failedItems = last === null ? [] : last.items.filter((item) => item.pass !== true).map((item) => item.id)
+      // v1.31.5: `last` may be a `recent` entry (the fallback when `lastRun` was
+      // filtered by provider), which has no `items` array — never assume it does.
+      const failedItems =
+        last === null || !Array.isArray(last.items) ? [] : last.items.filter((item) => item.pass !== true).map((item) => item.id)
       const scoreTitle =
         last === null
           ? ''
@@ -11339,7 +11342,7 @@ window.__ModuleLoader__.load({
         'div',
         { key: 'probe', className: 'dsh-tokenlens-intel-probe', 'data-intel-probe': 'ready' },
         title,
-        buildIntelSpark(probe.recent),
+        buildIntelSpark(Array.isArray(probe.recent) ? probe.recent : []),
         h(
           'span',
           {
@@ -11387,7 +11390,7 @@ window.__ModuleLoader__.load({
           },
           busy ? t('intelProbeRunning') : t('intelProbeRun'),
         ),
-        probe.recent.length > 0
+        Array.isArray(probe.recent) && probe.recent.length > 0
           ? h('span', { key: 'records', className: 'dsh-tokenlens-intel-probe-records' }, t('intelProbeRecords', { n: probe.recent.length }))
           : null,
         error === null ? null : hint(error),
