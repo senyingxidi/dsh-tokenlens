@@ -416,6 +416,9 @@ window.__ModuleLoader__.load({
       intelDrillNoData: '该日暂无小时级样本（需 Host v1.19.0 并重启 DSH 后生成）',
       intelDays: '{n} 天样本',
       intelSteps: '{n} step',
+      intelHeadlineAverage: '今日小时均值',
+      intelHeadlineAverageHint: '顶部数字是今天各小时得分的平均值；曲线上的点是当天的日得分（三项都有，小时级只有两项）',
+      intelHoverParts: '明细：每请求 {output} · TPS {tps} · 首token {ttft}',
       intelHoverReadout: '{day} · 健康分 {score} · {tps} tok/s · 首 token {ttft}s · 每请求 {out} tok',
       intelHoverNoScore: '{day} · 样本不足（{steps} step）',
       intelGradeHigh: '参考线 {value}',
@@ -878,6 +881,9 @@ window.__ModuleLoader__.load({
       intelDrillNoData: 'No hourly samples for that day yet (needs Host v1.19.0 and a DSH restart)',
       intelDays: '{n} days',
       intelSteps: '{n} steps',
+      intelHeadlineAverage: 'today’s hourly avg',
+      intelHeadlineAverageHint: 'The headline averages today’s hourly scores; the chart point is that day’s daily score (three inputs vs two per hour).',
+      intelHoverParts: 'parts: request {output} · TPS {tps} · first token {ttft}',
       intelHoverReadout: '{day} · health {score} · {tps} tok/s · first token {ttft}s · {out} tok/request',
       intelHoverNoScore: '{day} · too few samples ({steps} steps)',
       intelGradeHigh: 'guide {value}',
@@ -2087,6 +2093,15 @@ window.__ModuleLoader__.load({
     function normalizeIntelligence(raw) {
       if (raw === null || raw === undefined || typeof raw !== 'object') return null
       const num = (value) => (Number.isFinite(value) ? value : null)
+      const partsOf = (raw) => {
+        if (raw === null || typeof raw !== 'object') return null
+        const parts = {
+          tps: num(raw.tps),
+          ttftSeconds: num(raw.ttftSeconds),
+          outputPerRequest: num(raw.outputPerRequest),
+        }
+        return parts.tps === null && parts.ttftSeconds === null && parts.outputPerRequest === null ? null : parts
+      }
       const daysOf = (list) =>
         Array.isArray(list)
           ? list
@@ -2101,6 +2116,9 @@ window.__ModuleLoader__.load({
                 ttftSeconds: num(entry.ttftSeconds),
                 outputPerRequest: num(entry.outputPerRequest),
                 steps: Number.isFinite(entry.steps) ? entry.steps : 0,
+                // v1.31.3: the three sub-scores behind `score`, for the hover
+                // breakdown (absent on older Hosts).
+                parts: partsOf(entry.parts),
               }))
               .sort((left, right) => (left.day < right.day ? -1 : left.day > right.day ? 1 : 0))
           : []
@@ -2123,6 +2141,7 @@ window.__ModuleLoader__.load({
                 tps: num(item.tps),
                 ttftSeconds: num(item.ttftSeconds),
                 steps: Number.isFinite(item.steps) ? item.steps : 0,
+                parts: partsOf(item.parts),
               }
             })
           // Two epoch hours can fold into one local hour; keep the busiest slot.
@@ -4463,7 +4482,9 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;min-width:0}
 .dsh-tokenlens-intel-score{display:inline-flex;align-items:baseline;gap:1px;color:var(--dsw-alias-label-primary,currentColor);font-variant-numeric:tabular-nums}
 .dsh-tokenlens-intel-score-value{font-size:22px;font-weight:600;line-height:1.1}
+.dsh-tokenlens-intel-score-tag{font-size:9px;line-height:1;padding:2px 5px;border-radius:999px;color:var(--dsw-alias-label-tertiary);border:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24));white-space:nowrap;align-self:center;margin-left:4px}
 .dsh-tokenlens-intel-score-unit{font-size:11px;color:var(--dsw-alias-label-tertiary)}
+.dsh-tokenlens-intel-score-tag{font-size:9px;line-height:1;padding:2px 5px;border-radius:999px;color:var(--dsw-alias-label-tertiary);border:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24));white-space:nowrap;align-self:center;margin-left:4px}
 .dsh-tokenlens-intel-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1.4;min-width:0}
 .dsh-tokenlens-intel-level{border:1px solid currentColor;border-radius:999px;padding:0 6px;font-size:10px;line-height:16px;white-space:nowrap}
 .dsh-tokenlens-intel-level.is-normal{color:#2e9e5b}
@@ -10144,6 +10165,20 @@ window.__ModuleLoader__.load({
               summary.score === null ? '—' : Number(summary.score).toFixed(1),
             ),
             h('span', { key: 'unit', className: 'dsh-tokenlens-intel-score-unit' }, '/100'),
+            // v1.31.3: the headline is the AVERAGE of today's hourly scores; say so
+            // instead of letting it look inconsistent with the daily curve point.
+            head.day === '' || head.day !== today
+              ? null
+              : h(
+                  'span',
+                  {
+                    key: 'avg-tag',
+                    className: 'dsh-tokenlens-intel-score-tag',
+                    'data-intel-score-tag': 'hourly-average',
+                    title: t('intelHeadlineAverageHint'),
+                  },
+                  t('intelHeadlineAverage'),
+                ),
             // v1.18.0: say so when the newest scored day is not today, instead of
             // letting an old number look like "today's score".
             head.day === '' || head.day === today
@@ -10905,6 +10940,18 @@ window.__ModuleLoader__.load({
           ? `${chartDayLabel(baseDay)} ${String(entry.hour).padStart(2, '0')}:00`
           : chartDayLabel(entry.day)
       const parts = []
+      // v1.31.3: the three sub-scores behind the day's score, so a TPS drop that
+      // is offset by longer answers (or a worse first token) is visible.
+      const breakdown = entry.parts ?? entry.entry?.parts ?? null
+      if (breakdown !== null) {
+        parts.push(
+          t('intelHoverParts', {
+            output: breakdown.outputPerRequest === null || breakdown.outputPerRequest === undefined ? '—' : String(Math.round(breakdown.outputPerRequest)),
+            tps: breakdown.tps === null || breakdown.tps === undefined ? '—' : String(Math.round(breakdown.tps)),
+            ttft: breakdown.ttftSeconds === null || breakdown.ttftSeconds === undefined ? '—' : String(Math.round(breakdown.ttftSeconds)),
+          }),
+        )
+      }
       if (entry.score !== null && entry.score !== undefined) {
         const health = entry.entry ?? {}
         parts.push(

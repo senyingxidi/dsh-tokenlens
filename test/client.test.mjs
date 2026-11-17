@@ -2702,6 +2702,31 @@ test('the model health card renders the score, level, AA reference and signals (
   }
 })
 
+test('the hover breakdown shows the three sub-scores behind a day (v1.31.3)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      for (const row of stats.intelligence.rows) {
+        for (const day of row.days) day.parts = { outputPerRequest: 100, tps: 90, ttftSeconds: 55 }
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    let tree = await settleDialog(plugin, 'opencode-go')
+    const hit = findElement(tree, (element) => element.props?.['data-intel-hover'] === '0')
+    hit.props.onMouseEnter()
+    tree = renderDialog(plugin)
+    const readout = findElement(tree, (element) => element.props?.['data-intel-readout'] === '0')
+    assert.ok(readout, 'the first day is hovered')
+    assert.match(textOf(readout), /明细：每请求 100 · TPS 90 · 首token 55/)
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test("the header shows today's hourly average for both scores (v1.22.0)", async () => {
   const today = new Date()
   const dayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
@@ -2741,6 +2766,10 @@ test("the header shows today's hourly average for both scores (v1.22.0)", async 
       findElement(tree, (element) => element.props?.['data-intel-score'] !== undefined).props['data-intel-score'],
       '85.5',
     )
+    // v1.31.3: the headline says it is today's hourly average.
+    const headlineTag = findElement(tree, (element) => element.props?.['data-intel-score-tag'] === 'hourly-average')
+    assert.ok(headlineTag, 'the headline carries the hourly-average tag')
+    assert.match(textOf(headlineTag), /今日小时均值/)
     assert.equal(
       findElement(tree, (element) => element.props?.['data-intel-summary-probe'] !== undefined).props['data-intel-summary-probe'],
       '85',
