@@ -1544,6 +1544,7 @@ test('normalize applies documented defaults and coerces raw values', () => {
         intervalHours: 24,
         atHour: -1,
         maxRunsPerDay: 1,
+        rotationUnit: 'month',
         samples: 3,
         timeoutMs: 90_000,
         budgetTokens: 120_000,
@@ -1610,6 +1611,9 @@ test('normalize applies documented defaults and coerces raw values', () => {
   // v1.16.0: the probe's daily hour is clamped to -1..23.
   assert.equal(normalize({ stats: { intelligence: { probe: { atHour: 3 } } } }).stats.intelligence.probe.atHour, 3)
   assert.equal(normalize({ stats: { intelligence: { probe: { atHour: 25 } } } }).stats.intelligence.probe.atHour, -1)
+  // v1.31.6: the rotation period accepts the five units and rejects anything else.
+  assert.equal(normalize({ stats: { intelligence: { probe: { rotationUnit: 'day' } } } }).stats.intelligence.probe.rotationUnit, 'day')
+  assert.equal(normalize({ stats: { intelligence: { probe: { rotationUnit: 'nope' } } } }).stats.intelligence.probe.rotationUnit, 'month')
 
   // A default provider that is disabled or unknown falls back to the first enabled one.
   assert.equal(normalize({ defaultProvider: 'nope' }).defaultProvider, 'opencode-go')
@@ -2236,7 +2240,13 @@ test('the management page stores the AA key write-only and the probe target (v1.
     action: 'intelligenceUpdate',
     intelligence: {
       aaApiKey: 'aa-test-key',
-      probe: { enabled: true, providerId: 'deepseek', modelId: 'deepseek-v4.1-flash', baseURL: 'https://probe.test/v1' },
+      probe: {
+        enabled: true,
+        providerId: 'deepseek',
+        modelId: 'deepseek-v4.1-flash',
+        baseURL: 'https://probe.test/v1',
+        rotationUnit: 'day',
+      },
       // v1.31.2: the official endpoint is saved to the same store, key included.
       official: { enabled: true, baseURL: 'https://api.official.test/v1', modelId: 'deepseek-v4.1-flash', apiKey: 'sk-official-test' },
     },
@@ -2246,6 +2256,7 @@ test('the management page stores the AA key write-only and the probe target (v1.
   assert.equal(saved.body.intelligence.probe.enabled, true)
   assert.equal(saved.body.intelligence.probe.providerId, 'deepseek')
   assert.equal(saved.body.intelligence.probe.runnable, true)
+  assert.equal(saved.body.intelligence.probe.rotationUnit, 'day', 'the rotation period is reported back')
   assert.equal(JSON.stringify(saved.body).includes('aa-test-key'), false, 'the key never travels back')
   assert.equal(saved.body.intelligence.official.enabled, true)
   assert.equal(saved.body.intelligence.official.baseURL, 'https://api.official.test/v1')
@@ -2256,6 +2267,7 @@ test('the management page stores the AA key write-only and the probe target (v1.
   const stored = JSON.parse(await readFile(join(dshHome, 'dsh-tokenlens', 'intelligence.json'), 'utf8'))
   assert.equal(stored.aaApiKey, 'aa-test-key')
   assert.equal(stored.probe.modelId, 'deepseek-v4.1-flash')
+  assert.equal(stored.probe.rotationUnit, 'day', 'the rotation period persists')
   assert.equal(stored.official.apiKey, 'sk-official-test', 'the official key is persisted in the store')
   assert.equal(stored.official.modelId, 'deepseek-v4.1-flash')
 

@@ -268,3 +268,50 @@ test('generated items grade their own seed correctly (v1.30.0)', () => {
   assert.equal(scoreRun(items.slice(0, 4).map((item) => ({ id: item.id, pass: true, weight: item.weight }))), 100)
   assert.equal(scoreRun([{ id: 'gen-unknown', pass: true, weight: 2 }]), 100)
 })
+
+test('every rotation unit has its own index, version and boundary (v1.31.6)', () => {
+  const at = new Date('2026-11-05T12:34:56.000Z')
+  const ms = at.getTime()
+  const hourIndex = Math.floor(ms / 3_600_000)
+  const dayIndex = Math.floor(ms / 86_400_000)
+  const weekIndex = Math.floor(Date.UTC(2026, 10, 2) / (7 * 86_400_000))
+  assert.equal(canaryRotationIndex(at, 'hour'), hourIndex)
+  assert.equal(canaryRotationIndex(at, 'day'), dayIndex)
+  assert.equal(canaryRotationIndex(at, 'week'), weekIndex, 'weeks start on the Monday (UTC)')
+  assert.equal(canaryRotationIndex(at, 'month'), 2026 * 12 + 10)
+  assert.equal(canaryRotationIndex(at, 'year'), 2026)
+
+  assert.equal(canarySetVersionFor(at, 'hour'), `canary-v2-hour-${hourIndex}`)
+  assert.equal(canarySetVersionFor(at, 'day'), `canary-v2-day-${dayIndex}`)
+  assert.equal(canarySetVersionFor(at, 'week'), `canary-v2-week-${weekIndex}`)
+  assert.equal(canarySetVersionFor(at, 'month'), 'canary-v2-r24322', 'month keeps the historical format')
+  assert.equal(canarySetVersionFor(at, 'year'), 'canary-v2-year-2026')
+  assert.equal(canarySetVersionFor(at, 'nonsense'), 'canary-v2-r24322', 'unknown units fall back to month')
+
+  assert.equal(canaryRotationInfo(at, 'hour').nextRotationAt, '2026-11-05T13:00:00.000Z')
+  assert.equal(canaryRotationInfo(at, 'day').nextRotationAt, '2026-11-06T00:00:00.000Z')
+  assert.equal(canaryRotationInfo(at, 'week').nextRotationAt, '2026-11-09T00:00:00.000Z')
+  assert.equal(canaryRotationInfo(at, 'month').nextRotationAt, '2026-12-01T00:00:00.000Z')
+  assert.equal(canaryRotationInfo(at, 'year').nextRotationAt, '2027-01-01T00:00:00.000Z')
+  assert.equal(canaryRotationInfo(at, 'hour').unit, 'hour')
+})
+
+test('an hourly rotation re-seeds the generated tasks every hour (v1.31.6)', () => {
+  const a = new Date('2026-11-05T12:00:00.000Z')
+  const b = new Date('2026-11-05T13:00:00.000Z')
+  const itemsA = canaryItemsFor(a, 'hour')
+  const itemsB = canaryItemsFor(b, 'hour')
+  assert.equal(itemsA.length, 12)
+  assert.deepEqual(
+    itemsA.map((item) => item.id),
+    itemsB.map((item) => item.id),
+    'the ids are stable, only the seeded content changes',
+  )
+  assert.notDeepEqual(itemsA.map((item) => item.build()), itemsB.map((item) => item.build()))
+  assert.deepEqual(canaryItemsFor(a, 'hour').map((item) => item.build()), itemsA.map((item) => item.build()), 'deterministic within the hour')
+  assert.notDeepEqual(
+    canaryItemsFor(a, 'hour').map((item) => item.build()),
+    canaryItemsFor(a, 'day').map((item) => item.build()),
+    'different units use different seeds',
+  )
+})

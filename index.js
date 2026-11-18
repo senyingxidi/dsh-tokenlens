@@ -27,6 +27,7 @@ import { createAaBaseline } from './lib/aa-baseline.mjs'
 import {
   CANARY_ANCHOR_IDS,
   CANARY_BASE_URLS,
+  ROTATION_UNITS,
   canaryItemsFor,
   canaryRotationInfo,
   canarySetVersionFor,
@@ -110,7 +111,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.31.5'
+export const PLUGIN_VERSION = '1.31.6'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -191,6 +192,8 @@ const DEFAULTS = {
         // v1.16.0: run at this local hour once a day (-1 = use the interval).
         atHour: -1,
         maxRunsPerDay: 1,
+        // v1.31.6: how often the 8 generated tasks change: hour/day/week/month/year.
+        rotationUnit: 'month',
         // Replies per self-consistency item (2-3); other items are asked once.
         samples: 3,
         timeoutMs: 90_000,
@@ -372,6 +375,8 @@ function normalizeProbe(raw) {
         ? value.atHour
         : probe.atHour,
     maxRunsPerDay: Math.min(24, positive(value.maxRunsPerDay, probe.maxRunsPerDay)),
+    // v1.31.6: unknown units fall back to the monthly rotation.
+    rotationUnit: ROTATION_UNITS.includes(value.rotationUnit) ? value.rotationUnit : probe.rotationUnit,
     samples: Math.min(3, Math.max(2, positive(value.samples, probe.samples))),
     timeoutMs: Math.min(300_000, positive(value.timeoutMs, probe.timeoutMs)),
     budgetTokens: Math.min(1_000_000, positive(value.budgetTokens, probe.budgetTokens)),
@@ -1080,6 +1085,7 @@ export function apply(ctx, rawConfig) {
           intervalHours: config.stats.intelligence.probe.intervalHours,
           atHour: config.stats.intelligence.probe.atHour,
           maxRunsPerDay: config.stats.intelligence.probe.maxRunsPerDay,
+          rotationUnit: config.stats.intelligence.probe.rotationUnit,
           runnable: settingsProbe.configured,
           reason: settingsProbe.reason,
         },
@@ -1867,8 +1873,8 @@ export function apply(ctx, rawConfig) {
       reason: plan.reason,
       providerId: plan.providerId,
       modelId: plan.modelId,
-      setVersion: canarySetVersionFor(new Date()),
-      rotation: canaryRotationInfo(new Date()),
+      setVersion: canarySetVersionFor(new Date(), config.stats.intelligence.probe.rotationUnit),
+      rotation: canaryRotationInfo(new Date(), config.stats.intelligence.probe.rotationUnit),
       running: canary.running,
       runsToday: probeRunsToday(),
       maxRunsPerDay: plan.probe.maxRunsPerDay,
@@ -1898,7 +1904,8 @@ export function apply(ctx, rawConfig) {
           : (Array.isArray(last.items) ? last.items : [])
               .filter((item) => item.pass !== true)
               .map((item) => {
-                const definition = canaryItemsFor(new Date()).find((entry) => entry.id === item.id) ?? null
+                const definition =
+                  canaryItemsFor(new Date(), config.stats.intelligence.probe.rotationUnit).find((entry) => entry.id === item.id) ?? null
                 return {
                   id: item.id,
                   detail: typeof item.detail === 'string' ? item.detail : '',
@@ -1992,8 +1999,8 @@ export function apply(ctx, rawConfig) {
       if (typeof relayKey.value !== 'string' || relayKey.value.trim() === '') return { ok: false, reason: 'missing-relay-key' }
       if (typeof officialKey.value !== 'string' || officialKey.value.trim() === '') return { ok: false, reason: 'missing-official-key' }
 
-      const items = canaryItemsFor(new Date()).filter((item) => CANARY_ANCHOR_IDS.includes(item.id))
-      const setVersion = canarySetVersionFor(new Date())
+      const items = canaryItemsFor(new Date(), plan.probe.rotationUnit).filter((item) => CANARY_ANCHOR_IDS.includes(item.id))
+      const setVersion = canarySetVersionFor(new Date(), plan.probe.rotationUnit)
       const options = { items, setVersion, timeoutMs: plan.probe.timeoutMs, budgetTokens: 60_000, samples: 3 }
 
       const relayStarted = Date.now()
@@ -2084,9 +2091,9 @@ export function apply(ctx, rawConfig) {
         if (typeof key.value !== 'string' || key.value.trim() === '') {
           throw new UsageError('missing-key', `no credential resolved for ${plan.providerId}`, { retryable: false })
         }
-        const rotationInfo = canaryRotationInfo(new Date())
+        const rotationInfo = canaryRotationInfo(new Date(), plan.probe.rotationUnit)
         const result = await runCanary({
-          items: canaryItemsFor(new Date()),
+          items: canaryItemsFor(new Date(), plan.probe.rotationUnit),
           setVersion: rotationInfo.version,
           baseURL: plan.baseURL,
           apiKey: key.value,
@@ -2122,7 +2129,7 @@ export function apply(ctx, rawConfig) {
           at: new Date().toISOString(),
           providerId: plan.providerId,
           model: plan.modelId,
-          setVersion: canarySetVersionFor(new Date()),
+          setVersion: canarySetVersionFor(new Date(), plan.probe.rotationUnit),
           score: null,
           error: canary.lastError,
           tokens: 0,
@@ -2752,6 +2759,7 @@ export function apply(ctx, rawConfig) {
             intervalHours: config.stats.intelligence.probe.intervalHours,
             atHour: config.stats.intelligence.probe.atHour,
             maxRunsPerDay: config.stats.intelligence.probe.maxRunsPerDay,
+            rotationUnit: config.stats.intelligence.probe.rotationUnit,
           },
           official: {
             enabled: config.stats.intelligence.official.enabled,
@@ -2781,6 +2789,7 @@ export function apply(ctx, rawConfig) {
             intervalHours: merged.intervalHours,
             atHour: merged.atHour,
             maxRunsPerDay: merged.maxRunsPerDay,
+            rotationUnit: merged.rotationUnit,
           }
           if (next.probe.baseURL !== '' && !/^https?:\/\//i.test(next.probe.baseURL)) {
             throw new UsageError('parse', 'probe.baseURL must start with http:// or https://', { retryable: false })

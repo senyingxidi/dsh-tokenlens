@@ -4,6 +4,25 @@
 
 **版本记录约定**：同一发布日只保留一个章节，标题取当日**最后一个**已发布版本号；当日多次发布的改动合并到该章节，并在标题下注明当日实际发布过的版本号（npm 上仍可安装这些独立版本）。若当日已有发布，后续小改动不再单独增加版本号，而是并入下一篇日志。这样日志按天规整、不出现同日多个小版本。
 
+## 1.31.6 — 2026-11-18
+
+**探针题集轮换周期可配置：时 / 日 / 周 / 月 / 年。**
+
+- `lib/canary.mjs`：`canaryRotationIndex / canarySetVersionFor / canaryItemsFor / canaryRotationInfo` 都接受 `unit` 参数。
+  - `hour` / `day`：自 Unix 纪元起的小时数 / 天数
+  - `week`：以 **UTC 周一 00:00** 为界的 ISO 周序号
+  - `month`：保持历史语义（1970-01 起的月数），版本仍是 `canary-v2-r<index>`，**已有数据不分段**
+  - `year`：UTC 年份
+  - 非月周期的版本号为 `canary-v2-<unit>-<index>`；不同单位用不同种子，题目内容不混淆
+- 配置：`intelligence.json` 的 `probe.rotationUnit`（默认 `month`），随管理页 `intelligenceUpdate` 保存；Host 下发 `probe.rotationUnit`，`probeStatus.rotation` 增加 `unit` 与对应的 `nextRotationAt`。
+- 设置页「金丝雀探针」新增「轮换周期」下拉（每小时/每天/每周/每月/每年），改动即自动保存。
+- 探针行徽标按实际周期显示剩余时间：天 / 小时 / 分钟（小时级轮换不会再显示「1 天后换题」）。
+- 换题时曲线仍在版本变化处断开（v1.31.4 的行为不变），旧点保留。
+
+### 测试
+
+- 467 → 469：五种单位的序号/版本/下次换题边界、小时轮换的种子确定性、配置归一化与持久化、设置页下拉渲染。
+
 ## 1.31.5 — 2026-11-18
 
 - **修复 v1.31.4 引入的崩溃**：探针行把 `lastRun` 回退到 `recent` 里的记录时，那条记录没有 `items` 数组，而失败题摘要仍按 `last.items.filter(...)` 读取，整张用量详情报错「Cannot read properties of undefined (reading 'filter')」。

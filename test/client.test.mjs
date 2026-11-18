@@ -8428,6 +8428,10 @@ test('the 模型能力监测 tab saves the AA key and probe target (v1.11.0, own
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-section'] === 'aa'), 'the baseline section renders')
     // v1.31.2: the official endpoint has its own settings section.
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-section'] === 'official'), 'the official section renders')
+    // v1.31.6: the rotation period is a dropdown with all five units.
+    const rotation = findElement(tree, (element) => element.props?.['data-intel-field'] === 'rotationUnit')
+    assert.ok(rotation, 'the rotation dropdown renders')
+    assert.equal(findAll(rotation, (element) => element.type === 'option').length, 5, 'hour/day/week/month/year')
     for (const fieldName of ['officialBaseURL', 'officialModelId', 'officialApiKey']) {
       assert.ok(findElement(tree, (element) => element.props?.['data-intel-field'] === fieldName), `${fieldName} renders`)
     }

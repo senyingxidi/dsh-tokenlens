@@ -320,6 +320,15 @@ window.__ModuleLoader__.load({
       intelProbeHint: '固定锚题 + 每月轮换参数化题，程序判分；同轮次内分数可跨天比较',
       intelProbeRotation: '轮次 r{n}',
       intelProbeRotationDays: '轮次 r{n} · {days} 天后换题',
+      intelProbeRotationHours: '轮次 r{n} · {hours} 小时后换题',
+      intelProbeRotationMinutes: '轮次 r{n} · {minutes} 分钟后换题',
+      intelProbeRotationNow: '轮次 r{n} · 即将换题',
+      intelSettingsRotation: '轮换周期',
+      intelRotationHour: '每小时',
+      intelRotationDay: '每天',
+      intelRotationWeek: '每周',
+      intelRotationMonth: '每月',
+      intelRotationYear: '每年',
       intelProbeRotationHint: '题集版本 {version}：4 道固定锚题 + 8 道按月换参数的题，换题后曲线自动分段',
       intelProbeError: '无法启动：{error}',
       intelSettingsTitle: '模型能力监测',
@@ -786,6 +795,15 @@ window.__ModuleLoader__.load({
       intelProbeHint: 'Fixed anchors + monthly regenerated tasks, code-graded; scores compare within one rotation',
       intelProbeRotation: 'run {n}',
       intelProbeRotationDays: 'run {n} · rotates in {days}d',
+      intelProbeRotationHours: 'run {n} · rotates in {hours}h',
+      intelProbeRotationMinutes: 'run {n} · rotates in {minutes}m',
+      intelProbeRotationNow: 'run {n} · rotating now',
+      intelSettingsRotation: 'Rotation period',
+      intelRotationHour: 'Hourly',
+      intelRotationDay: 'Daily',
+      intelRotationWeek: 'Weekly',
+      intelRotationMonth: 'Monthly',
+      intelRotationYear: 'Yearly',
       intelProbeRotationHint: 'Set {version}: 4 fixed anchors + 8 tasks regenerated monthly; the curve splits on rotation',
       intelProbeError: 'Could not start: {error}',
       intelSettingsTitle: 'Model capability monitoring',
@@ -2244,6 +2262,10 @@ window.__ModuleLoader__.load({
                     }
                   : null,
               maxRunsPerDay: Number.isFinite(probeRaw.maxRunsPerDay) ? probeRaw.maxRunsPerDay : 1,
+              // v1.31.6: the task-rotation unit (hour/day/week/month/year).
+              rotationUnit: ['hour', 'day', 'week', 'month', 'year'].includes(probeRaw.rotationUnit)
+                ? probeRaw.rotationUnit
+                : 'month',
               lastRun: runOf(probeRaw.lastRun),
               recent: Array.isArray(probeRaw.recent)
                 ? probeRaw.recent
@@ -2796,6 +2818,7 @@ window.__ModuleLoader__.load({
             intervalHours: 24,
             atHour: -1,
             maxRunsPerDay: 1,
+            rotationUnit: 'month',
           },
           official: { enabled: false, baseURL: '', modelId: '', apiKey: '' },
         },
@@ -3381,6 +3404,7 @@ window.__ModuleLoader__.load({
                       intervalHours: intel.probe.intervalHours,
                       atHour: intel.probe.atHour,
                       maxRunsPerDay: intel.probe.maxRunsPerDay,
+                      rotationUnit: intel.probe.rotationUnit ?? 'month',
                     },
                     official: {
                       enabled: intel.official.enabled,
@@ -3450,6 +3474,7 @@ window.__ModuleLoader__.load({
                   intervalHours: intel.probe.intervalHours,
                   atHour: intel.probe.atHour,
                   maxRunsPerDay: intel.probe.maxRunsPerDay,
+                  rotationUnit: intel.probe.rotationUnit ?? 'month',
                 },
                 official: {
                   enabled: intel.official.enabled,
@@ -9006,6 +9031,9 @@ window.__ModuleLoader__.load({
           ? Math.max(-1, Math.min(23, Math.trunc(Number(source.atHour))))
           : -1,
         maxRunsPerDay: Number(source.maxRunsPerDay) || 1,
+        rotationUnit: ['hour', 'day', 'week', 'month', 'year'].includes(source.rotationUnit)
+          ? source.rotationUnit
+          : 'month',
       })
       // The official key is only sent when the user typed a new one; an empty
       // field means "keep the stored key", exactly like the AA key.
@@ -9184,6 +9212,33 @@ window.__ModuleLoader__.load({
             String(probe.maxRunsPerDay ?? 1),
             (value) => setProbe('maxRunsPerDay', value),
             { numeric: true },
+          ),
+          // v1.31.6: how often the 8 generated tasks are re-seeded.
+          h(
+            'label',
+            { key: 'rotation', className: 'dsh-tokenlens-field' },
+            h('span', { className: 'dsh-tokenlens-field-label' }, t('intelSettingsRotation')),
+            h(
+              'select',
+              {
+                className: 'dsh-tokenlens-input',
+                'data-intel-field': 'rotationUnit',
+                disabled: busy,
+                value: probe.rotationUnit ?? 'month',
+                onChange: (event) => {
+                  const value = event?.target?.value ?? 'month'
+                  setProbe('rotationUnit', value)
+                  saveWith({ ...probe, rotationUnit: value })
+                },
+              },
+              [
+                ['hour', t('intelRotationHour')],
+                ['day', t('intelRotationDay')],
+                ['week', t('intelRotationWeek')],
+                ['month', t('intelRotationMonth')],
+                ['year', t('intelRotationYear')],
+              ].map(([value, label]) => h('option', { key: value, value }, label)),
+            ),
           ),
         ),
         probeStatus === null
@@ -11291,16 +11346,24 @@ window.__ModuleLoader__.load({
       // v1.30.0: the set rotates monthly (4 anchors stay fixed), so the row says
       // which rotation the score belongs to and when the next one starts.
       const rotationIndex = probe.rotation?.index ?? null
-      const rotationDays =
+      // v1.31.6: the remaining time is shown in the unit that actually fits —
+      // an hourly rotation must not read "1 天后换题".
+      const rotationMs =
         probe.rotation?.nextRotationAt !== undefined && probe.rotation?.nextRotationAt !== ''
-          ? Math.max(0, Math.ceil((Date.parse(probe.rotation.nextRotationAt) - Date.now()) / 86_400_000))
+          ? Date.parse(probe.rotation.nextRotationAt) - Date.now()
           : null
       const rotationText =
         rotationIndex === null || Number.isNaN(rotationIndex)
           ? ''
-          : rotationDays === null
+          : rotationMs === null || Number.isNaN(rotationMs)
             ? t('intelProbeRotation', { n: rotationIndex })
-            : t('intelProbeRotationDays', { n: rotationIndex, days: rotationDays })
+            : rotationMs <= 0
+              ? t('intelProbeRotationNow', { n: rotationIndex })
+              : rotationMs >= 86_400_000
+                ? t('intelProbeRotationDays', { n: rotationIndex, days: Math.ceil(rotationMs / 86_400_000) })
+                : rotationMs >= 3_600_000
+                  ? t('intelProbeRotationHours', { n: rotationIndex, hours: Math.max(1, Math.round(rotationMs / 3_600_000)) })
+                  : t('intelProbeRotationMinutes', { n: rotationIndex, minutes: Math.max(1, Math.ceil(rotationMs / 60_000)) })
       const scoreText =
         last === null
           ? probe.foreignProvider !== ''
