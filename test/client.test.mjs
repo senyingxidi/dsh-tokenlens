@@ -8432,6 +8432,21 @@ test('the 模型能力监测 tab saves the AA key and probe target (v1.11.0, own
     const rotation = findElement(tree, (element) => element.props?.['data-intel-field'] === 'rotationUnit')
     assert.ok(rotation, 'the rotation dropdown renders')
     assert.equal(findAll(rotation, (element) => element.type === 'option').length, 5, 'hour/day/week/month/year')
+    // v1.31.7: the chosen unit must survive the save round-trip (the settings
+    // payload used to drop it, so the dropdown snapped back to 每月).
+    assert.equal(rotation.props.value, 'month', 'the default rotation is monthly')
+    rotation.props.onChange({ target: { value: 'day' } })
+    await settle()
+    tree = renderDialog(plugin)
+    const rotationAfter = findElement(tree, (element) => element.props?.['data-intel-field'] === 'rotationUnit')
+    assert.equal(rotationAfter.props.value, 'day', 'the choice is not reset by the answered payload')
+    assert.ok(
+      [...plugin.calls]
+        .reverse()
+        .map((entry) => entry.payload)
+        .find((payload) => payload.action === 'intelligenceUpdate' && payload.intelligence?.probe?.rotationUnit === 'day'),
+      'the rotation unit is sent to the Host',
+    )
     for (const fieldName of ['officialBaseURL', 'officialModelId', 'officialApiKey']) {
       assert.ok(findElement(tree, (element) => element.props?.['data-intel-field'] === fieldName), `${fieldName} renders`)
     }

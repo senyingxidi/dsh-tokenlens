@@ -1834,6 +1834,11 @@ window.__ModuleLoader__.load({
           intervalHours: num(probe.intervalHours, 24),
           atHour: num(probe.atHour, -1),
           maxRunsPerDay: num(probe.maxRunsPerDay, 1),
+          // v1.31.7: the rotation unit must survive the settings payload round-trip,
+          // otherwise the page rebuilds the draft from "month" after every save.
+          rotationUnit: ['hour', 'day', 'week', 'month', 'year'].includes(probe.rotationUnit)
+            ? probe.rotationUnit
+            : 'month',
           runnable: probe.runnable === true,
           reason: stringOrEmpty(probe.reason),
         },
