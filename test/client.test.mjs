@@ -2932,6 +2932,9 @@ test('the card shows the zero-cost channel fingerprint and its spot-check list (
     const detail = findElement(tree, (element) => element.props?.['data-intel-fp-changes'] === '1')
     assert.ok(detail, 'the change list renders under the row')
     assert.match(textOf(detail), /变化：模型 deepseek-v4\.1-flash → qwen-max/)
+    // v1.31.9: an empty spot-check list never opens an empty panel.
+    const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+    assert.match(source, /const spotOpen = state\.fpSpotOpen === true && spot\.length > 0/)
     // The spot-check list is local-only: opening it shows the failed prompt.
     findElement(tree, (element) => element.props?.['data-intel-fp-spot'] === 'true').props.onClick()
     tree = renderDialog(plugin)

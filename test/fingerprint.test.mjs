@@ -109,7 +109,35 @@ test('comparison reports drift on model, fingerprint and tokenizer (v1.31.0)', (
   const result = compareFingerprint(moved, base)
   assert.equal(result.status, 'drift')
   const keys = result.changes.map((change) => change.key).sort()
-  assert.deepEqual(keys, ['model', 'request-id', 'server', 'system_fingerprint', 'tokenizer'])
+  // v1.31.9: per-call request ids and CDN `server` values no longer count as drift.
+  assert.deepEqual(keys, ['model', 'system_fingerprint', 'tokenizer'])
+})
+
+test('a different request id or CDN server alone is not drift (v1.31.9)', () => {
+  const base = {
+    models: { ok: true, hasModel: true },
+    oneToken: {
+      ok: true,
+      model: 'deepseek-v4.1-flash',
+      systemFingerprint: 'fp_123',
+      promptTokens: 7,
+      headers: { server: 'nginx', 'x-request-id': '49cf0c82' },
+    },
+  }
+  const next = {
+    models: { ok: true, hasModel: true },
+    oneToken: {
+      ok: true,
+      model: 'deepseek-v4.1-flash',
+      systemFingerprint: 'fp_123',
+      promptTokens: 7,
+      // A random per-call id and another CDN edge: identity is unchanged.
+      headers: { server: 'cloudflare', 'x-request-id': 'e4396009' },
+    },
+  }
+  const result = compareFingerprint(next, base)
+  assert.equal(result.status, 'match')
+  assert.deepEqual(result.changes, [])
 })
 
 test('the first sample becomes the baseline and totals accumulate (v1.31.0)', () => {

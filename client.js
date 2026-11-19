@@ -11330,13 +11330,16 @@ window.__ModuleLoader__.load({
               }),
             )
           : null
-      if (changeDetail === null && (state.fpSpotOpen !== true || spot.length === 0)) return row
+      // v1.31.9: an empty spot-check list must not render an empty panel (it used
+      // to appear below the drift line with only a 关闭 button).
+      const spotOpen = state.fpSpotOpen === true && spot.length > 0
+      if (changeDetail === null && !spotOpen) return row
       return h(
         'div',
         { key: 'fp-wrap', className: 'dsh-tokenlens-intel-fp-wrap' },
         row,
         changeDetail,
-        h(
+        spotOpen ? h(
           'div',
           { key: 'spot-panel', className: 'dsh-tokenlens-intel-fp-spot', 'data-intel-fp-spot-panel': 'true' },
           h('div', { key: 'title', className: 'dsh-tokenlens-intel-fp-spot-title' }, t('intelFpSpotTitle')),
@@ -11376,7 +11379,7 @@ window.__ModuleLoader__.load({
             },
             t('intelFpSpotClose'),
           ),
-        ),
+        ) : null,
       )
     }
 
