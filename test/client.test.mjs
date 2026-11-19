@@ -2697,6 +2697,14 @@ test('the model health card renders the score, level, AA reference and signals (
     assert.ok(findElement(tree, (element) => element.props?.className?.includes('dsh-tokenlens-intel-svg')))
     const score = findElement(tree, (element) => element.props?.['data-intel-score'] === '58')
     assert.ok(score, 'the active model score drives the summary')
+    // v1.32.1: the verdict and the level chip must be TRANSLATED text, never a
+    // raw i18n key (the dynamic `intelVerdict${suffix}` lookup was once purged).
+    const verdict = findElement(tree, (element) => element.props?.['data-intel-verdict'] !== undefined)
+    assert.ok(verdict, 'the verdict renders')
+    assert.doesNotMatch(textOf(verdict), /intelVerdict/, 'no raw i18n key leaks into the verdict')
+    assert.match(textOf(verdict), /未见降智|待观察|行为偏低|数据不足/, 'the verdict is localized')
+    const level = findElement(tree, (element) => element.props?.['data-intel-level'] !== undefined && element.type === 'span')
+    assert.doesNotMatch(textOf(level), /intelLevel/, 'no raw i18n key leaks into the level chip')
   } finally {
     plugin.dispose()
   }
