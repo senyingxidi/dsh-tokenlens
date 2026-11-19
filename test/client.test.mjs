@@ -2928,6 +2928,10 @@ test('the card shows the zero-cost channel fingerprint and its spot-check list (
     assert.ok(row, 'the channel-check row renders with its drift state')
     assert.match(textOf(row), /通道校验/)
     assert.match(textOf(row), /指纹变化/)
+    // v1.31.8: the drift lists WHAT changed, with old → new values.
+    const detail = findElement(tree, (element) => element.props?.['data-intel-fp-changes'] === '1')
+    assert.ok(detail, 'the change list renders under the row')
+    assert.match(textOf(detail), /变化：模型 deepseek-v4\.1-flash → qwen-max/)
     // The spot-check list is local-only: opening it shows the failed prompt.
     findElement(tree, (element) => element.props?.['data-intel-fp-spot'] === 'true').props.onClick()
     tree = renderDialog(plugin)

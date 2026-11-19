@@ -310,6 +310,15 @@ window.__ModuleLoader__.load({
       intelFpRun: '核对一次',
       intelFpCost: '累计 {n} token',
       intelFpChanges: '变化项：{items}',
+      intelFpChangesLine: '变化：{items}',
+      intelFpChangeItem: '{key} {from} → {to}',
+      intelFpKeyModel: '模型',
+      intelFpKeyFingerprint: '系统指纹',
+      intelFpKeyTokenizer: '分词器',
+      intelFpKeyServer: '服务器',
+      intelFpKeyRequestId: '请求 ID',
+      intelFpKeyModels: '模型列表',
+      intelFpKeyOneToken: '单 token 请求',
       intelFpSpot: '抽查清单',
       intelFpSpotTitle: '抽查清单（复制到官方 chat 核对，0 token）',
       intelFpSpotEmpty: '最近一次探针没有失败题',
@@ -785,6 +794,15 @@ window.__ModuleLoader__.load({
       intelFpRun: 'Check now',
       intelFpCost: '{n} tokens total',
       intelFpChanges: 'Changed: {items}',
+      intelFpChangesLine: 'Changed: {items}',
+      intelFpChangeItem: '{key} {from} → {to}',
+      intelFpKeyModel: 'model',
+      intelFpKeyFingerprint: 'system fingerprint',
+      intelFpKeyTokenizer: 'tokenizer',
+      intelFpKeyServer: 'server',
+      intelFpKeyRequestId: 'request id',
+      intelFpKeyModels: 'model list',
+      intelFpKeyOneToken: 'one-token call',
       intelFpSpot: 'Spot-check list',
       intelFpSpotTitle: 'Spot-check list (paste into the official chat, 0 tokens)',
       intelFpSpotEmpty: 'The last probe had no failed tasks',
@@ -4625,6 +4643,7 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-fp-state.is-unknown{color:var(--dsw-alias-label-tertiary)}
 .dsh-tokenlens-intel-fp-meta{color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}
 .dsh-tokenlens-intel-fp-wrap{display:flex;flex-direction:column;gap:6px}
+.dsh-tokenlens-intel-fp-detail{font-size:10px;line-height:1.5;color:#d05545;overflow-wrap:anywhere}
 .dsh-tokenlens-intel-fp-spot{display:flex;flex-direction:column;gap:8px;border:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24));border-radius:8px;padding:8px;min-width:0}
 .dsh-tokenlens-intel-fp-spot-title{font-size:11px;color:var(--dsw-alias-label-tertiary)}
 .dsh-tokenlens-intel-fp-item{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -11274,11 +11293,49 @@ window.__ModuleLoader__.load({
             ),
         h('a', { key: 'chat', className: 'dsh-tokenlens-link-button', href: 'https://chat.deepseek.com', target: '_blank', rel: 'noreferrer noopener' }, t('intelFpSpotOpen')),
       )
-      if (state.fpSpotOpen !== true || spot.length === 0) return row
+      // v1.31.8: "指纹变化" must say WHAT changed — list each field with its old
+      // and new value right under the row (no hover digging needed).
+      const changeKeyLabel = (key) => {
+        const labels = {
+          model: 'intelFpKeyModel',
+          system_fingerprint: 'intelFpKeyFingerprint',
+          tokenizer: 'intelFpKeyTokenizer',
+          server: 'intelFpKeyServer',
+          'request-id': 'intelFpKeyRequestId',
+          models: 'intelFpKeyModels',
+          'model-listed': 'intelFpKeyModels',
+          'one-token': 'intelFpKeyOneToken',
+        }
+        return labels[key] === undefined ? key : t(labels[key])
+      }
+      const changeDetail =
+        status === 'drift' && fingerprint.changes.length > 0
+          ? h(
+              'div',
+              {
+                key: 'fp-detail',
+                className: 'dsh-tokenlens-intel-fp-detail',
+                'data-intel-fp-changes': String(fingerprint.changes.length),
+              },
+              t('intelFpChangesLine', {
+                items: fingerprint.changes
+                  .map((change) =>
+                    t('intelFpChangeItem', {
+                      key: changeKeyLabel(change.key),
+                      from: change.from === '' ? '—' : change.from,
+                      to: change.to === '' ? '—' : change.to,
+                    }),
+                  )
+                  .join(' · '),
+              }),
+            )
+          : null
+      if (changeDetail === null && (state.fpSpotOpen !== true || spot.length === 0)) return row
       return h(
         'div',
         { key: 'fp-wrap', className: 'dsh-tokenlens-intel-fp-wrap' },
         row,
+        changeDetail,
         h(
           'div',
           { key: 'spot-panel', className: 'dsh-tokenlens-intel-fp-spot', 'data-intel-fp-spot-panel': 'true' },

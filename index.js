@@ -111,7 +111,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.31.7'
+export const PLUGIN_VERSION = '1.31.8'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -2057,14 +2057,22 @@ export function apply(ctx, rawConfig) {
     const modelId = lastRun?.model ?? ''
     const stored = providerId === '' ? null : fingerprintOf(fingerprints, providerId, modelId)
     const last = fingerprintState.last
+    // v1.31.8: after a Host restart the in-memory comparison is gone, so derive it
+    // again from the stored baseline + latest sample. Drift must survive a restart
+    // (and carry the exact field changes the card shows).
+    const storedLatest = stored?.recent?.[stored.recent.length - 1] ?? null
+    const derived =
+      last === null && stored !== null && stored.baseline !== null && storedLatest !== null
+        ? compareFingerprint(storedLatest, stored.baseline)
+        : null
     return {
       enabled: true,
       version: FINGERPRINT_VERSION,
       running: fingerprintState.running,
       providerId,
       modelId,
-      status: last?.outcome?.status ?? (stored?.baseline === null || stored === null ? 'unknown' : 'match'),
-      changes: last?.outcome?.changes ?? [],
+      status: last?.outcome?.status ?? derived?.status ?? (stored?.baseline === null || stored === null ? 'unknown' : 'match'),
+      changes: last?.outcome?.changes ?? derived?.changes ?? [],
       last: last?.entry ?? stored?.recent?.[stored.recent.length - 1] ?? null,
       baseline: stored?.baseline ?? null,
       recent: stored?.recent ?? [],
