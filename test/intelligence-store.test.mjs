@@ -27,12 +27,12 @@ test('the store round-trips and never keeps an unknown field', () => {
     const written = saveIntelligenceStore(file, {
       aaApiKey: '  sk-aa  ',
       secretExtra: 'leak',
-      probe: { enabled: true, providerId: ' deepseek ', modelId: 'm', baseURL: 'https://x/v1', intervalHours: 0, maxRunsPerDay: 999 },
+      official: { enabled: true, baseURL: ' https://api.deepseek.com/v1 ', modelId: ' m ' },
     })
     assert.equal(written.aaApiKey, 'sk-aa')
     assert.equal('secretExtra' in written, false)
-    assert.equal(written.probe.intervalHours, 24, 'a zero interval falls back')
-    assert.equal(written.probe.maxRunsPerDay, 24, 'the daily cap is clamped')
+    assert.equal(written.official.baseURL, 'https://api.deepseek.com/v1', 'the endpoint is trimmed')
+    assert.equal(written.official.modelId, 'm')
     const loaded = loadIntelligenceStore(file)
     assert.deepEqual(loaded, written)
   } finally {
@@ -52,15 +52,13 @@ test('a corrupt store reads as null instead of wiping the profile settings', () 
   }
 })
 
-test('sanitize clamps the key length and the numeric ranges', () => {
-  const value = sanitizeIntelligenceStore({
-    aaApiKey: 'k'.repeat(500),
-    probe: { intervalHours: 100_000, maxRunsPerDay: -1 },
-  })
+test('sanitize clamps the key length and drops unknown blocks', () => {
+  const value = sanitizeIntelligenceStore({ aaApiKey: 'k'.repeat(500) })
   assert.equal(value.aaApiKey.length, 200)
-  assert.equal(value.probe.intervalHours, 24 * 30)
-  assert.equal(value.probe.maxRunsPerDay, 1)
-  assert.equal(sanitizeIntelligenceStore({ probe: { atHour: 30 } }).probe.atHour, -1)
-  assert.equal(sanitizeIntelligenceStore({ probe: { atHour: 6 } }).probe.atHour, 6)
-  assert.deepEqual(emptyIntelligenceStore().probe.enabled, false)
+  assert.equal('probe' in value, false, 'the removed canary-probe block is not persisted')
+  assert.deepEqual(emptyIntelligenceStore(), {
+    version: 1,
+    aaApiKey: '',
+    official: { enabled: false, baseURL: '', modelId: '', apiKey: '' },
+  })
 })

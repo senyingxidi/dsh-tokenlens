@@ -24,16 +24,9 @@ import { DEFAULT_KEY_REF, dshHomeOf, resolveApiKey } from './lib/key-source.mjs'
 import { createUsageStats } from './lib/usage-stats.mjs'
 import { buildIntelligence } from './lib/intelligence.mjs'
 import { createAaBaseline } from './lib/aa-baseline.mjs'
-import {
-  CANARY_ANCHOR_IDS,
-  CANARY_BASE_URLS,
-  ROTATION_UNITS,
-  canaryItemsFor,
-  canaryRotationInfo,
-  canarySetVersionFor,
-  runCanary,
-} from './lib/canary.mjs'
-import { appendCanaryRun, defaultCanaryFile, loadCanaryRuns, normalizeRun } from './lib/canary-store.mjs'
+// v1.32.0: the canary PROBE was removed. `lib/canary.mjs` stays because the
+// on-demand 官方对照 still needs the same graded task set.
+import { CANARY_ANCHOR_IDS, CANARY_BASE_URLS, canaryItemsFor, canarySetVersionFor, runCanary } from './lib/canary.mjs'
 import { defaultIntelligenceFile, loadIntelligenceStore, saveIntelligenceStore } from './lib/intelligence-store.mjs'
 import { FINGERPRINT_VERSION, collectFingerprint, compareFingerprint } from './lib/fingerprint.mjs'
 import { pairRecord } from './lib/official.mjs'
@@ -96,8 +89,7 @@ export const ACTIONS = [
   'customProviderDelete',
   'updateCheck',
   // v1.9.0: manual "measure now" for the canary probe.
-  'probeRun',
-  // v1.11.0: the management page's AI-settings save (AA key + probe target).
+  // v1.11.0: the management page's AI-settings save (AA key + official target).
   'intelligenceUpdate',
 ]
 
@@ -111,7 +103,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.31.9'
+export const PLUGIN_VERSION = '1.32.0'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -176,29 +168,6 @@ const DEFAULTS = {
       apiKey: '',
       apiKeyRef: 'AA_API_KEY',
       maxModels: 4,
-      // v1.9.0: the canary probe. OFF by default because it spends the user's
-      // tokens; enabling it is an explicit opt-in through the profile config.
-      probe: {
-        enabled: false,
-        // v1.12.0: 'follow' tests whatever model the conversation is using;
-        // 'fixed' pins the two ids below.
-        mode: 'follow',
-        providerId: '',
-        modelId: '',
-        baseURL: '',
-        apiKey: '',
-        apiKeyRef: '',
-        intervalHours: 24,
-        // v1.16.0: run at this local hour once a day (-1 = use the interval).
-        atHour: -1,
-        maxRunsPerDay: 1,
-        // v1.31.6: how often the 8 generated tasks change: hour/day/week/month/year.
-        rotationUnit: 'month',
-        // Replies per self-consistency item (2-3); other items are asked once.
-        samples: 3,
-        timeoutMs: 90_000,
-        budgetTokens: 120_000,
-      },
       // v1.31.2: the official endpoint used by the "official comparison" run.
       // OFF by default: it spends tokens and needs a separate official key.
       official: {
@@ -322,7 +291,6 @@ export function normalize(raw) {
         maxModels: Number.isSafeInteger(intelligenceRaw.maxModels) && intelligenceRaw.maxModels > 0
           ? Math.min(8, intelligenceRaw.maxModels)
           : DEFAULTS.stats.intelligence.maxModels,
-        probe: normalizeProbe(intelligenceRaw.probe),
         official: normalizeOfficial(intelligenceRaw.official),
       },
     },
@@ -346,40 +314,6 @@ function normalizeOfficial(raw) {
     modelId: text(value.modelId, official.modelId),
     apiKey: text(value.apiKey, official.apiKey),
     apiKeyRef: text(value.apiKeyRef, official.apiKeyRef) || official.apiKeyRef,
-  }
-}
-
-/**
- * The canary probe config (v1.9.0).
- *
- * Every field is optional. Empty `providerId` / `modelId` mean "the busiest
- * local model"; empty `baseURL` falls back to the known inference host for that
- * provider; empty key fields reuse the provider's own credential reference.
- */
-function normalizeProbe(raw) {
-  const value = raw !== null && typeof raw === 'object' ? raw : {}
-  const probe = DEFAULTS.stats.intelligence.probe
-  const text = (input, fallback) => (typeof input === 'string' ? input.trim() : fallback)
-  const positive = (input, fallback) => (Number.isSafeInteger(input) && input > 0 ? input : fallback)
-  return {
-    enabled: value.enabled === true,
-    mode: value.mode === 'fixed' ? 'fixed' : 'follow',
-    providerId: text(value.providerId, probe.providerId),
-    modelId: text(value.modelId, probe.modelId),
-    baseURL: text(value.baseURL, probe.baseURL),
-    apiKey: text(value.apiKey, probe.apiKey),
-    apiKeyRef: text(value.apiKeyRef, probe.apiKeyRef),
-    intervalHours: Math.min(24 * 30, positive(value.intervalHours, probe.intervalHours)),
-    atHour:
-      Number.isSafeInteger(value.atHour) && value.atHour >= -1 && value.atHour <= 23
-        ? value.atHour
-        : probe.atHour,
-    maxRunsPerDay: Math.min(24, positive(value.maxRunsPerDay, probe.maxRunsPerDay)),
-    // v1.31.6: unknown units fall back to the monthly rotation.
-    rotationUnit: ROTATION_UNITS.includes(value.rotationUnit) ? value.rotationUnit : probe.rotationUnit,
-    samples: Math.min(3, Math.max(2, positive(value.samples, probe.samples))),
-    timeoutMs: Math.min(300_000, positive(value.timeoutMs, probe.timeoutMs)),
-    budgetTokens: Math.min(1_000_000, positive(value.budgetTokens, probe.budgetTokens)),
   }
 }
 
@@ -1048,11 +982,9 @@ export function apply(ctx, rawConfig) {
       }
     })
 
-    // v1.12.1: resolve the follow target from the last statistics answer when
-    // the browser has not reported a route yet, so the settings page shows what
-    // would actually be probed instead of "— / —".
-    const probeStats = statsService !== null && typeof statsService.peek === 'function' ? statsService.peek() : null
-    const settingsProbe = probePlan(probeStats)
+    // v1.32.0: the relay route used by 官方对照 (the canary probe was removed).
+    const relayStats = statsService !== null && typeof statsService.peek === 'function' ? statsService.peek() : null
+    const relay = relayTarget(relayStats)
 
     return {
       ok: true,
@@ -1073,22 +1005,6 @@ export function apply(ctx, rawConfig) {
         aaConfigured: aaBaseline.hasKey(),
         aaKeyRef: config.stats.intelligence.apiKeyRef,
         baseline: aaBaseline.status(),
-        probe: {
-          enabled: config.stats.intelligence.probe.enabled,
-          mode: config.stats.intelligence.probe.mode,
-          // The resolved follow target, so the settings page can show what
-          // "跟随对话中的模型" currently means without guessing.
-          target: { providerId: settingsProbe.providerId, modelId: settingsProbe.modelId },
-          providerId: config.stats.intelligence.probe.providerId,
-          modelId: config.stats.intelligence.probe.modelId,
-          baseURL: config.stats.intelligence.probe.baseURL,
-          intervalHours: config.stats.intelligence.probe.intervalHours,
-          atHour: config.stats.intelligence.probe.atHour,
-          maxRunsPerDay: config.stats.intelligence.probe.maxRunsPerDay,
-          rotationUnit: config.stats.intelligence.probe.rotationUnit,
-          runnable: settingsProbe.configured,
-          reason: settingsProbe.reason,
-        },
         official: {
           enabled: config.stats.intelligence.official.enabled,
           baseURL: config.stats.intelligence.official.baseURL,
@@ -1096,12 +1012,12 @@ export function apply(ctx, rawConfig) {
           hasKey: config.stats.intelligence.official.apiKey !== '',
           keyRef: config.stats.intelligence.official.apiKeyRef,
           // The official run only needs its own key and endpoint; the relay side
-          // comes from the probe plan, which the card already resolves.
+          // is resolved from the conversation route when the run starts.
           runnable:
             config.stats.intelligence.official.baseURL !== '' &&
             config.stats.intelligence.official.modelId !== '' &&
             (config.stats.intelligence.official.apiKey !== '' || config.stats.intelligence.official.apiKeyRef !== ''),
-          last: latestPairFor(pairs, settingsProbe.providerId, settingsProbe.modelId) ?? null,
+          last: latestPairFor(pairs, relay.providerId, relay.modelId) ?? null,
         },
       },
     }
@@ -1675,21 +1591,12 @@ export function apply(ctx, rawConfig) {
    * must never travel back to the browser.
    */
   const intelligenceFile = defaultIntelligenceFile(statsHome)
-  let intelligenceStore = loadIntelligenceStore(intelligenceFile) ?? {
-    aaApiKey: '',
-    probe: {},
-  }
+  let intelligenceStore = loadIntelligenceStore(intelligenceFile) ?? { aaApiKey: '' }
   if (typeof intelligenceStore.aaApiKey === 'string' && intelligenceStore.aaApiKey !== '') {
     config.stats.intelligence.apiKey = intelligenceStore.aaApiKey
   }
   // Only a file that actually exists overrides the profile config: a missing
   // store leaves every profile value in place.
-  if (intelligenceStore.probe !== null && typeof intelligenceStore.probe === 'object') {
-    config.stats.intelligence.probe = normalizeProbe({
-      ...config.stats.intelligence.probe,
-      ...intelligenceStore.probe,
-    })
-  }
   if (intelligenceStore.official !== null && typeof intelligenceStore.official === 'object') {
     config.stats.intelligence.official = normalizeOfficial({
       ...config.stats.intelligence.official,
@@ -1703,23 +1610,6 @@ export function apply(ctx, rawConfig) {
     env: process.env,
     log: { warn: (message) => log('warn', message) },
   })
-
-  /**
-   * The canary probe runtime (v1.9.0): on-disk history plus one in-flight run.
-   *
-   * A probe spends the user's tokens, so nothing runs unless the config opts in
-   * and the endpoint/model/credential all resolve. The scheduler is lazy: it is
-   * consulted when the dialog asks for statistics, not on a timer of its own.
-   */
-  const canaryFile = defaultCanaryFile(statsHome)
-  const canary = {
-    file: canaryFile,
-    runs: loadCanaryRuns(canaryFile, 60),
-    running: false,
-    pending: null,
-    lastError: null,
-    lastAttemptAt: 0,
-  }
 
   /**
    * The zero-cost channel fingerprint (v1.31.0): `/models`, an invalid request
@@ -1745,26 +1635,15 @@ export function apply(ctx, rawConfig) {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
   }
 
-  /** Successful runs recorded on the local day `now` falls in. */
-  function probeRunsToday(now = Date.now()) {
-    const today = localDayOf(new Date(now).toISOString())
-    return canary.runs.filter((run) => run.score !== null && localDayOf(run.at) === today).length
-  }
-
   /**
-   * Which endpoint/model/credential the probe would use, and why it cannot.
+   * The relay route 官方对照 compares against (v1.32.0).
    *
-   * v1.12.0: the default is `mode: 'follow'` — probe whatever route the
-   * conversation is actually on, which is also the only target worth checking
-   * for "货不对板". The browser reports the provider and the selected model; the
-   * DSH model-settings profile supplies that route's inference base URL and its
-   * credential reference, so following needs no manual endpoint either.
-   *
-   * `mode: 'fixed'` pins `probe.providerId` / `probe.modelId` instead.
+   * The canary probe used to provide this: whatever route the conversation is
+   * actually on, resolved to its DSH inference base URL and credential reference.
+   * The comparison still needs exactly that, so the resolution lives on without
+   * the probe scheduler, storage or score.
    */
-  function probePlan(stats) {
-    const probe = config.stats.intelligence.probe
-    const mode = probe.mode === 'fixed' ? 'fixed' : 'follow'
+  function relayTarget(stats) {
     const models = Array.isArray(stats?.models) ? stats.models : []
     const first = models.find((row) => typeof row?.key === 'string' && row.key.includes('/')) ?? null
     const firstProvider = first === null ? '' : first.key.slice(0, first.key.indexOf('/'))
@@ -1772,176 +1651,47 @@ export function apply(ctx, rawConfig) {
     const clientModel =
       state.selectedModels.get(canonicalProviderId(clientProvider)) ??
       (typeof state.client?.modelId === 'string' ? state.client.modelId : '')
-    let providerId = ''
-    let modelId = ''
-    if (mode === 'fixed') {
-      providerId = probe.providerId
-      modelId = probe.modelId
-    } else if (clientProvider !== '') {
-      providerId = clientProvider
-      modelId = clientModel
-    } else {
-      providerId = probe.providerId !== '' ? probe.providerId : firstProvider
-      // No conversation route reported yet: fall back to the pinned ids so an
-      // explicitly configured probe still runs (e.g. before the first dialog).
-      modelId = probe.modelId
-    }
+    const providerId = clientProvider !== '' ? clientProvider : firstProvider
+    let modelId = clientProvider !== '' ? clientModel : ''
     if (modelId === '') {
+      // No conversation model reported yet: borrow the busiest row of the same
+      // provider (its id is the string that provider expects).
       const sameProvider = models.find(
         (row) => typeof row?.key === 'string' && (providerId === '' || row.key.startsWith(`${providerId}/`)),
       )
-      // A route that was never used locally has no model row. Only "follow" may
-      // borrow the busiest model's id: that id is the string the provider itself
-      // expects, and the conversation is on this route right now. A pinned route
-      // must not silently probe a different model.
-      const mayBorrow = mode === 'follow' && clientProvider !== '' && providerId !== ''
-      const fallback = sameProvider ?? (mayBorrow ? first : null)
-      modelId = fallback === undefined || fallback === null ? '' : fallback.key.slice(fallback.key.indexOf('/') + 1)
+      modelId = sameProvider === undefined || sameProvider === null ? '' : sameProvider.key.slice(sameProvider.key.indexOf('/') + 1)
     }
-    // Endpoint resolution: explicit config, then the DSH route's own inference
-    // base URL (what the conversation itself talks to), then the known hosts.
+    // Endpoint resolution: the DSH route's own inference base URL (what the
+    // conversation itself talks to), then the known official hosts.
     const profiles = configuredDshProfiles()
     const canonical = canonicalProviderId(providerId)
     const profile = profiles?.get(providerId) ?? profiles?.get(canonical) ?? null
     const profileBase = typeof profile?.baseURL === 'string' ? profile.baseURL.trim() : ''
-    const baseURL =
-      probe.baseURL !== ''
-        ? probe.baseURL
-        : profileBase !== ''
-          ? profileBase
-          : (CANARY_BASE_URLS[canonical] ?? CANARY_BASE_URLS[providerId] ?? '')
+    const baseURL = profileBase !== '' ? profileBase : (CANARY_BASE_URLS[canonical] ?? CANARY_BASE_URLS[providerId] ?? '')
     const providerConfig = config.providers[canonical] ?? config.providers[providerId] ?? {}
-    const apiKey = probe.apiKey !== '' ? probe.apiKey : (providerConfig.apiKey ?? '')
+    const apiKey = providerConfig.apiKey ?? ''
     const apiKeyRef =
-      probe.apiKeyRef !== ''
-        ? probe.apiKeyRef
-        : (typeof profile?.apiKeyEnv === 'string' && profile.apiKeyEnv !== ''
-            ? profile.apiKeyEnv
-            : (providerConfig.apiKeyRef ?? ''))
-    const reason =
-      probe.enabled !== true
-        ? 'disabled'
-        : providerId === '' || modelId === ''
-          ? 'no-model'
-          : baseURL === ''
-            ? 'no-endpoint'
-            : null
-    return {
-      enabled: probe.enabled === true,
-      mode,
-      configured: reason === null,
-      reason,
-      providerId,
-      modelId,
-      baseURL,
-      apiKey,
-      apiKeyRef,
-      probe,
-    }
-  }
-
-  /** The wire description of the probe state (no secrets). */
-  /**
-   * The instant the scheduler considered due (v1.20.2): the newest slot at/after
-   * the configured start hour, or last success + interval. The UI shows it next
-   * to the actual run time so a late catch-up never looks like a bug.
-   */
-  function probePlannedAt(now = Date.now()) {
-    const probe = config.stats.intelligence.probe
-    const intervalMs = Math.max(1, Math.min(24, Number(probe.intervalHours) || 24)) * 3600_000
-    if (Number.isInteger(probe.atHour) && probe.atHour >= 0) {
-      const anchor = new Date(now)
-      anchor.setHours(probe.atHour, 0, 0, 0)
-      if (now < anchor.getTime()) anchor.setDate(anchor.getDate() - 1)
-      const slot = anchor.getTime() + Math.floor((now - anchor.getTime()) / intervalMs) * intervalMs
-      return new Date(slot).toISOString()
-    }
-    const last = [...canary.runs].reverse().find((run) => run.score !== null) ?? null
-    if (last === null) return null
-    const at = Date.parse(last.at)
-    return Number.isFinite(at) ? new Date(at + intervalMs).toISOString() : null
-  }
-
-  function probeStatus(stats) {
-    const plan = probePlan(stats)
-    const last = canary.runs.length === 0 ? null : canary.runs[canary.runs.length - 1]
-    return {
-      plannedAt: probePlannedAt(),
-      enabled: plan.enabled,
-      mode: plan.mode,
-      configured: plan.configured,
-      reason: plan.reason,
-      providerId: plan.providerId,
-      modelId: plan.modelId,
-      setVersion: canarySetVersionFor(new Date(), config.stats.intelligence.probe.rotationUnit),
-      rotation: canaryRotationInfo(new Date(), config.stats.intelligence.probe.rotationUnit),
-      running: canary.running,
-      runsToday: probeRunsToday(),
-      maxRunsPerDay: plan.probe.maxRunsPerDay,
-      intervalHours: plan.probe.intervalHours,
-      lastRun:
-        last === null
-          ? null
-          : {
-              at: last.at,
-              score: last.score,
-              tokens: last.tokens,
-              error: last.error,
-              fingerprint: last.fingerprint,
-              // Which tasks failed, so the card can say *what* dropped instead
-              // of only how much (ids are stable inside one set version).
-              items: last.items,
-              // v1.23.1: the route this run belongs to, so the card can scope the
-              // score to the provider the dialog is showing.
-              providerId: last.providerId ?? '',
-              modelId: last.model ?? '',
-            },
-      // v1.31.0: failed tasks become a copy-paste spot-check list (the card never
-      // sends anything; the user compares against the official chat by hand).
-      spotCheck:
-        last === null
-          ? []
-          : (Array.isArray(last.items) ? last.items : [])
-              .filter((item) => item.pass !== true)
-              .map((item) => {
-                const definition =
-                  canaryItemsFor(new Date(), config.stats.intelligence.probe.rotationUnit).find((entry) => entry.id === item.id) ?? null
-                return {
-                  id: item.id,
-                  detail: typeof item.detail === 'string' ? item.detail : '',
-                  prompt: definition === null ? '' : String(definition.build?.() ?? '').slice(0, 2000),
-                }
-              })
-              .filter((item) => item.prompt !== ''),
-      recent: canary.runs
-        .filter((run) => run.score !== null)
-        .slice(-20)
-        // `setVersion` lets the card break the probe line where the question
-        // set changed instead of comparing two incomparable scores.
-        .map((run) => ({
-          at: run.at,
-          score: run.score,
-          setVersion: run.setVersion,
-          providerId: run.providerId ?? '',
-          modelId: run.model ?? '',
-        })),
-      error: canary.lastError,
-    }
+      typeof profile?.apiKeyEnv === 'string' && profile.apiKeyEnv !== '' ? profile.apiKeyEnv : (providerConfig.apiKeyRef ?? '')
+    return { providerId, modelId, baseURL, apiKey, apiKeyRef }
   }
 
   /**
-   * Collect one channel fingerprint for the probe's current route.
+   * Collect one channel fingerprint for the conversation's current route.
    *
    * The first successful sample becomes the baseline; later samples are compared
    * against it and the change list is what the card shows. A network failure is
    * recorded as `lastError` and does not throw.
    */
-  async function observeFingerprint(plan) {
+  async function observeFingerprint(route) {
     if (fingerprintState.running) return null
+    if (route === null || route === undefined || route.modelId === '' || route.baseURL === '') {
+      fingerprintState.lastError = 'no-route'
+      return null
+    }
     fingerprintState.running = true
     try {
       const key = await resolveApiKey({
-        config: { apiKey: plan.apiKey, apiKeyRef: plan.apiKeyRef },
+        config: { apiKey: route.apiKey, apiKeyRef: route.apiKeyRef },
         credentials: ctx.get('credentials'),
         env: process.env,
       })
@@ -1950,10 +1700,10 @@ export function apply(ctx, rawConfig) {
         return null
       }
       const entry = await collectFingerprint({
-        baseURL: plan.baseURL,
+        baseURL: route.baseURL,
         apiKey: key.value,
-        model: plan.modelId,
-        providerId: plan.providerId,
+        model: route.modelId,
+        providerId: route.providerId,
       })
       const outcome = recordFingerprint(fingerprints, entry, compareFingerprint, {})
       saveFingerprints(fingerprintFile, fingerprints)
@@ -1979,8 +1729,8 @@ export function apply(ctx, rawConfig) {
    */
   async function runOfficialPair(stats) {
     if (officialState.running) return { ok: false, reason: 'running' }
-    const plan = probePlan(stats)
-    if (plan.configured !== true) return { ok: false, reason: plan.reason }
+    const plan = relayTarget(stats)
+    if (plan.modelId === '' || plan.baseURL === '') return { ok: false, reason: 'no-relay-target' }
     const cfg = config.stats.intelligence.official
     if (cfg.enabled !== true) return { ok: false, reason: 'official-disabled' }
     if (cfg.baseURL === '' || cfg.modelId === '') return { ok: false, reason: 'official-unconfigured' }
@@ -1999,9 +1749,10 @@ export function apply(ctx, rawConfig) {
       if (typeof relayKey.value !== 'string' || relayKey.value.trim() === '') return { ok: false, reason: 'missing-relay-key' }
       if (typeof officialKey.value !== 'string' || officialKey.value.trim() === '') return { ok: false, reason: 'missing-official-key' }
 
-      const items = canaryItemsFor(new Date(), plan.probe.rotationUnit).filter((item) => CANARY_ANCHOR_IDS.includes(item.id))
-      const setVersion = canarySetVersionFor(new Date(), plan.probe.rotationUnit)
-      const options = { items, setVersion, timeoutMs: plan.probe.timeoutMs, budgetTokens: 60_000, samples: 3 }
+      // Anchors only: they never change, so a pair stays comparable month to month.
+      const items = canaryItemsFor(new Date()).filter((item) => CANARY_ANCHOR_IDS.includes(item.id))
+      const setVersion = canarySetVersionFor(new Date())
+      const options = { items, setVersion, timeoutMs: 90_000, budgetTokens: 60_000, samples: 3 }
 
       const relayStarted = Date.now()
       const relay = await runCanary({ ...options, baseURL: plan.baseURL, apiKey: relayKey.value, model: plan.modelId })
@@ -2051,10 +1802,9 @@ export function apply(ctx, rawConfig) {
   }
 
   /** What the card sees: the baseline, the latest sample and their comparison. */
-  function fingerprintStatus() {
-    const lastRun = [...canary.runs].reverse().find((run) => typeof run?.providerId === 'string' && run.providerId !== '') ?? null
-    const providerId = lastRun?.providerId ?? ''
-    const modelId = lastRun?.model ?? ''
+  function fingerprintStatus(route) {
+    const providerId = typeof route?.providerId === 'string' ? route.providerId : ''
+    const modelId = typeof route?.modelId === 'string' ? route.modelId : ''
     const stored = providerId === '' ? null : fingerprintOf(fingerprints, providerId, modelId)
     const last = fingerprintState.last
     // v1.31.8: after a Host restart the in-memory comparison is gone, so derive it
@@ -2082,117 +1832,6 @@ export function apply(ctx, rawConfig) {
     }
   }
 
-  /** Start one probe in the background; returns immediately. */
-  async function startProbe(stats) {
-    if (canary.running) return { started: false, reason: 'running' }
-    const plan = probePlan(stats)
-    if (!plan.configured) return { started: false, reason: plan.reason }
-    canary.running = true
-    canary.lastAttemptAt = Date.now()
-    canary.pending = (async () => {
-      try {
-        const key = await resolveApiKey({
-          config: { apiKey: plan.apiKey, apiKeyRef: plan.apiKeyRef },
-          credentials: ctx.get('credentials'),
-          env: process.env,
-        })
-        if (typeof key.value !== 'string' || key.value.trim() === '') {
-          throw new UsageError('missing-key', `no credential resolved for ${plan.providerId}`, { retryable: false })
-        }
-        const rotationInfo = canaryRotationInfo(new Date(), plan.probe.rotationUnit)
-        const result = await runCanary({
-          items: canaryItemsFor(new Date(), plan.probe.rotationUnit),
-          setVersion: rotationInfo.version,
-          baseURL: plan.baseURL,
-          apiKey: key.value,
-          model: plan.modelId,
-          timeoutMs: plan.probe.timeoutMs,
-          budgetTokens: plan.probe.budgetTokens,
-          samples: plan.probe.samples,
-        })
-        const run = normalizeRun({
-          at: new Date(result.finishedAt).toISOString(),
-          providerId: plan.providerId,
-          model: plan.modelId,
-          setVersion: result.setVersion,
-          score: result.score,
-          tokens: result.tokens,
-          fingerprint: result.fingerprint ?? '',
-          items: result.items,
-        })
-        if (run !== null) {
-          appendCanaryRun(canary.file, run)
-          canary.runs = loadCanaryRuns(canary.file, 60)
-        }
-        canary.lastError = null
-        noteStatus('probe', { at: run?.at ?? null, score: run?.score ?? null, tokens: run?.tokens ?? 0 })
-        // v1.31.0: piggyback the zero-cost fingerprint on the probe's own route,
-        // so the card always has a fresh "is this still the same model" sample.
-        void observeFingerprint(plan)
-        return run
-      } catch (error) {
-        canary.lastError = String(error?.code ?? error?.message ?? error)
-        const partial = Array.isArray(error?.partial) ? error.partial : []
-        appendCanaryRun(canary.file, {
-          at: new Date().toISOString(),
-          providerId: plan.providerId,
-          model: plan.modelId,
-          setVersion: canarySetVersionFor(new Date(), plan.probe.rotationUnit),
-          score: null,
-          error: canary.lastError,
-          tokens: 0,
-          items: partial,
-        })
-        canary.runs = loadCanaryRuns(canary.file, 60)
-        warn(`canary probe failed: ${canary.lastError}`)
-        return null
-      } finally {
-        canary.running = false
-        canary.pending = null
-      }
-    })()
-    return { started: true }
-  }
-
-  /**
-   * Run a probe when it is due: opted in, resolvable, inside the daily budget and
-   * interval, and at least 30 minutes after the previous attempt (so a broken
-   * endpoint is not retried on every dialog open).
-   */
-  function maybeRunProbe(stats) {
-    if (canary.running) return
-    const plan = probePlan(stats)
-    if (!plan.configured) return
-    const now = Date.now()
-    if (now - canary.lastAttemptAt < 30 * 60_000) return
-    // v1.16.1: `atHour` anchors the schedule. With an anchor H and an interval
-    // I, the slots are H, H+I, H+2I… (today only); the probe runs at the newest
-    // slot it has not covered yet. So "4 小时 + 初始 10 点" means 10/14/18/22.
-    const atHour = plan.probe.atHour
-    if (Number.isInteger(atHour) && atHour >= 0) {
-      const nowDate = new Date(now)
-      const anchor = new Date(nowDate)
-      anchor.setHours(atHour, 0, 0, 0)
-      // v1.29.0: continuous slots across midnight — before today's anchor the
-      // sequence is still running from YESTERDAY's anchor, so the 00:00/04:00
-      // checks of a 4-hour schedule actually fire.
-      if (nowDate.getTime() < anchor.getTime()) anchor.setDate(anchor.getDate() - 1)
-      const intervalMs = Math.max(1, Math.min(24, plan.probe.intervalHours)) * 3600_000
-      const slot = anchor.getTime() + Math.floor((now - anchor.getTime()) / intervalMs) * intervalMs
-      const lastSuccess = [...canary.runs].reverse().find((run) => run.score !== null) ?? null
-      const lastAt = lastSuccess === null ? Number.NaN : Date.parse(lastSuccess.at)
-      if (Number.isFinite(lastAt) && lastAt >= slot) return
-      if (probeRunsToday(now) >= plan.probe.maxRunsPerDay) return
-    } else {
-      // The interval is measured from the last SUCCESSFUL run: a failed attempt
-      // must not block the rest of the day, only the 30-minute backoff above.
-      const lastSuccess = [...canary.runs].reverse().find((run) => run.score !== null) ?? null
-      const lastAt = lastSuccess === null ? Number.NaN : Date.parse(lastSuccess.at)
-      if (Number.isFinite(lastAt) && now - lastAt < plan.probe.intervalHours * 3600_000) return
-    }
-    if (probeRunsToday(now) >= plan.probe.maxRunsPerDay) return
-    void startProbe(stats)
-  }
 
   /** Token statistics for the dialog: today + all-time totals. */
   /**
@@ -2362,9 +2001,6 @@ export function apply(ctx, rawConfig) {
       void aaBaseline.refreshIfStale().catch(() => {})
     }
     try {
-      // One lazy scheduler tick: a due probe starts in the background and the
-      // request below still answers immediately with the previous history.
-      maybeRunProbe(stats)
       const snapshot = aaBaseline.snapshot()
       return {
         ...stats,
@@ -2380,8 +2016,7 @@ export function apply(ctx, rawConfig) {
             baseline: { ...aaBaseline.status(), hasKey: aaBaseline.hasKey() },
             maxModels: config.stats.intelligence.maxModels,
           }),
-          probe: probeStatus(stats),
-          fingerprint: fingerprintStatus(),
+          fingerprint: fingerprintStatus(relayTarget(stats)),
           official: officialStatus(),
         },
       }
@@ -2484,14 +2119,6 @@ export function apply(ctx, rawConfig) {
             enabled: config.stats.intelligence.enabled,
             hasKey: aaBaseline.hasKey(),
             baseline: aaBaseline.status(),
-            probe: {
-              enabled: config.stats.intelligence.probe.enabled,
-              reason: config.stats.intelligence.probe.enabled ? null : 'disabled',
-              runs: canary.runs.length,
-              running: canary.running,
-              lastError: canary.lastError,
-              file: canary.file,
-            },
           },
           harnesses: { ...config.stats.harnesses },
           zcode: { dbPath: config.stats.zcode.dbPath },
@@ -2758,17 +2385,6 @@ export function apply(ctx, rawConfig) {
         const patch = body?.intelligence !== null && typeof body?.intelligence === 'object' ? body.intelligence : {}
         const next = {
           aaApiKey: typeof intelligenceStore.aaApiKey === 'string' ? intelligenceStore.aaApiKey : '',
-          probe: {
-            enabled: config.stats.intelligence.probe.enabled,
-            mode: config.stats.intelligence.probe.mode,
-            providerId: config.stats.intelligence.probe.providerId,
-            modelId: config.stats.intelligence.probe.modelId,
-            baseURL: config.stats.intelligence.probe.baseURL,
-            intervalHours: config.stats.intelligence.probe.intervalHours,
-            atHour: config.stats.intelligence.probe.atHour,
-            maxRunsPerDay: config.stats.intelligence.probe.maxRunsPerDay,
-            rotationUnit: config.stats.intelligence.probe.rotationUnit,
-          },
           official: {
             enabled: config.stats.intelligence.official.enabled,
             baseURL: config.stats.intelligence.official.baseURL,
@@ -2784,23 +2400,6 @@ export function apply(ctx, rawConfig) {
             throw new UsageError('parse', 'intelligence.aaApiKey must be a string of at most 200 characters or null', {
               retryable: false,
             })
-          }
-        }
-        if (patch.probe !== null && typeof patch.probe === 'object') {
-          const merged = normalizeProbe({ ...next.probe, ...patch.probe })
-          next.probe = {
-            enabled: merged.enabled,
-            mode: merged.mode,
-            providerId: merged.providerId,
-            modelId: merged.modelId,
-            baseURL: merged.baseURL,
-            intervalHours: merged.intervalHours,
-            atHour: merged.atHour,
-            maxRunsPerDay: merged.maxRunsPerDay,
-            rotationUnit: merged.rotationUnit,
-          }
-          if (next.probe.baseURL !== '' && !/^https?:\/\//i.test(next.probe.baseURL)) {
-            throw new UsageError('parse', 'probe.baseURL must start with http:// or https://', { retryable: false })
           }
         }
         if (patch.official !== null && typeof patch.official === 'object') {
@@ -2825,10 +2424,6 @@ export function apply(ctx, rawConfig) {
         }
         intelligenceStore = saveIntelligenceStore(intelligenceFile, next)
         config.stats.intelligence.apiKey = intelligenceStore.aaApiKey
-        config.stats.intelligence.probe = normalizeProbe({
-          ...config.stats.intelligence.probe,
-          ...intelligenceStore.probe,
-        })
         config.stats.intelligence.official = normalizeOfficial({
           ...config.stats.intelligence.official,
           ...intelligenceStore.official,
@@ -2837,24 +2432,6 @@ export function apply(ctx, rawConfig) {
         if (aaBaseline.hasKey()) void aaBaseline.refreshIfStale()
         warn('intelligence settings updated from the management page')
         return json(await providersPayload())
-      }
-      if (action === 'probeRun') {
-        // Answers immediately: the run itself continues in the background and
-        // shows up in the next stats payload (the card polls while it runs).
-        if (statsService === null) {
-          return json({
-            ok: false,
-            error: { code: 'stats-unavailable', message: 'token statistics are disabled', retryable: false },
-          })
-        }
-        const current = await statsService.get({})
-        const outcome = await startProbe(current)
-        return json({
-          ok: true,
-          started: outcome.started === true,
-          reason: outcome.reason ?? null,
-          probe: probeStatus(current),
-        })
       }
       if (action === 'officialRun') {
         // v1.31.2: on-demand only — this one DOES spend a few hundred tokens,
@@ -2872,12 +2449,12 @@ export function apply(ctx, rawConfig) {
           return json({ ok: false, error: { code: 'stats-unavailable', message: 'token statistics are disabled', retryable: false } })
         }
         const current = await statsService.get({})
-        const plan = probePlan(current)
-        if (plan.configured !== true) {
-          return json({ ok: true, ran: false, reason: plan.reason, fingerprint: fingerprintStatus() })
+        const route = relayTarget(current)
+        if (route.modelId === '' || route.baseURL === '') {
+          return json({ ok: true, ran: false, reason: 'no-route', fingerprint: fingerprintStatus(route) })
         }
-        const outcome = await observeFingerprint(plan)
-        return json({ ok: true, ran: outcome !== null, reason: outcome === null ? fingerprintState.lastError : null, fingerprint: fingerprintStatus() })
+        const outcome = await observeFingerprint(route)
+        return json({ ok: true, ran: outcome !== null, reason: outcome === null ? fingerprintState.lastError : null, fingerprint: fingerprintStatus(route) })
       }
       if (action === 'providers') return json(await providersPayload())
       if (action === 'updateCheck') return json({ ok: true, update: await runUpdateCheck() })

@@ -134,13 +134,11 @@ The card at the bottom of the dialog does not test intelligence — it answers "
 - **Passive signals**: decode speed (tok/s), first-token wait and output tokens per request, all folded from the local session logs the plugin already parses.
 - **Self-baseline**: each signal is compared against the same model's other days (leave-one-out median), so a harder question today cannot masquerade as a regression. The score is the weighted mean of the three ratios (output 0.4 / speed 0.35 / first token 0.25), capped at 100 per signal, smoothed over two days: ≥85 normal, 70–84 watch, below 70 low. Fewer than 3 timed steps on a day, or fewer than 3 scored days, shows "collecting".
 - **Optional public baseline**: set `stats.intelligence.apiKeyRef` (default `AA_API_KEY`) to fetch [Artificial Analysis](https://artificialanalysis.ai/)' free model list at most once a day and show an `AA xx.x` badge after an exact name/slug match. Their free tier allows 100 requests per 24 h; attribution is required by their [Data API terms](https://artificialanalysis.ai/data-api/docs). The score describes the model itself, not your route, so it never enters the health axis.
-- **No extra spend**: the card reads existing logs only — no probe requests are sent, and conversation contents are never inspected.
+- **No extra spend**: the card reads existing logs only, and conversation contents are never inspected.
 
-### Canary probe (v1.9.0, opt-in, off by default)
+### Canary probe (v1.9.0 — removed in v1.32.0)
 
-Passive signals cannot tell you that your route swapped in a weaker model. The probe sends twelve fixed tasks through your own endpoint and grades them with code (no LLM judge, and generated code is never executed): exact strings, a JSON shape, an arithmetic trap, a weekday calculation, a code-output question, a Caesar shift, two long-context passkeys (3k and 12k tokens of filler), two self-consistency questions asked three times, a "list 20 two-digit primes" laziness check, and a recorded (unscored) model fingerprint.
-
-One run is 12–16 requests (~15k–20k tokens), capped by a daily count, a per-run token budget and a 30-minute failure backoff. Results append to `$DSH_HOME/dsh-tokenlens/canary.jsonl` and the card shows the last score, a sparkline of recent runs and a "measure now" button. Since v1.10.0 the probe marks are also overlaid on the 0–100 health chart (dashed violet line, union of health days and probe days), with a delta against the previous runs and a tooltip naming the tasks that failed. Enable it explicitly with `stats.intelligence.probe.enabled: true`; built-in endpoints exist only for deepseek / openrouter / moonshot / siliconflow / stepfun, anything else needs an explicit `baseURL`. Since v1.11.0 both the AA key and the probe target can be set from 用量弹窗 → 管理 → 插件设置 → 模型能力监测 instead of editing the profile; the key is write-only and stored in `$DSH_HOME/dsh-tokenlens/intelligence.json` (0600). Since v1.12.0 the default `mode: follow` probes whatever model the conversation is using, reusing that route's inference endpoint and key from DSH model settings, so no provider/model has to be typed at all; `mode: fixed` pins the two ids.
+The canary probe was removed entirely in v1.32.0: there is no probe setting, schedule, score, chart overlay, probe row or spot-check list any more. The health curve now uses passive samples only; the zero-cost channel fingerprint and the on-demand official comparison remain. A `canary.jsonl` written by older versions is no longer read or appended and may be deleted.
 
 ## Privacy and security
 
@@ -160,7 +158,7 @@ One run is 12–16 requests (~15k–20k tokens), capped by a daily count, a per-
 
 ## Development
 
-Node.js ≥ 24, zero runtime dependencies: `node --test` runs the 470 tests.
+Node.js ≥ 24, zero runtime dependencies: `node --test` runs the 456 tests.
 
 Release: `node scripts/bump-version.mjs <version> "<note>"` updates `package.json`, `PLUGIN_VERSION` and `CHANGELOG.md`; see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 

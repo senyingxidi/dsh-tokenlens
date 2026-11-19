@@ -263,7 +263,6 @@ window.__ModuleLoader__.load({
       intelAttributionStale: '公开基线：{source} · {version} · 已过期',
       intelAttributionNone: '未配置公开基线（可选：设置 AA_API_KEY）',
       intelAttributionError: '公开基线暂不可用',
-      intelScore: '健康分',
       intelLevelNormal: '正常',
       intelLevelWatch: '观察',
       intelLevelLow: '偏低',
@@ -276,23 +275,9 @@ window.__ModuleLoader__.load({
       intelDeltaWorse: '健康 ↓{delta}',
       intelDeltaSame: '健康 持平',
       intelDeltaNone: '健康 —',
-      intelBaselineScore: 'AA {score}',
       intelBaselineTooltip: 'Artificial Analysis 综合分（只描述模型本身，不描述你的通道）',
       intelModels: '模型',
       // v1.9.0: the canary probe row.
-      intelProbeTitle: '金丝雀探针',
-      intelProbeOff: '未启用（可选：在你的通道上跑 12 道固定题，产生少量 token 费用）',
-      intelProbeUnconfigured: '未配置可用的推理端点',
-      intelProbeNoModel: '没有可测的模型',
-      intelProbeRun: '立即测一次',
-      intelProbeRunning: '测量中…',
-      intelProbeLast: '{time} · {score}/100',
-      intelProbeLastPlanned: '计划 {planned} · 实际 {time} · {score}/100',
-      intelProbeNever: '还没有探针记录',
-      intelProbeOldSet: '旧题集 {version}',
-      intelProbeForeign: '当前供应商暂无探针记录（最近一次来自 {provider}）',
-      intelProbeFailed: '上次失败：{error}',
-      intelProbeRecords: '{n} 次记录',
       intelOfficialTitle: '官方对照',
       intelOfficialRun: '立即对照',
       intelOfficialMatch: '一致 {n}%',
@@ -308,6 +293,7 @@ window.__ModuleLoader__.load({
       intelFpDrift: '指纹变化',
       intelFpUnknown: '指纹未知',
       intelFpRun: '核对一次',
+      intelFpRunning: '核对中…',
       intelFpCost: '累计 {n} token',
       intelFpChanges: '变化项：{items}',
       intelFpChangesLine: '变化：{items}',
@@ -319,28 +305,7 @@ window.__ModuleLoader__.load({
       intelFpKeyRequestId: '请求 ID',
       intelFpKeyModels: '模型列表',
       intelFpKeyOneToken: '单 token 请求',
-      intelFpSpot: '抽查清单',
-      intelFpSpotTitle: '抽查清单（复制到官方 chat 核对，0 token）',
-      intelFpSpotEmpty: '最近一次探针没有失败题',
-      intelFpSpotCopy: '复制题目',
-      intelFpSpotCopied: '已复制',
-      intelFpSpotClose: '关闭',
       intelFpSpotOpen: '打开官方 chat',
-      intelProbeHint: '固定锚题 + 每月轮换参数化题，程序判分；同轮次内分数可跨天比较',
-      intelProbeRotation: '轮次 r{n}',
-      intelProbeRotationDays: '轮次 r{n} · {days} 天后换题',
-      intelProbeRotationHours: '轮次 r{n} · {hours} 小时后换题',
-      intelProbeRotationMinutes: '轮次 r{n} · {minutes} 分钟后换题',
-      intelProbeRotationNow: '轮次 r{n} · 即将换题',
-      intelSettingsRotation: '轮换周期',
-      intelRotationHour: '每小时',
-      intelRotationDay: '每天',
-      intelRotationWeek: '每周',
-      intelRotationMonth: '每月',
-      intelRotationYear: '每年',
-      intelProbeRotationHint: '题集版本 {version}：4 道固定锚题 + 8 道按月换参数的题，换题后曲线自动分段',
-      intelProbeError: '无法启动：{error}',
-      intelSettingsTitle: '模型能力监测',
       intelSettingsAaTitle: '公开基线（Artificial Analysis）',
       intelSettingsAaGet: '获取免费 Key ↗',
       intelSettingsAaGetHint: '打开 Artificial Analysis 的 API Key 管理页（免费注册，免费档 100 次/24 小时）',
@@ -354,66 +319,19 @@ window.__ModuleLoader__.load({
       intelSettingsOfficialKeyPh: '粘贴官方平台的 Key',
       intelSettingsOfficialReady: '官方对照：可运行',
       intelSettingsOfficialBlocked: '官方对照：缺少端点 / 模型 / Key',
-      intelSettingsProbeTitle: '金丝雀探针',
       intelSettingsAaKey: 'AA 免费 Key',
       intelSettingsAaKeyPh: '粘贴 artificialanalysis.ai 的免费 Key',
       intelSettingsAaKeySaved: '已保存（留空则不改动）',
       intelSettingsAaOn: '公开基线：已配置（{ref}）',
       intelSettingsAaOff: '公开基线：未配置',
       intelSettingsBaseline: 'AA 指数 {version}',
-      intelSettingsProbeEnable: '启用金丝雀探针（会花你自己的 token）',
-      intelSettingsProvider: '探针供应商',
-      intelSettingsModel: '探针模型',
-      intelSettingsBaseURL: '推理端点',
-      intelSettingsInterval: '间隔（小时）',
-      intelSettingsAtHour: '初始检测时间',
-      intelSettingsAtHourOff: '不指定（按间隔）',
-      intelSettingsSchedule: '按当前设置，今天检测：{slots}',
-      intelSettingsRuns: '每天最多次数',
-      intelSettingsProbeReady: '探针：可运行',
-      intelSettingsProbeReason: '探针：{reason}',
-      intelSettingsNoModel: '没有可测模型（先在对话里选用一次该模型，或切到「固定模型」）',
-      intelSettingsNoEndpoint: '缺少推理端点（须显式填写）',
-      intelSettingsOff: '未启用',
       intelSettingsSave: '保存',
       intelSettingsClear: '清除 Key',
       intelSettingsSaved: '已保存',
-      intelSettingsMode: '目标模型',
-      intelSettingsModeFollow: '跟随对话中的模型',
-      intelSettingsModeFixed: '固定模型',
-      intelSettingsTarget: '当前将测：{provider} / {model}（切换对话中的模型后会自动跟随）',
-      intelSettingsBaseURLAuto: '留空 = 自动使用该通道的推理端点',
-      intelSettingsHint: 'Key 只存在本机（0600），不会回传浏览器；跟随模式直接复用 DSH 模型设置里该通道的推理端点与 Key，内置端点只作为兜底（deepseek / openrouter / moonshot / siliconflow / stepfun）。填了「初始检测时间」后从该本地时刻起按间隔排班（例如 4 小时 + 10 点 = 10/14/18/22，错过会在下次打开弹窗时补跑），-1 则从上次成功时间起算间隔。',
-      intelHoverProbe: '探针 {score}',
-      intelHoverProbeOnly: '{day} · 无被动样本',
       intelHealthLegend: '健康分',
-      intelProbeLegend: '探针分',
-      intelProbeDrop: '探针 ↓{delta}',
-      intelProbeRise: '探针 ↑{delta}',
       intelAaLabel: 'AA',
       intelVerdictLabel: '结论',
-      intelVerdictNormal: '未见降智',
-      intelVerdictWatch: '待观察',
-      intelVerdictBehavior: '疑似限流（非降智）',
-      intelVerdictCapability: '疑似降智',
-      intelVerdictBoth: '疑似降智（双重）',
-      intelVerdictLow: '行为偏低',
-      intelVerdictUnknown: '数据不足',
-      intelVerdictHintNormal: '健康分与探针分都在正常区间：这条通道的行为与能力都没有明显退化。',
-      intelVerdictHintWatch: '至少一项落在观察区间，建议隔天复测；单项波动通常不是降智。',
-      intelVerdictHintBehavior: '健康分偏低但探针分正常：更像限流 / 排队 / 回答变短等行为问题，模型能力本身未见下降。',
-      intelVerdictHintCapability: '健康分正常但探针分偏低：能力可能被降级或替换（中转站常见），建议对比题集明细与模型指纹。',
-      intelVerdictHintBoth: '两项同时下降：先排查网络与套餐限流，再对比模型指纹与 AA 基线是否变化。',
-      intelVerdictHintLow: '健康分偏低（暂无探针分数）：先多积累几天带计时的样本。',
-      intelVerdictHintUnknown: '健康样本或探针记录还不够，暂时无法判断。',
-      intelProbeLevelHint: '探针分 ≥85 正常、70–84 观察、<70 偏低（阈值与健康分相同）',
-      intelProbeLevelHintNormal: '探针分 ≥85：12 道固定题在你的通道上基本全过，模型能力正常。',
-      intelProbeLevelHintWatch: '探针分 70–84：有 1–2 道固定题失败，可能是个别能力退化或题目环境抖动，建议隔天复测。',
-      intelProbeLevelHintLow: '探针分 <70：多道固定题失败，能力可能被降级或替换，请结合失败题明细与模型指纹判断。',
       intelSpeedLegend: '输出速度（TPS）',
-      intelProbeChip: '探针 {score}',
-      intelProbeAllPass: '12 道题全部通过',
-      intelProbeFailedItems: '未通过：{items}',
       intelOtherProviders: '当前供应商暂无带计时的样本，下面显示其它供应商的模型',
       intelEmpty: '还没有可评估的模型',
       intelEmptyHint: '需要至少 3 天、每天 3 个带计时数据的 step；闲聊式的零散请求不会出现在这里',
@@ -426,21 +344,15 @@ window.__ModuleLoader__.load({
         '当天（{day}）小时级样本的平均分：每小时先按 解码速度 0.4 + 首 token 0.35 + 每请求输出 0.25 求加权比值（各自相对自身历史中位数、封顶 100），再取当天各小时的平均；当天没有小时样本时回退到日分数',
       intelProbeScoreHint:
         '当天探针运行的平均分：12 道固定题全自动判分的加权通过率（0–100），同一题集版本内可比；当天没有运行时回退到最近一次',
-      intelProbeTodayRuns: '今天 {n} 个小时刻度：{list}',
-      intelHoverProbeAvg: '探针 {score}（{n} 次均）',
-      intelProbeAverage: '均{n}段',
       intelScoreAsof: '截至 {day}',
       intelDrillTitle: '{day} · 小时级健康分（全天 {daily}）',
-      intelDrillBack: '返回日视图',
       intelDrillNoData: '该日暂无小时级样本（需 Host v1.19.0 并重启 DSH 后生成）',
       intelDays: '{n} 天样本',
-      intelSteps: '{n} step',
       intelHeadlineAverage: '今日小时均值',
       intelHeadlineAverageHint: '顶部数字是今天各小时得分的平均值；曲线上的点是当天的日得分（三项都有，小时级只有两项）',
       intelHoverParts: '明细：每请求 {output} · TPS {tps} · 首token {ttft}',
       intelHoverReadout: '{day} · 健康分 {score} · {tps} tok/s · 首 token {ttft}s · 每请求 {out} tok',
       intelHoverNoScore: '{day} · 样本不足（{steps} step）',
-      intelGradeHigh: '参考线 {value}',
       intelAria: '模型健康分曲线',
       statsLast7Days: '最近7天',
       stats7DaysShort: '7天',
@@ -748,7 +660,6 @@ window.__ModuleLoader__.load({
       intelAttributionStale: 'Baseline: {source} · {version} · stale',
       intelAttributionNone: 'No public baseline (optional: set AA_API_KEY)',
       intelAttributionError: 'Public baseline unavailable',
-      intelScore: 'Health',
       intelLevelNormal: 'Normal',
       intelLevelWatch: 'Watch',
       intelLevelLow: 'Low',
@@ -761,22 +672,8 @@ window.__ModuleLoader__.load({
       intelDeltaWorse: 'health ↓{delta}',
       intelDeltaSame: 'health flat',
       intelDeltaNone: 'health —',
-      intelBaselineScore: 'AA {score}',
       intelBaselineTooltip: 'Artificial Analysis composite score (describes the model, not your route)',
       intelModels: 'Models',
-      intelProbeTitle: 'Canary probe',
-      intelProbeOff: 'Off (optional: runs 12 fixed tasks on your route and spends a few tokens)',
-      intelProbeUnconfigured: 'No usable inference endpoint configured',
-      intelProbeNoModel: 'No model to probe',
-      intelProbeRun: 'Measure now',
-      intelProbeRunning: 'Measuring…',
-      intelProbeLast: '{time} · {score}/100',
-      intelProbeLastPlanned: 'planned {planned} · ran {time} · {score}/100',
-      intelProbeNever: 'No probe run yet',
-      intelProbeOldSet: 'older set {version}',
-      intelProbeForeign: 'No probe run for this provider (the latest one came from {provider})',
-      intelProbeFailed: 'Last run failed: {error}',
-      intelProbeRecords: '{n} runs',
       intelOfficialTitle: 'Official comparison',
       intelOfficialRun: 'Compare now',
       intelOfficialMatch: 'match {n}%',
@@ -792,6 +689,7 @@ window.__ModuleLoader__.load({
       intelFpDrift: 'fingerprint changed',
       intelFpUnknown: 'no baseline yet',
       intelFpRun: 'Check now',
+      intelFpRunning: 'Checking…',
       intelFpCost: '{n} tokens total',
       intelFpChanges: 'Changed: {items}',
       intelFpChangesLine: 'Changed: {items}',
@@ -803,28 +701,7 @@ window.__ModuleLoader__.load({
       intelFpKeyRequestId: 'request id',
       intelFpKeyModels: 'model list',
       intelFpKeyOneToken: 'one-token call',
-      intelFpSpot: 'Spot-check list',
-      intelFpSpotTitle: 'Spot-check list (paste into the official chat, 0 tokens)',
-      intelFpSpotEmpty: 'The last probe had no failed tasks',
-      intelFpSpotCopy: 'Copy prompt',
-      intelFpSpotCopied: 'Copied',
-      intelFpSpotClose: 'Close',
       intelFpSpotOpen: 'Open official chat',
-      intelProbeHint: 'Fixed anchors + monthly regenerated tasks, code-graded; scores compare within one rotation',
-      intelProbeRotation: 'run {n}',
-      intelProbeRotationDays: 'run {n} · rotates in {days}d',
-      intelProbeRotationHours: 'run {n} · rotates in {hours}h',
-      intelProbeRotationMinutes: 'run {n} · rotates in {minutes}m',
-      intelProbeRotationNow: 'run {n} · rotating now',
-      intelSettingsRotation: 'Rotation period',
-      intelRotationHour: 'Hourly',
-      intelRotationDay: 'Daily',
-      intelRotationWeek: 'Weekly',
-      intelRotationMonth: 'Monthly',
-      intelRotationYear: 'Yearly',
-      intelProbeRotationHint: 'Set {version}: 4 fixed anchors + 8 tasks regenerated monthly; the curve splits on rotation',
-      intelProbeError: 'Could not start: {error}',
-      intelSettingsTitle: 'Model capability monitoring',
       intelSettingsAaTitle: 'Public baseline (Artificial Analysis)',
       intelSettingsAaGet: 'Get a free key ↗',
       intelSettingsAaGetHint: 'Open the Artificial Analysis API key page (free signup, 100 requests per 24 h)',
@@ -838,66 +715,19 @@ window.__ModuleLoader__.load({
       intelSettingsOfficialKeyPh: 'Paste the key from the official platform',
       intelSettingsOfficialReady: 'Official comparison: ready',
       intelSettingsOfficialBlocked: 'Official comparison: endpoint / model / key missing',
-      intelSettingsProbeTitle: 'Canary probe',
       intelSettingsAaKey: 'AA free key',
       intelSettingsAaKeyPh: 'Paste the free key from artificialanalysis.ai',
       intelSettingsAaKeySaved: 'Saved (leave empty to keep)',
       intelSettingsAaOn: 'Public baseline: configured ({ref})',
       intelSettingsAaOff: 'Public baseline: not configured',
       intelSettingsBaseline: 'AA index {version}',
-      intelSettingsProbeEnable: 'Enable the canary probe (spends your tokens)',
-      intelSettingsProvider: 'Probe provider',
-      intelSettingsModel: 'Probe model',
-      intelSettingsBaseURL: 'Inference endpoint',
-      intelSettingsInterval: 'Interval (hours)',
-      intelSettingsAtHour: 'First check time',
-      intelSettingsAtHourOff: 'Not set (use interval)',
-      intelSettingsSchedule: "Today's checks with these settings: {slots}",
-      intelSettingsRuns: 'Max runs per day',
-      intelSettingsProbeReady: 'Probe: ready',
-      intelSettingsProbeReason: 'Probe: {reason}',
-      intelSettingsNoModel: 'no model to probe (use the model once in a conversation, or pin one)',
-      intelSettingsNoEndpoint: 'missing inference endpoint (set it explicitly)',
-      intelSettingsOff: 'off',
       intelSettingsSave: 'Save',
       intelSettingsClear: 'Clear key',
       intelSettingsSaved: 'Saved',
-      intelSettingsMode: 'Target model',
-      intelSettingsModeFollow: 'Follow the conversation model',
-      intelSettingsModeFixed: 'Pin a model',
-      intelSettingsTarget: 'Currently probing: {provider} / {model} (follows model switches automatically)',
-      intelSettingsBaseURLAuto: 'Empty = use this route\'s inference endpoint',
-      intelSettingsHint: 'The key stays on this machine (0600) and is never sent back to the browser. Follow mode reuses the route\'s inference endpoint and key from DSH model settings; the built-in endpoints (deepseek / openrouter / moonshot / siliconflow / stepfun) are only a fallback. The first-check hour (0-23) anchors the schedule from that local time (for example 4 h + 10:00 = 10/14/18/22) and catches up on the next dialog open; -1 counts the interval from the last successful run.',
-      intelHoverProbe: 'probe {score}',
-      intelHoverProbeOnly: '{day} · no passive sample',
       intelHealthLegend: 'Health',
-      intelProbeLegend: 'Probe',
-      intelProbeDrop: 'probe ↓{delta}',
-      intelProbeRise: 'probe ↑{delta}',
       intelAaLabel: 'AA',
       intelVerdictLabel: 'Verdict',
-      intelVerdictNormal: 'No downgrade',
-      intelVerdictWatch: 'Watch',
-      intelVerdictBehavior: 'Rate limited (not a downgrade)',
-      intelVerdictCapability: 'Possible downgrade',
-      intelVerdictBoth: 'Possible downgrade (both)',
-      intelVerdictLow: 'Low behaviour',
-      intelVerdictUnknown: 'Not enough data',
-      intelVerdictHintNormal: 'Both the health score and the probe are in their normal range: no visible regression in behaviour or capability.',
-      intelVerdictHintWatch: 'At least one score sits in the watch band; re-measure tomorrow — a single wobble is not a downgrade.',
-      intelVerdictHintBehavior: 'Health low but probe fine: rate limiting / queueing / shorter answers, not a capability drop.',
-      intelVerdictHintCapability: 'Health fine but probe low: capability may be degraded or swapped (common with relays); compare the task details and the fingerprint.',
-      intelVerdictHintBoth: 'Both dropped: check network and quota first, then compare the fingerprint and the AA baseline.',
-      intelVerdictHintLow: 'Health low with no probe score yet: collect a few more timed samples first.',
-      intelVerdictHintUnknown: 'Not enough health samples or probe runs to judge yet.',
-      intelProbeLevelHint: 'Probe ≥85 normal, 70-84 watch, <70 low (same thresholds as the health score)',
-      intelProbeLevelHintNormal: 'Probe ≥85: the 12 fixed tasks pass through your route — capability looks normal.',
-      intelProbeLevelHintWatch: 'Probe 70-84: one or two fixed tasks failed; could be one weak area or task-env noise — re-check tomorrow.',
-      intelProbeLevelHintLow: 'Probe <70: several fixed tasks failed; capability may be degraded or swapped — check the failed tasks and the fingerprint.',
       intelSpeedLegend: 'Output speed (TPS)',
-      intelProbeChip: 'probe {score}',
-      intelProbeAllPass: 'all 12 tasks passed',
-      intelProbeFailedItems: 'failed: {items}',
       intelOtherProviders: 'No timed samples for the selected provider; showing other providers',
       intelEmpty: 'No model can be scored yet',
       intelEmptyHint: 'Needs at least 3 days with 3 timed steps each; casual one-off requests never show up here',
@@ -910,21 +740,15 @@ window.__ModuleLoader__.load({
         'Average of today\'s ({day}) hourly samples: each hour scores 0.4 decode speed + 0.35 first token + 0.25 output per request against this model\'s own historical median (capped at 100), then the day averages its hours; falls back to the day score when no hourly samples exist',
       intelProbeScoreHint:
         "Average of today's probe runs: weighted pass rate of 12 fixed, code-graded tasks (0-100), comparable within one question-set version; falls back to the latest run when none ran today",
-      intelProbeTodayRuns: "today's {n} hourly marks: {list}",
-      intelHoverProbeAvg: 'probe {score} (avg of {n})',
-      intelProbeAverage: 'avg of {n} marks',
       intelScoreAsof: 'as of {day}',
       intelDrillTitle: '{day} · hourly health (whole day {daily})',
-      intelDrillBack: 'Back to daily',
       intelDrillNoData: 'No hourly samples for that day yet (needs Host v1.19.0 and a DSH restart)',
       intelDays: '{n} days',
-      intelSteps: '{n} steps',
       intelHeadlineAverage: 'today’s hourly avg',
       intelHeadlineAverageHint: 'The headline averages today’s hourly scores; the chart point is that day’s daily score (three inputs vs two per hour).',
       intelHoverParts: 'parts: request {output} · TPS {tps} · first token {ttft}',
       intelHoverReadout: '{day} · health {score} · {tps} tok/s · first token {ttft}s · {out} tok/request',
       intelHoverNoScore: '{day} · too few samples ({steps} steps)',
-      intelGradeHigh: 'guide {value}',
       intelAria: 'Model health score curve',
       statsLast7Days: 'Last 7 days',
       stats7DaysShort: '7d',
@@ -1827,7 +1651,6 @@ window.__ModuleLoader__.load({
     /** The management-page AI settings (v1.11.0); no secret is ever included. */
     function normalizeIntelligenceSettings(raw) {
       if (raw === null || raw === undefined || typeof raw !== 'object') return null
-      const probe = raw.probe !== null && typeof raw.probe === 'object' ? raw.probe : {}
       const baseline = raw.baseline !== null && typeof raw.baseline === 'object' ? raw.baseline : {}
       const num = (value, fallback) => (Number.isFinite(value) ? value : fallback)
       return {
@@ -1838,27 +1661,6 @@ window.__ModuleLoader__.load({
           indexVersion: stringOrEmpty(baseline.indexVersion),
           stale: baseline.stale === true,
           error: baseline.error === null || baseline.error === undefined ? null : stringOrEmpty(baseline.error) || 'error',
-        },
-        probe: {
-          enabled: probe.enabled === true,
-          mode: stringOrEmpty(probe.mode) === 'fixed' ? 'fixed' : 'follow',
-          target: {
-            providerId: stringOrEmpty(probe.target?.providerId),
-            modelId: stringOrEmpty(probe.target?.modelId),
-          },
-          providerId: stringOrEmpty(probe.providerId),
-          modelId: stringOrEmpty(probe.modelId),
-          baseURL: stringOrEmpty(probe.baseURL),
-          intervalHours: num(probe.intervalHours, 24),
-          atHour: num(probe.atHour, -1),
-          maxRunsPerDay: num(probe.maxRunsPerDay, 1),
-          // v1.31.7: the rotation unit must survive the settings payload round-trip,
-          // otherwise the page rebuilds the draft from "month" after every save.
-          rotationUnit: ['hour', 'day', 'week', 'month', 'year'].includes(probe.rotationUnit)
-            ? probe.rotationUnit
-            : 'month',
-          runnable: probe.runnable === true,
-          reason: stringOrEmpty(probe.reason),
         },
         // v1.31.2: the official endpoint used by the on-demand comparison.
         official: {
@@ -2372,7 +2174,6 @@ window.__ModuleLoader__.load({
       return {
         enabled: raw.enabled !== false,
         attribution: stringOrEmpty(raw.attribution) || 'Artificial Analysis',
-        probe,
         fingerprint,
         official,
         baseline: {
@@ -2832,17 +2633,6 @@ window.__ModuleLoader__.load({
         /** Local edits of that block (`probe` fields + a write-only AA key). */
         intelDraft: {
           aaApiKey: '',
-          probe: {
-            enabled: false,
-            mode: 'follow',
-            providerId: '',
-            modelId: '',
-            baseURL: '',
-            intervalHours: 24,
-            atHour: -1,
-            maxRunsPerDay: 1,
-            rotationUnit: 'month',
-          },
           official: { enabled: false, baseURL: '', modelId: '', apiKey: '' },
         },
         /** Whether the draft was edited since the last answered payload. */
@@ -2901,15 +2691,13 @@ window.__ModuleLoader__.load({
         intelHover: null,
         // v1.19.0: the day the health card is drilled into ('' = daily view).
         intelDay: '',
-        // v1.9.0: a manual canary run is in flight (the Host runs it in the
-        // background, so this only disables the button while polling).
-        probeInFlight: false,
-        probeError: null,
-        // v1.31.0: channel-fingerprint check in flight / spot-check list open.
+        // v1.31.0: channel-fingerprint check in flight (v1.32.0: the probe row and
+        // its spot-check list were removed).
         fingerprintInFlight: false,
-        fpSpotOpen: false,
+        fingerprintError: null,
         // v1.31.2: the official dual-run is on demand only (it spends tokens).
         officialInFlight: false,
+        officialError: null,
         // v1.2.0 chart drill-down: the clicked day whose 0..23 hour histogram
         // is charted instead of the daily trend, or null (daily trend).
         chartDay: null,
@@ -3209,43 +2997,6 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Ask the Host to start one canary run, then re-read statistics until the
-     * run appears (v1.9.0).
-     *
-     * The Host answers immediately and runs in the background because a full
-     * set takes tens of seconds; polling stops as soon as the probe reports it is
-     * no longer running, and gives up after six minutes so a dead endpoint cannot
-     * spin forever.
-     */
-    async function requestProbeRun() {
-      if (store.get().probeInFlight === true) return
-      store.set({ probeInFlight: true, probeError: null })
-      try {
-        const data = await call({ action: 'probeRun' })
-        if (data === null || typeof data !== 'object' || data.ok !== true) {
-          store.set({ probeError: normalizeError(data?.error) })
-          return
-        }
-        if (data.started !== true) {
-          store.set({
-            probeError: { code: String(data.reason ?? 'probe'), message: `probe not started: ${String(data.reason ?? 'unknown')}` },
-          })
-          return
-        }
-        for (let attempt = 0; attempt < 90; attempt += 1) {
-          await new Promise((resolve) => setTimeout(resolve, 4000))
-          const result = await requestStats({ fresh: true })
-          const probe = store.get().stats?.intelligence?.probe ?? null
-          if (result.kind === 'ok' && probe !== null && probe.running !== true) return
-        }
-      } catch (error) {
-        store.set({ probeError: transportError(error) })
-      } finally {
-        store.set({ probeInFlight: false })
-      }
-    }
-
-    /**
      * Run one zero-cost channel fingerprint (v1.31.0): `/models`, an invalid
      * request and a single-token completion. Never throws.
      */
@@ -3255,12 +3006,12 @@ window.__ModuleLoader__.load({
       try {
         const data = await call({ action: 'fingerprintRun' })
         if (data === null || typeof data !== 'object' || data.ok !== true) {
-          store.set({ probeError: normalizeError(data?.error) })
+          store.set({ fingerprintError: normalizeError(data?.error) })
           return
         }
         void refreshStats()
       } catch (error) {
-        store.set({ probeError: transportError(error) })
+        store.set({ fingerprintError: transportError(error) })
       } finally {
         store.set({ fingerprintInFlight: false })
       }
@@ -3276,12 +3027,12 @@ window.__ModuleLoader__.load({
       try {
         const data = await call({ action: 'officialRun' })
         if (data === null || typeof data !== 'object' || data.ok !== true) {
-          store.set({ probeError: normalizeError(data?.error) })
+          store.set({ officialError: normalizeError(data?.error) })
           return
         }
         void refreshStats()
       } catch (error) {
-        store.set({ probeError: transportError(error) })
+        store.set({ officialError: transportError(error) })
       } finally {
         store.set({ officialInFlight: false })
       }
@@ -3418,17 +3169,6 @@ window.__ModuleLoader__.load({
               ? {
                   intelDraft: {
                     aaApiKey: '',
-                    probe: {
-                      enabled: intel.probe.enabled,
-                      mode: intel.probe.mode,
-                      providerId: intel.probe.providerId,
-                      modelId: intel.probe.modelId,
-                      baseURL: intel.probe.baseURL,
-                      intervalHours: intel.probe.intervalHours,
-                      atHour: intel.probe.atHour,
-                      maxRunsPerDay: intel.probe.maxRunsPerDay,
-                      rotationUnit: intel.probe.rotationUnit ?? 'month',
-                    },
                     official: {
                       enabled: intel.official.enabled,
                       baseURL: intel.official.baseURL,
@@ -3488,17 +3228,6 @@ window.__ModuleLoader__.load({
                 // The saved key is never echoed back, so the input stays empty
                 // and the placeholder reports "already saved".
                 aaApiKey: '',
-                probe: {
-                  enabled: intel.probe.enabled,
-                  mode: intel.probe.mode,
-                  providerId: intel.probe.providerId,
-                  modelId: intel.probe.modelId,
-                  baseURL: intel.probe.baseURL,
-                  intervalHours: intel.probe.intervalHours,
-                  atHour: intel.probe.atHour,
-                  maxRunsPerDay: intel.probe.maxRunsPerDay,
-                  rotationUnit: intel.probe.rotationUnit ?? 'month',
-                },
                 official: {
                   enabled: intel.official.enabled,
                   baseURL: intel.official.baseURL,
@@ -8967,47 +8696,16 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** The 插件设置 tab (v0.29.0): display defaults, reset button and store path. */
     /**
-     * Today's probe slots when an anchor hour is set (v1.16.2): "10:00 / 14:00 /
-     * 18:00 / 22:00". Null when the schedule uses the rolling interval.
-     */
-    function probeScheduleText(probe, t) {
-      const atHour = Number(probe.atHour)
-      if (!Number.isFinite(atHour) || atHour < 0 || atHour > 23) return null
-      const interval = Math.max(1, Math.min(24, Number(probe.intervalHours) || 24))
-      // v1.29.0: the schedule is CONTINUOUS across midnight — 08:00 + 4h gives
-      // 08/12/16/20/00/04 (six checks per 24h), not four with a 12h overnight gap.
-      const slots = []
-      for (let offset = 0; offset < 24 && slots.length < 24; offset += interval) {
-        const hour = (atHour + offset) % 24
-        slots.push(`${String(hour).padStart(2, '0')}:00`)
-      }
-      return t('intelSettingsSchedule', { slots: slots.join(' / ') })
-    }
-
-    /** Localized text for one probe "not runnable" reason (v1.11.0). */
-    function probeReasonText(reason, t) {
-      if (reason === 'no-model') return t('intelSettingsNoModel')
-      if (reason === 'no-endpoint') return t('intelSettingsNoEndpoint')
-      if (reason === 'disabled') return t('intelSettingsOff')
-      return reason === '' ? t('intelSettingsOff') : reason
-    }
-
-    /**
-     * The 「模型能力监测」 settings block (v1.11.0): the optional AA key and the
-     * canary probe target. The key is write-only — the Host answers `hasKey`,
-     * never the value — exactly like a provider credential.
+     * The 「模型能力监测」 settings block: the optional AA key and the official
+     * comparison endpoint (the canary-probe settings were removed in v1.32.0).
      */
     function buildIntelligenceSettings(state, t) {
       const management = state.management
       const intel = management.intelligence
       if (intel === null) return null
       const draft = management.intelDraft
-      const probe = draft.probe
       const busy = management.intelBusy === true
-      const setProbe = (field, value) =>
-        patchManagement({ intelDirty: true, intelDraft: { ...draft, probe: { ...probe, [field]: value } } })
       const setKey = (value) => patchManagement({ intelDirty: true, intelDraft: { ...draft, aaApiKey: value } })
       // v1.31.2: the official endpoint draft (its key is write-only, like AA's).
       const official = draft.official ?? { enabled: false, baseURL: '', modelId: '', apiKey: '' }
@@ -9038,27 +8736,6 @@ window.__ModuleLoader__.load({
       const baselineLine = intel.baseline.available
         ? t('intelSettingsBaseline', { version: intel.baseline.indexVersion !== '' ? intel.baseline.indexVersion : 'AA' })
         : null
-      const probeStatus = intel.probe.enabled
-        ? intel.probe.runnable
-          ? t('intelSettingsProbeReady')
-          : t('intelSettingsProbeReason', { reason: probeReasonText(intel.probe.reason, t) })
-        : null
-      /** One probe payload out of a draft snapshot (v1.16.3, reused by auto-save). */
-      const probePayloadOf = (source) => ({
-        enabled: source.enabled === true,
-        mode: source.mode === 'fixed' ? 'fixed' : 'follow',
-        providerId: String(source.providerId ?? '').trim(),
-        modelId: String(source.modelId ?? '').trim(),
-        baseURL: String(source.baseURL ?? '').trim(),
-        intervalHours: Number(source.intervalHours) || 24,
-        atHour: Number.isFinite(Number(source.atHour))
-          ? Math.max(-1, Math.min(23, Math.trunc(Number(source.atHour))))
-          : -1,
-        maxRunsPerDay: Number(source.maxRunsPerDay) || 1,
-        rotationUnit: ['hour', 'day', 'week', 'month', 'year'].includes(source.rotationUnit)
-          ? source.rotationUnit
-          : 'month',
-      })
       // The official key is only sent when the user typed a new one; an empty
       // field means "keep the stored key", exactly like the AA key.
       const officialPayloadOf = (source) => ({
@@ -9067,13 +8744,12 @@ window.__ModuleLoader__.load({
         modelId: String(source.modelId ?? '').trim(),
         ...(String(source.apiKey ?? '') !== '' ? { apiKey: String(source.apiKey).trim() } : {}),
       })
-      const saveWith = (source, officialSource = official) =>
+      const saveWith = (officialSource = official) =>
         requestIntelligenceUpdate({
           ...(draft.aaApiKey !== '' ? { aaApiKey: draft.aaApiKey } : {}),
-          probe: probePayloadOf(source),
           official: officialPayloadOf(officialSource),
         })
-      const save = () => saveWith(probe)
+      const save = () => saveWith()
       const aaSection = h(
         'div',
         { key: 'aa-section', className: 'dsh-tokenlens-intel-section', 'data-intel-section': 'aa' },
@@ -9111,174 +8787,6 @@ window.__ModuleLoader__.load({
           placeholder: intel.aaConfigured ? t('intelSettingsAaKeySaved') : t('intelSettingsAaKeyPh'),
         }),
       )
-      const probeSection = h(
-        'div',
-        { key: 'probe-section', className: 'dsh-tokenlens-intel-section', 'data-intel-section': 'probe' },
-        h(
-          'div',
-          { key: 'head', className: 'dsh-tokenlens-intel-section-head' },
-          h('span', { key: 'title', className: 'dsh-tokenlens-subtitle' }, Icon('pulse', 13), t('intelSettingsProbeTitle')),
-        ),
-        h(
-          'label',
-          { key: 'enabled', className: 'dsh-tokenlens-settings-check' },
-          h('input', {
-            type: 'checkbox',
-            'data-intel-field': 'probeEnabled',
-            checked: probe.enabled === true,
-            disabled: busy,
-            onChange: (event) => setProbe('enabled', event?.target?.checked === true),
-          }),
-          t('intelSettingsProbeEnable'),
-        ),
-        h(
-          'div',
-          { key: 'mode', className: 'dsh-tokenlens-settings-row', 'data-settings-row': 'probeMode' },
-          h('span', { className: 'dsh-tokenlens-field-label dsh-tokenlens-settings-label' }, t('intelSettingsMode')),
-          h(
-            'div',
-            { className: 'dsh-tokenlens-scope dsh-tokenlens-settings-options', role: 'group', 'aria-label': t('intelSettingsMode') },
-            [
-              ['follow', t('intelSettingsModeFollow')],
-              ['fixed', t('intelSettingsModeFixed')],
-            ].map(([value, label]) =>
-              h(
-                'button',
-                {
-                  key: value,
-                  type: 'button',
-                  className: 'dsh-tokenlens-scope-option dsh-tokenlens-settings-option',
-                  'data-intel-mode': value,
-                  'data-active': probe.mode === value ? 'true' : 'false',
-                  'aria-pressed': probe.mode === value ? 'true' : 'false',
-                  disabled: busy,
-                  onClick: () => setProbe('mode', value),
-                },
-                label,
-              ),
-            ),
-          ),
-        ),
-        probe.mode === 'fixed'
-          ? field('providerId', t('intelSettingsProvider'), String(probe.providerId ?? ''), (value) => setProbe('providerId', value), {
-              placeholder: 'deepseek',
-            })
-          : h(
-              'div',
-              { key: 'target', className: 'dsh-tokenlens-intel-hint', 'data-intel-target': 'true' },
-              t('intelSettingsTarget', {
-                provider: intel.probe.target.providerId !== '' ? intel.probe.target.providerId : '—',
-                model: intel.probe.target.modelId !== '' ? intel.probe.target.modelId : '—',
-              }),
-            ),
-        probe.mode === 'fixed'
-          ? field('modelId', t('intelSettingsModel'), String(probe.modelId ?? ''), (value) => setProbe('modelId', value), {
-              placeholder: 'deepseek-v4.1-flash',
-            })
-          : null,
-        field('baseURL', t('intelSettingsBaseURL'), String(probe.baseURL ?? ''), (value) => setProbe('baseURL', value), {
-          placeholder: t('intelSettingsBaseURLAuto'),
-        }),
-        h(
-          'div',
-          { key: 'grid', className: 'dsh-tokenlens-intel-grid' },
-          field(
-            'intervalHours',
-            t('intelSettingsInterval'),
-            String(probe.intervalHours ?? 24),
-            (value) => setProbe('intervalHours', value),
-            { numeric: true },
-          ),
-          // v1.16.2: a real dropdown instead of a raw number — the setting must
-          // be impossible to miss, and "00:00" reads better than "0".
-          h(
-            'div',
-            { key: 'atHour', className: 'dsh-tokenlens-field' },
-            h('span', { className: 'dsh-tokenlens-field-label' }, t('intelSettingsAtHour')),
-            h(
-              'select',
-              {
-                className: 'dsh-tokenlens-input',
-                'data-intel-field': 'atHour',
-                value: String(Number.isFinite(Number(probe.atHour)) ? Number(probe.atHour) : -1),
-                disabled: busy,
-                'aria-label': t('intelSettingsAtHour'),
-                onChange: (event) => {
-                  const value = event?.target?.value ?? '-1'
-                  setProbe('atHour', value)
-                  // v1.16.3: auto-save. The Host answers with a fresh payload, so
-                  // the dropdown can never look "not applied".
-                  saveWith({ ...probe, atHour: value })
-                },
-              },
-              [
-                h('option', { key: 'off', value: '-1' }, t('intelSettingsAtHourOff')),
-                ...Array.from({ length: 24 }, (_, hour) =>
-                  h(
-                    'option',
-                    { key: String(hour), value: String(hour) },
-                    `${String(hour).padStart(2, '0')}:00`,
-                  ),
-                ),
-              ],
-            ),
-            // v1.16.3: the slot preview belongs directly under the control.
-            (() => {
-              const schedule = probeScheduleText(probe, t)
-              return schedule === null
-                ? null
-                : h('span', { key: 'schedule', className: 'dsh-tokenlens-field-hint', 'data-intel-schedule': 'true' }, schedule)
-            })(),
-          ),
-          field(
-            'maxRunsPerDay',
-            t('intelSettingsRuns'),
-            String(probe.maxRunsPerDay ?? 1),
-            (value) => setProbe('maxRunsPerDay', value),
-            { numeric: true },
-          ),
-          // v1.31.6: how often the 8 generated tasks are re-seeded.
-          h(
-            'label',
-            { key: 'rotation', className: 'dsh-tokenlens-field' },
-            h('span', { className: 'dsh-tokenlens-field-label' }, t('intelSettingsRotation')),
-            h(
-              'select',
-              {
-                className: 'dsh-tokenlens-input',
-                'data-intel-field': 'rotationUnit',
-                disabled: busy,
-                value: probe.rotationUnit ?? 'month',
-                onChange: (event) => {
-                  const value = event?.target?.value ?? 'month'
-                  setProbe('rotationUnit', value)
-                  saveWith({ ...probe, rotationUnit: value })
-                },
-              },
-              [
-                ['hour', t('intelRotationHour')],
-                ['day', t('intelRotationDay')],
-                ['week', t('intelRotationWeek')],
-                ['month', t('intelRotationMonth')],
-                ['year', t('intelRotationYear')],
-              ].map(([value, label]) => h('option', { key: value, value }, label)),
-            ),
-          ),
-        ),
-        probeStatus === null
-          ? null
-          : h(
-              'div',
-              {
-                key: 'probe-status',
-                className: 'dsh-tokenlens-provider-status',
-                'data-state': intel.probe.runnable ? 'ok' : 'idle',
-                'data-intel-probe-status': intel.probe.runnable ? 'ready' : 'blocked',
-              },
-              probeStatus,
-            ),
-        h('div', { key: 'hint', className: 'dsh-tokenlens-intel-hint' }, t('intelSettingsHint')),
-      )
       const officialSection = h(
         'div',
         { key: 'official-section', className: 'dsh-tokenlens-intel-section', 'data-intel-section': 'official' },
@@ -9299,7 +8807,7 @@ window.__ModuleLoader__.load({
             onChange: (event) => {
               const checked = event?.target?.checked === true
               setOfficial('enabled', checked)
-              saveWith(probe, { ...official, enabled: checked })
+              saveWith({ ...official, enabled: checked })
             },
           }),
           t('intelSettingsOfficialEnable'),
@@ -9333,7 +8841,6 @@ window.__ModuleLoader__.load({
         'div',
         { key: 'intel-settings', className: 'dsh-tokenlens-intel-settings', 'data-intel-settings': 'true' },
         aaSection,
-        probeSection,
         officialSection,
         h(
           'div',
@@ -10085,94 +9592,23 @@ window.__ModuleLoader__.load({
       }
     }
 
-    /**
-     * The probe headline (v1.22.0): the average of TODAY's runs, so it matches
-     * what the hourly view plots. Falls back to the latest run when today has
-     * none; the delta compares against the previous runs (up to 3).
-     */
-    function probeHeadlineOf(probe) {
-      if (probe === null || probe === undefined) return { score: null, delta: null, todayCount: 0 }
-      const runs = (Array.isArray(probe.recent) ? probe.recent : []).filter(
-        (run) =>
-          Number.isFinite(run.score) &&
-          (probe.setVersion === '' || run.setVersion === '' || run.setVersion === probe.setVersion),
-      )
-      const today = localDayOfIso(new Date().toISOString())
-      const todayRuns = runs.filter((run) => localDayOfIso(run.at) === today)
-      // v1.22.3: average the HOURLY AVERAGES, not the raw runs. The hourly chart
-      // collapses same-hour runs into one mark, so averaging raw runs would give
-      // a different number from the marks on screen (88/100/88/100 → 94).
-      const byHour = new Map()
-      for (const run of todayRuns) {
-        const hour = new Date(run.at).getHours()
-        const bucket = byHour.get(hour) ?? []
-        bucket.push(run.score)
-        byHour.set(hour, bucket)
-      }
-      const round1 = (value) => Math.round(value * 10) / 10
-      const hourAverages = [...byHour.values()].map((scores) =>
-        round1(scores.reduce((total, score) => total + score, 0) / scores.length),
-      )
-      const score =
-        hourAverages.length > 0
-          ? round1(hourAverages.reduce((total, value) => total + value, 0) / hourAverages.length)
-          : (probe.lastRun?.score ?? null)
-      // When falling back to the latest run, the baseline must exclude that run
-      // itself; with today's hours it is simply the earlier days' runs.
-      const previousRuns = (
-        hourAverages.length > 0 ? runs.filter((run) => localDayOfIso(run.at) !== today) : runs.slice(0, -1)
-      ).slice(-3)
-      const previous =
-        previousRuns.length === 0
-          ? null
-          : round1(previousRuns.reduce((total, run) => total + run.score, 0) / previousRuns.length)
-      return {
-        score,
-        delta: previous === null || score === null ? null : round1(score - previous),
-        todayCount: hourAverages.length,
-        todayScores: hourAverages,
-      }
-    }
-
-    /**
-     * How the two scores corroborate each other (v1.16.0).
-     *
-     * `health` is behaviour against this model's own past; `probe` is capability
-     * on a fixed task set through this route. Health low + probe fine means the
-     * ROUTE got slower/lazier, not the model; health fine + probe low means
-     * capability dropped (swap / quantization / relay). Both low means look at
-     * network and quota first, then at the fingerprint.
-     */
-    function intelVerdictOf(row, probe) {
+    /** The health verdict: the same levels the score itself reports (v1.32.0). */
+    function intelVerdictOf(row) {
       const head = headlineOf(row)
-      const health = head.score
-      const probeScore = probeHeadlineOf(probe).score
-      if (health === null) return 'unknown'
-      if (probeScore === null) {
-        const level = head.level
-        if (level === 'normal') return 'normal'
-        if (level === 'watch') return 'watch'
-        if (level === 'insufficient') return 'unknown'
-        return 'low'
-      }
-      const healthOk = health >= 85
-      const healthLow = health < 70
-      const probeOk = probeScore >= 85
-      const probeLow = probeScore < 70
-      if (healthOk && probeOk) return 'normal'
-      if (healthLow && probeOk) return 'behavior'
-      if (healthOk && probeLow) return 'capability'
-      if (healthLow && probeLow) return 'both'
-      return 'watch'
+      if (head.score === null) return 'unknown'
+      if (head.level === 'normal') return 'normal'
+      if (head.level === 'watch') return 'watch'
+      if (head.level === 'insufficient') return 'unknown'
+      return 'low'
     }
 
     /**
-     * The combined verdict, rendered as a full-size statement to the right of
+     * The health verdict, rendered as a full-size statement to the right of
      * the AA block (v1.16.2): a small 「结论」 label plus the verdict at the same
      * size as the score values, coloured by severity.
      */
-    function buildIntelVerdict(row, probe, t) {
-      const kind = intelVerdictOf(row, probe)
+    function buildIntelVerdict(row, t) {
+      const kind = intelVerdictOf(row)
       const suffix = INTEL_VERDICT_SUFFIX[kind]
       return h(
         'div',
@@ -10188,25 +9624,11 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** Probe score trend: latest vs the mean of the previous same-set runs. */
-    function probeTrendOf(probe) {
-      if (probe === null || probe === undefined || !Array.isArray(probe.recent)) return null
-      const scored = probe.recent.filter(
-        (run) => probe.setVersion === '' || run.setVersion === '' || run.setVersion === probe.setVersion,
-      )
-      if (scored.length < 2) return null
-      const earlier = scored.slice(-4, -1)
-      if (earlier.length === 0) return null
-      const latest = scored[scored.length - 1].score
-      return latest - Math.round(earlier.reduce((sum, run) => sum + run.score, 0) / earlier.length)
-    }
-
     /**
-     * Two clearly separated groups above the curve (v1.15.2):
-     *   - health: score + verdict + its own delta + sample days;
-     *   - probe:  score + its own trend (`探针 ↓12`), with no left label.
+     * The score block above the curve: health score + level + its own delta.
+     * (The canary-probe group was removed in v1.32.0.)
      */
-    function buildIntelSummary(row, t, probe) {
+    function buildIntelSummary(row, t) {
       // v1.18.0: one headline source — the latest scored day — for the number,
       // the level, the delta and the verdict.
       const head = headlineOf(row)
@@ -10221,9 +9643,6 @@ window.__ModuleLoader__.load({
             : delta < 0
               ? t('intelDeltaWorse', { delta: Math.abs(delta) })
               : t('intelDeltaSame')
-      const probeHead = probeHeadlineOf(probe)
-      const probeScore = probeHead.score
-      const probeDelta = probeHead.delta
       return h(
         'div',
         { key: 'summary', className: 'dsh-tokenlens-intel-summary' },
@@ -10307,69 +9726,7 @@ window.__ModuleLoader__.load({
             ),
           ),
         ),
-        // v1.15.1: same number + `/100` treatment as the health score.
-        // v1.15.2: no leading label; the group ends with the probe's own trend
-        // (`探针 ↓12`), which is the only thing that needs naming here.
-        probeScore === null
-          ? null
-          : h(
-              'div',
-              {
-                key: 'probe',
-                className: 'dsh-tokenlens-intel-group dsh-tokenlens-intel-group-probe',
-                'data-intel-group': 'probe',
-                'data-intel-summary-probe': String(probeScore),
-                // v1.22.1: say how many runs were averaged, so 95 next to a
-                // 100/100 latest run is self-explanatory.
-                title:
-                  probeHead.todayCount > 1
-                    ? `${t('intelProbeScoreHint')} · ${t('intelProbeTodayRuns', {
-                        n: probeHead.todayCount,
-                        list: probeHead.todayScores.join(' / '),
-                      })}`
-                    : t('intelProbeScoreHint'),
-              },
-              h(
-                'div',
-                { key: 'score', className: 'dsh-tokenlens-intel-score' },
-                h(
-                  'span',
-                  { key: 'value', className: 'dsh-tokenlens-intel-score-value' },
-                  Number(probeScore).toFixed(1),
-                ),
-                h('span', { key: 'unit', className: 'dsh-tokenlens-intel-score-unit' }, '/100'),
-              ),
-              // v1.16.3: the probe gets the same normal/watch/low verdict chip the
-              // health score has (85 / 70 thresholds, same as health).
-              h(
-                'span',
-                {
-                  key: 'level',
-                  className: `dsh-tokenlens-intel-level is-${probeScore >= 85 ? 'normal' : probeScore >= 70 ? 'watch' : 'low'}`,
-                  'data-intel-probe-level': probeScore >= 85 ? 'normal' : probeScore >= 70 ? 'watch' : 'low',
-                  title: t(
-                    probeScore >= 85
-                      ? 'intelProbeLevelHintNormal'
-                      : probeScore >= 70
-                        ? 'intelProbeLevelHintWatch'
-                        : 'intelProbeLevelHintLow',
-                  ),
-                },
-                t(INTEL_LEVEL_KEYS[probeScore >= 85 ? 'normal' : probeScore >= 70 ? 'watch' : 'low']),
-              ),
-              probeDelta === null || probeDelta === 0
-                ? null
-                : h(
-                    'span',
-                    {
-                      key: 'trend',
-                      className: `dsh-tokenlens-intel-probe-delta${probeDelta < 0 ? ' is-down' : ' is-up'}`,
-                      'data-intel-summary-probe-delta': String(probeDelta),
-                    },
-                    t(probeDelta < 0 ? 'intelProbeDrop' : 'intelProbeRise', { delta: Math.abs(probeDelta) }),
-                  ),
-            ),
-        // v1.16.1: the AA reference sits AFTER the probe, in the same score-block
+        // v1.16.1: the AA reference sits in the same score-block
         // language (small label + value), and the verdict closes the row.
         row.aa === null
           ? null
@@ -10389,7 +9746,7 @@ window.__ModuleLoader__.load({
                 h('span', { key: 'value', className: 'dsh-tokenlens-intel-score-value' }, String(row.aa.score)),
               ),
             ),
-        buildIntelVerdict(row, probe, t),
+        buildIntelVerdict(row, t),
       )
     }
 
@@ -10404,25 +9761,12 @@ window.__ModuleLoader__.load({
      * from `row.days`; the axis is the UNION of both sources, and a day that has
      * only one of the two simply leaves the other series open there.
      */
-    function buildIntelPlot(row, state, t, probe, axisDays, merged = false, speed = null) {
+    function buildIntelPlot(row, state, t, axisDays, merged = false, speed = null) {
       const health = new Map(row.days.map((entry) => [entry.day, entry]))
-      // v1.31.4: every recorded run keeps its mark, but scores from a DIFFERENT
-      // question set (the monthly rotation) are never joined into one line — the
-      // connector breaks at each version change instead of the old days vanishing.
-      const probeScores = new Map()
-      if (probe !== null && probe.enabled === true && Array.isArray(probe.recent)) {
-        for (const run of probe.recent) {
-          if (run.score === null || run.at === '') continue
-          const day = localDayOfIso(run.at)
-          if (day !== '') probeScores.set(day, { score: run.score, version: run.setVersion })
-        }
-      }
       // v1.13.0: the caller hands in the axis shared with the TPS card; without
-      // it, fall back to this card's own union (health days + probe days).
+      // it, fall back to this card's own scored days.
       const dayList =
-        Array.isArray(axisDays) && axisDays.length > 0
-          ? axisDays
-          : [...new Set([...health.keys(), ...probeScores.keys()])].sort()
+        Array.isArray(axisDays) && axisDays.length > 0 ? axisDays : [...new Set(health.keys())].sort()
       // v1.19.0: clicking a day drills into that day's 24 hours of the SAME
       // model, scored against the same baseline as the daily curve.
       const drillRequested = typeof state.intelDay === 'string' ? state.intelDay : ''
@@ -10431,48 +9775,20 @@ window.__ModuleLoader__.load({
           ? drillRequested
           : ''
       const drilled = drillDay === '' ? null : row.hours[drillDay]
-      // v1.20.1: probe runs carry an exact instant, so their score can be placed
-      // on the SAME hourly axis (violet) next to the health bars.
-      // v1.22.2: several runs can land in the SAME hour; their tick is the hour's
-      // average (matching the header's averaging) instead of the last one silently
-      // overwriting the others.
-      const probeByHour = new Map()
-      if (drilled !== null && probe !== null && probe.enabled === true && Array.isArray(probe.recent)) {
-        for (const run of probe.recent) {
-          if (run.score === null || run.at === '') continue
-          if (probe.setVersion !== '' && run.setVersion !== '' && run.setVersion !== probe.setVersion) continue
-          if (localDayOfIso(run.at) !== drillDay) continue
-          const hour = new Date(run.at).getHours()
-          const bucket = probeByHour.get(hour) ?? []
-          bucket.push(run.score)
-          probeByHour.set(hour, bucket)
-        }
-      }
-      const probeHourValue = (hour) => {
-        const scores = probeByHour.get(hour)
-        if (scores === undefined || scores.length === 0) return { score: null, count: 0 }
-        const avg = Math.round(scores.reduce((total, score) => total + score, 0) / scores.length)
-        return { score: avg, count: scores.length }
-      }
       const days = drilled !== null
         ? Array.from({ length: 24 }, (_, hour) => {
             const slot = drilled.find((item) => item.hour === hour) ?? null
-            const probeHour = probeHourValue(hour)
             return {
               day: `${drillDay}|${hour}`,
               hour,
               entry: slot === null ? null : { ...slot, day: drillDay },
               score: slot === null ? null : slot.score,
-              probe: probeHour.score,
-              probeCount: probeHour.count,
             }
           })
         : dayList.map((day) => ({
         day,
         entry: health.get(day) ?? null,
         score: health.get(day)?.score ?? null,
-        probe: probeScores.has(day) ? probeScores.get(day).score : null,
-        probeVersion: probeScores.has(day) ? probeScores.get(day).version : '',
       }))
       const count = days.length
       // v1.14.0: same plot geometry as the TPS card (320 wide, 4px side pad), so
@@ -10621,29 +9937,6 @@ window.__ModuleLoader__.load({
       })
       if (run.length > 0) runs.push(run)
 
-      // The probe series: markers on every run day, connected while consecutive.
-      let probeRun = []
-      const probeRuns = []
-      const probeDots = []
-      let probeVersionOfRun = ''
-      days.forEach((entry, index) => {
-        // A question-set change breaks the connector: two different sets are not
-        // comparable, so their marks must not be joined by one line.
-        const broken = probeRun.length > 0 && entry.probeVersion !== probeVersionOfRun
-        if (entry.probe === null || broken) {
-          if (probeRun.length > 0) {
-            probeRuns.push(probeRun)
-            probeRun = []
-          }
-          if (entry.probe === null) return
-        }
-        const point = { x: xOf(index), y: yOf(entry.probe), index }
-        probeRun.push(point)
-        probeDots.push(point)
-        probeVersionOfRun = entry.probeVersion
-      })
-      if (probeRun.length > 0) probeRuns.push(probeRun)
-
       const guides = [85, 70].map((value) =>
         h('line', {
           key: `guide-${value}`,
@@ -10704,75 +9997,6 @@ window.__ModuleLoader__.load({
           'aria-hidden': 'true',
         }),
       )
-      // v1.31.4: one connector per version run — old marks stay visible, but the
-      // line never joins two different question sets.
-      const probeLines = probeRuns
-        .filter((run) => run.length >= 2)
-        .map((run, index) =>
-          h('polyline', {
-            key: `probe-line-${index}`,
-            className: 'dsh-tokenlens-intel-probe-line',
-            points: run.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
-            fill: 'none',
-            stroke: '#e69f00',
-            'stroke-width': '1.4',
-            // v1.30.6: the probe is a SOLID line again (both views).
-            'stroke-linecap': 'round',
-            'stroke-linejoin': 'round',
-            'vector-effect': 'non-scaling-stroke',
-            'data-intel-probe-version-joins': 'true',
-            'aria-hidden': 'true',
-          }),
-        )
-      // v1.30.2: the daily and hourly views must share ONE visual language, so the
-      // probe mark is a small circle in both (it used to be a square here and a
-      // slot-wide bar in the hourly view).
-      const probeMarks = probeDots.map((point) =>
-        h('circle', {
-          key: `probe-${point.index}`,
-          className: 'dsh-tokenlens-intel-probe-dot',
-          cx: point.x.toFixed(1),
-          cy: point.y.toFixed(1),
-          r: '2.2',
-          fill: '#e69f00',
-          'data-intel-probe-dot': String(point.index),
-          'aria-hidden': 'true',
-        }),
-      )
-      // v1.30.1: the hourly probe is a DOT now (the old slot-wide violet bar read
-      // as a second chart element); same colour language as the daily marks.
-      const probeMarksHourly =
-        drilled === null
-          ? null
-          : probeDots.map((point) =>
-              h('circle', {
-                key: `probe-mark-${point.index}`,
-                className: 'dsh-tokenlens-intel-probe-mark',
-                cx: point.x.toFixed(1),
-                cy: point.y.toFixed(1),
-                r: '2.2',
-                fill: '#e69f00',
-                'data-intel-probe-mark': String(point.index),
-                'aria-hidden': 'true',
-              }),
-            )
-      const probeConnector =
-        drilled === null || probeDots.length < 2
-          ? null
-          : h('polyline', {
-              key: 'probe-line',
-              className: 'dsh-tokenlens-intel-probe-line',
-              points: probeDots.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' '),
-              fill: 'none',
-              stroke: '#e69f00',
-              // Same solid/width/cap as the daily probe line (v1.30.6).
-              'stroke-width': '1.4',
-              'stroke-linecap': 'round',
-              'stroke-linejoin': 'round',
-              'vector-effect': 'non-scaling-stroke',
-              'data-intel-probe-line': 'true',
-              'aria-hidden': 'true',
-            })
       const columnWidth = count > 1 ? stepX : width - pad * 2
       const hitAreas = days.map((entry, index) =>
         h(
@@ -10811,9 +10035,7 @@ window.__ModuleLoader__.load({
         lines,
         // Daily: violet line + dot per run. Hourly: a same-width violet tick at
         // the probe height, joined by one line to the next probe point.
-        drilled === null ? probeLines : probeConnector,
         dots,
-        drilled === null ? probeMarks : probeMarksHourly,
         tpsArea,
         tpsLine,
         floorMark,
@@ -10884,16 +10106,7 @@ window.__ModuleLoader__.load({
         ),
       )
       const readoutEntry = hovered === null ? null : days[hovered]
-      // v1.31.4: a mark from a previous question set says so in the readout — its
-      // score is shown, but not as if it belonged to the current set.
-      const readoutTextOf = (entry) => {
-        if (entry === null || entry === undefined) return ''
-        const base = intelReadoutOf(entry, t)
-        if (entry.probeVersion === '' || probe === null || probe.setVersion === '' || entry.probeVersion === probe.setVersion) {
-          return base
-        }
-        return `${base} · ${t('intelProbeOldSet', { version: entry.probeVersion })}`
-      }
+      const readoutTextOf = (entry) => (entry === null || entry === undefined ? '' : intelReadoutOf(entry, t))
       // The line above the chart is the static latest-day summary; hovering the
       // plot puts the same information in a bubble over the point (v1.15.0),
       // exactly like the TPS card.
@@ -10908,9 +10121,8 @@ window.__ModuleLoader__.load({
       // v1.21.2: the colour legend sits ABOVE the bars (a label strip), so the
       // reader knows what green / violet mean before looking at the chart.
       // v1.31.4: any recorded run earns the legend entry (old sets included).
-      const showProbeLegend = drilled === null ? probeScores.size > 0 : probeDots.length > 0
       const legend =
-        !showProbeLegend && tpsPairs.length === 0
+        tpsPairs.length === 0
           ? null
           : h(
               'div',
@@ -10921,14 +10133,6 @@ window.__ModuleLoader__.load({
                 h('span', { key: 'sw', className: 'dsh-tokenlens-intel-legend-swatch', 'data-kind': 'health' }),
                 t('intelHealthLegend'),
               ),
-              showProbeLegend
-                ? h(
-                    'span',
-                    { key: 'probe', className: 'dsh-tokenlens-intel-legend-item' },
-                    h('span', { key: 'sw', className: 'dsh-tokenlens-intel-legend-swatch', 'data-kind': 'probe' }),
-                    t('intelProbeLegend'),
-                  )
-                : null,
               // v1.25.0: the dashed blue overlay that shares this plot.
               tpsPairs.length === 0
                 ? null
@@ -11068,15 +10272,6 @@ window.__ModuleLoader__.load({
         )
       } else if (entry.entry !== null && entry.entry !== undefined) {
         parts.push(t('intelHoverNoScore', { day, steps: entry.entry.steps }))
-      } else {
-        parts.push(t('intelHoverProbeOnly', { day }))
-      }
-      if (entry.probe !== null && entry.probe !== undefined) {
-        parts.push(
-          entry.probeCount > 1
-            ? t('intelHoverProbeAvg', { score: entry.probe, n: entry.probeCount })
-            : t('intelHoverProbe', { score: entry.probe }),
-        )
       }
       return parts.join(' · ')
     }
@@ -11125,47 +10320,6 @@ window.__ModuleLoader__.load({
           ),
         ),
       )
-    }
-
-    /**
-     * The optional canary-probe row (v1.9.0).
-     *
-     * Three states: off (opt-in, explains the cost), enabled but unresolvable
-     * (names the missing piece), and ready (last score, a sparkline of recent
-     * runs, and a manual "measure now").
-     */
-    /**
-     * Scope the probe scores to the provider the dialog is showing (v1.23.1).
-     *
-     * A run records the route it ran through; an older record without a
-     * `providerId` is treated as unknown and still shown, so nothing disappears
-     * after upgrading. When every run belongs to another route the card says so
-     * instead of reusing that route's score.
-     */
-    function scopeProbe(probe, providerId) {
-      if (probe === null || probe === undefined) return probe
-      const wanted = typeof providerId === 'string' ? providerId : ''
-      if (wanted === '') return probe
-      const recent = (Array.isArray(probe.recent) ? probe.recent : []).filter(
-        (run) => run.providerId === '' || run.providerId === wanted,
-      )
-      const scopedLast =
-        probe.lastRun === null ||
-        probe.lastRun === undefined ||
-        probe.lastRun.providerId === '' ||
-        probe.lastRun.providerId === wanted
-          ? probe.lastRun
-          : null
-      // v1.31.4: older records carry no providerId, so they stay in `recent` while
-      // `lastRun` (a newer run on another route) is filtered out. Fall back to the
-      // newest scoped run instead of claiming "no probe run yet".
-      const lastRun = scopedLast ?? (recent.length === 0 ? null : recent[recent.length - 1])
-      const latestAny = (Array.isArray(probe.recent) ? probe.recent : []).slice(-1)[0] ?? probe.lastRun ?? null
-      const foreignProvider =
-        recent.length === 0 && latestAny !== null && latestAny.providerId !== '' && latestAny.providerId !== wanted
-          ? latestAny.providerId
-          : ''
-      return { ...probe, recent, lastRun, foreignProvider }
     }
 
     /**
@@ -11219,7 +10373,7 @@ window.__ModuleLoader__.load({
                 void requestOfficialRun()
               },
             },
-            busy ? t('intelProbeRunning') : t('intelOfficialRun'),
+            busy ? t('intelFpRunning') : t('intelOfficialRun'),
           ),
         )
       }
@@ -11236,20 +10390,17 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * The 「通道校验」 row (v1.31.0).
-     *
-     * Zero-cost by default: it shows whether the latest fingerprint still matches
-     * the route's baseline (`/models`, error shape, one-token completion). The
-     * manual check costs a handful of tokens; the spot-check list costs none.
+     * The zero-cost channel fingerprint line (v1.31.0): the route's identity
+     * compared against its first sample. (v1.32.0: the canary-probe row and its
+     * spot-check list were removed together with the probe itself.)
      */
-    function buildFingerprintRow(fingerprint, probe, state, t) {
+    function buildFingerprintRow(fingerprint, state, t) {
       if (fingerprint === null || fingerprint.enabled !== true) return null
       const status = fingerprint.status
       const changes = fingerprint.changes.map((change) => change.key)
       const statusText =
         status === 'drift' ? t('intelFpDrift') : status === 'unknown' ? t('intelFpUnknown') : t('intelFpMatch')
       const busy = fingerprint.running === true || state.fingerprintInFlight === true
-      const spot = probe?.spotCheck ?? []
       const row = h(
         'div',
         {
@@ -11276,21 +10427,8 @@ window.__ModuleLoader__.load({
               void requestFingerprint()
             },
           },
-          busy ? t('intelProbeRunning') : t('intelFpRun'),
+          busy ? t('intelFpRunning') : t('intelFpRun'),
         ),
-        spot.length === 0
-          ? null
-          : h(
-              'button',
-              {
-                key: 'spot',
-                type: 'button',
-                className: 'dsh-tokenlens-link-button',
-                'data-intel-fp-spot': 'true',
-                onClick: () => store.set({ fpSpotOpen: store.get().fpSpotOpen !== true }),
-              },
-              t('intelFpSpot'),
-            ),
         h('a', { key: 'chat', className: 'dsh-tokenlens-link-button', href: 'https://chat.deepseek.com', target: '_blank', rel: 'noreferrer noopener' }, t('intelFpSpotOpen')),
       )
       // v1.31.8: "指纹变化" must say WHAT changed — list each field with its old
@@ -11330,236 +10468,8 @@ window.__ModuleLoader__.load({
               }),
             )
           : null
-      // v1.31.9: an empty spot-check list must not render an empty panel (it used
-      // to appear below the drift line with only a 关闭 button).
-      const spotOpen = state.fpSpotOpen === true && spot.length > 0
-      if (changeDetail === null && !spotOpen) return row
-      return h(
-        'div',
-        { key: 'fp-wrap', className: 'dsh-tokenlens-intel-fp-wrap' },
-        row,
-        changeDetail,
-        spotOpen ? h(
-          'div',
-          { key: 'spot-panel', className: 'dsh-tokenlens-intel-fp-spot', 'data-intel-fp-spot-panel': 'true' },
-          h('div', { key: 'title', className: 'dsh-tokenlens-intel-fp-spot-title' }, t('intelFpSpotTitle')),
-          ...spot.map((item, index) =>
-            h(
-              'div',
-              { key: `item-${index}`, className: 'dsh-tokenlens-intel-fp-item' },
-              h(
-                'div',
-                { key: 'head', className: 'dsh-tokenlens-intel-fp-item-head' },
-                h('span', { key: 'id', className: 'dsh-tokenlens-intel-fp-item-id' }, `${item.id} · ${item.detail}`),
-                h(
-                  'button',
-                  {
-                    key: 'copy',
-                    type: 'button',
-                    className: 'dsh-tokenlens-link-button',
-                    'data-intel-fp-copy': item.id,
-                    onClick: () => {
-                      const nav = typeof navigator === 'undefined' ? null : navigator
-                      if (nav?.clipboard?.writeText) void nav.clipboard.writeText(item.prompt)
-                    },
-                  },
-                  t('intelFpSpotCopy'),
-                ),
-              ),
-              h('pre', { key: 'prompt', className: 'dsh-tokenlens-intel-fp-prompt' }, item.prompt),
-            ),
-          ),
-          h(
-            'button',
-            {
-              key: 'close',
-              type: 'button',
-              className: 'dsh-tokenlens-link-button',
-              onClick: () => store.set({ fpSpotOpen: false }),
-            },
-            t('intelFpSpotClose'),
-          ),
-        ) : null,
-      )
-    }
-
-    function buildIntelProbe(probe, state, t) {
-      if (probe === null) return null
-      const title = h('span', { key: 'title', className: 'dsh-tokenlens-intel-probe-title' }, t('intelProbeTitle'))
-      const hint = (text) => h('span', { key: 'hint', className: 'dsh-tokenlens-intel-hint' }, text)
-      if (probe.enabled !== true) {
-        return h(
-          'div',
-          { key: 'probe', className: 'dsh-tokenlens-intel-probe', 'data-intel-probe': 'off' },
-          title,
-          hint(t('intelProbeOff')),
-        )
-      }
-      if (probe.configured !== true) {
-        return h(
-          'div',
-          { key: 'probe', className: 'dsh-tokenlens-intel-probe', 'data-intel-probe': 'unconfigured' },
-          title,
-          hint(probe.reason === 'no-model' ? t('intelProbeNoModel') : t('intelProbeUnconfigured')),
-        )
-      }
-      const last = probe.lastRun
-      // v1.20.2: show the planned slot vs the actual run time — a catch-up run
-      // (computer asleep / dialog closed at the slot) is not a bug.
-      const plannedClock =
-        typeof probe.plannedAt === 'string' && probe.plannedAt !== '' ? formatClock(probe.plannedAt) : ''
-      // v1.30.0: the set rotates monthly (4 anchors stay fixed), so the row says
-      // which rotation the score belongs to and when the next one starts.
-      const rotationIndex = probe.rotation?.index ?? null
-      // v1.31.6: the remaining time is shown in the unit that actually fits —
-      // an hourly rotation must not read "1 天后换题".
-      const rotationMs =
-        probe.rotation?.nextRotationAt !== undefined && probe.rotation?.nextRotationAt !== ''
-          ? Date.parse(probe.rotation.nextRotationAt) - Date.now()
-          : null
-      const rotationText =
-        rotationIndex === null || Number.isNaN(rotationIndex)
-          ? ''
-          : rotationMs === null || Number.isNaN(rotationMs)
-            ? t('intelProbeRotation', { n: rotationIndex })
-            : rotationMs <= 0
-              ? t('intelProbeRotationNow', { n: rotationIndex })
-              : rotationMs >= 86_400_000
-                ? t('intelProbeRotationDays', { n: rotationIndex, days: Math.ceil(rotationMs / 86_400_000) })
-                : rotationMs >= 3_600_000
-                  ? t('intelProbeRotationHours', { n: rotationIndex, hours: Math.max(1, Math.round(rotationMs / 3_600_000)) })
-                  : t('intelProbeRotationMinutes', { n: rotationIndex, minutes: Math.max(1, Math.ceil(rotationMs / 60_000)) })
-      const scoreText =
-        last === null
-          ? probe.foreignProvider !== ''
-            ? t('intelProbeForeign', { provider: probe.foreignProvider })
-            : t('intelProbeNever')
-          : last.score === null
-            ? t('intelProbeFailed', { error: String(last.error ?? 'error') })
-            : t(plannedClock === '' ? 'intelProbeLast' : 'intelProbeLastPlanned', {
-                time: formatClock(last.at),
-                score: String(last.score),
-                planned: plannedClock,
-              })
-      const busy = probe.running === true || state.probeInFlight === true
-      const error = state.probeError === null || state.probeError === undefined
-        ? null
-        : t('intelProbeError', { error: String(state.probeError.code ?? 'error') })
-      // The delta is only meaningful inside one question set: a version change
-      // starts a new series rather than a drop.
-      const scored = (Array.isArray(probe.recent) ? probe.recent : []).filter(
-        (run) => probe.setVersion === '' || run.setVersion === '' || run.setVersion === probe.setVersion,
-      )
-      const latestScore = scored.length === 0 ? null : scored[scored.length - 1].score
-      const earlier = scored.slice(-4, -1)
-      const delta =
-        latestScore === null || earlier.length === 0
-          ? null
-          : latestScore - Math.round(earlier.reduce((sum, run) => sum + run.score, 0) / earlier.length)
-      // v1.31.5: `last` may be a `recent` entry (the fallback when `lastRun` was
-      // filtered by provider), which has no `items` array — never assume it does.
-      const failedItems =
-        last === null || !Array.isArray(last.items) ? [] : last.items.filter((item) => item.pass !== true).map((item) => item.id)
-      const scoreTitle =
-        last === null
-          ? ''
-          : failedItems.length === 0
-            ? t('intelProbeAllPass')
-            : t('intelProbeFailedItems', { items: failedItems.join(', ') })
-      return h(
-        'div',
-        { key: 'probe', className: 'dsh-tokenlens-intel-probe', 'data-intel-probe': 'ready' },
-        title,
-        buildIntelSpark(Array.isArray(probe.recent) ? probe.recent : []),
-        h(
-          'span',
-          {
-            key: 'score',
-            className: 'dsh-tokenlens-intel-probe-score',
-            'data-intel-probe-score': String(last?.score ?? ''),
-            title: scoreTitle,
-          },
-          scoreText,
-        ),
-        rotationText === ''
-          ? null
-          : h(
-              'span',
-              {
-                key: 'rotation',
-                className: 'dsh-tokenlens-intel-probe-rotation',
-                'data-intel-probe-rotation': String(rotationIndex),
-                title: t('intelProbeRotationHint', { version: probe.rotation?.version ?? '' }),
-              },
-              rotationText,
-            ),
-        delta === null || delta === 0
-          ? null
-          : h(
-              'span',
-              {
-                key: 'delta',
-                className: `dsh-tokenlens-intel-probe-delta${delta < 0 ? ' is-down' : ' is-up'}`,
-                'data-intel-probe-delta': String(delta),
-              },
-              t(delta < 0 ? 'intelProbeDrop' : 'intelProbeRise', { delta: Math.abs(delta) }),
-            ),
-        h(
-          'button',
-          {
-            key: 'run',
-            type: 'button',
-            className: 'dsh-tokenlens-link-button',
-            'data-intel-probe-run': 'true',
-            disabled: busy,
-            onClick: () => {
-              void requestProbeRun()
-            },
-          },
-          busy ? t('intelProbeRunning') : t('intelProbeRun'),
-        ),
-        Array.isArray(probe.recent) && probe.recent.length > 0
-          ? h('span', { key: 'records', className: 'dsh-tokenlens-intel-probe-records' }, t('intelProbeRecords', { n: probe.recent.length }))
-          : null,
-        error === null ? null : hint(error),
-        // v1.16.2: the 「固定题集 + 程序判分」 explainer was removed at the user's
-        // request — the probe row now ends with the records count.
-      )
-    }
-
-    /** The recent probe scores as a tiny line (v1.9.0); hidden below two runs. */
-    function buildIntelSpark(recent) {
-      if (!Array.isArray(recent) || recent.length < 2) return null
-      const width = 96
-      const height = 14
-      const pad = 1
-      const scores = recent.map((entry) => entry.score)
-      const min = Math.min(...scores)
-      const max = Math.max(...scores)
-      const span = max - min || 1
-      const stepX = (width - pad * 2) / (scores.length - 1)
-      const points = scores
-        .map((score, index) => `${(pad + stepX * index).toFixed(1)},${(height - pad - ((score - min) / span) * (height - pad * 2)).toFixed(1)}`)
-        .join(' ')
-      return h(
-        'svg',
-        {
-          key: 'spark',
-          className: 'dsh-tokenlens-intel-spark',
-          viewBox: `0 0 ${width} ${height}`,
-          preserveAspectRatio: 'none',
-          'aria-hidden': 'true',
-          'data-intel-spark': String(scores.length),
-        },
-        h('polyline', {
-          key: 'line',
-          points,
-          fill: 'none',
-          stroke: 'currentColor',
-          'stroke-width': '1.4',
-          'vector-effect': 'non-scaling-stroke',
-        }),
-      )
+      if (changeDetail === null) return row
+      return h('div', { key: 'fp-wrap', className: 'dsh-tokenlens-intel-fp-wrap' }, row, changeDetail)
     }
 
     /** The health row currently charted (provider-scoped when possible). */
@@ -11572,8 +10482,8 @@ window.__ModuleLoader__.load({
       return rows.find((row) => row.key === activeKey) ?? rows[0]
     }
 
-    /** The shared daily axis: TPS days ∪ health days ∪ probe days (v1.13.0). */
-    function sharedDayAxis(ctx, row, probe) {
+    /** The shared daily axis: TPS days ∪ health days (v1.13.0). */
+    function sharedDayAxis(ctx, row) {
       const days = new Set()
       for (const entry of ctx?.currentRow?.speed?.byDay ?? []) {
         if (typeof entry?.day === 'string' && entry.day !== '') days.add(entry.day)
@@ -11581,23 +10491,9 @@ window.__ModuleLoader__.load({
       for (const entry of row?.days ?? []) {
         if (typeof entry?.day === 'string' && entry.day !== '') days.add(entry.day)
       }
-      if (probe !== null && probe.enabled === true && Array.isArray(probe.recent)) {
-        for (const run of probe.recent) {
-          const day = localDayOfIso(run.at)
-          if (day !== '') days.add(day)
-        }
-      }
       return [...days].sort()
     }
 
-    /**
-     * The model health card (v1.8.0).
-     *
-     * Scoped to the selected provider when that provider has rows, otherwise the
-     * card falls back to every provider (the same rule the token sections use).
-     * Returns null when the Host sent no payload at all, so an older Host never
-     * gets an empty card.
-     */
     function buildIntelligenceSection(state, t, axisDays, ctx = null) {
       const intelligence = normalizeIntelligence(state.stats?.intelligence ?? null)
       if (intelligence === null || intelligence.enabled !== true) return null
@@ -11667,19 +10563,13 @@ window.__ModuleLoader__.load({
           ),
         )
       }
-      // v1.23.1: a probe run belongs to the route it ran on, so it must not paint
-      // another provider's card.
-      const probeForCard = scopeProbe(intelligence.probe, providerId)
-      children.push(buildIntelSummary(active, t, probeForCard))
-      children.push(
-        buildIntelPlot(active, state, t, probeForCard, axisDays, true, ctx?.currentRow?.speed ?? null),
-      )
+      children.push(buildIntelSummary(active, t))
+      children.push(buildIntelPlot(active, state, t, axisDays, true, ctx?.currentRow?.speed ?? null))
       // v1.16.3: the 「解码速度 / 首 token / 每请求输出」 signal row was removed at
       // the user's request; those numbers are still in the hover readout.
-      const probeRow = buildIntelProbe(probeForCard, state, t)
-      if (probeRow !== null) children.push(probeRow)
-      // v1.31.0: the zero-cost channel fingerprint line, right under the probe.
-      const fpRow = buildFingerprintRow(intelligence.fingerprint, probeForCard, state, t)
+      // v1.31.0: the zero-cost channel fingerprint line (v1.32.0: the canary
+      // probe row above it is gone).
+      const fpRow = buildFingerprintRow(intelligence.fingerprint, state, t)
       if (fpRow !== null) children.push(fpRow)
       // v1.31.2: the on-demand official comparison result (only when configured
       // or when a previous pair exists — it costs tokens, so it stays quiet).
@@ -11707,7 +10597,7 @@ window.__ModuleLoader__.load({
       // probe days) and one hovered day, so the two cards read the same date.
       const intelligenceView = normalizeIntelligence(state.stats?.intelligence ?? null)
       const activeIntel = activeIntelRow(intelligenceView, state)
-      const axisDays = sharedDayAxis(statsCtx, activeIntel, intelligenceView?.probe ?? null)
+      const axisDays = sharedDayAxis(statsCtx, activeIntel)
       const intelSection = buildIntelligenceSection(state, t, axisDays, statsCtx)
       // v0.30.0: BOTH the 数据 and 图表 views use the same explicit two-row
       // layout — row 1 = provider capacity + local-token summary, row 2 = the

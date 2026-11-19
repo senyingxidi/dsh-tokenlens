@@ -2727,7 +2727,7 @@ test('the hover breakdown shows the three sub-scores behind a day (v1.31.3)', as
   }
 })
 
-test("the header shows today's hourly average for both scores (v1.22.0)", async () => {
+test("the header shows today's hourly average (v1.22.0)", async () => {
   const today = new Date()
   const dayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
   const at = (hour, minute = 0) => new Date(today.getFullYear(), today.getMonth(), today.getDate(), hour, minute).toISOString()
@@ -2741,27 +2741,13 @@ test("the header shows today's hourly average for both scores (v1.22.0)", async 
           { hour: 10, score: 91, tps: 41, steps: 4 },
         ],
       }
-      stats.intelligence.probe = {
-        enabled: true,
-        configured: true,
-        reason: null,
-        setVersion: 'canary-v1',
-        running: false,
-        runsToday: 2,
-        maxRunsPerDay: 3,
-        lastRun: { at: at(10), score: 90, tokens: 900, error: null, fingerprint: '', items: [] },
-        recent: [
-          { at: at(8), score: 80, setVersion: 'canary-v1', tokens: 900, error: null, fingerprint: '', items: [] },
-          { at: at(10), score: 90, setVersion: 'canary-v1', tokens: 900, error: null, fingerprint: '', items: [] },
-        ],
-      }
       return { ok: true, stats }
     }
     return { ok: true, snapshot: snapshotFixture(payload.providerId) }
   })
   try {
     const tree = await settleDialog(plugin, 'opencode-go')
-    // health: (80 + 91) / 2 = 85.5 — one decimal (v1.23.0); probe: 85.
+    // health: (80 + 91) / 2 = 85.5 — one decimal (v1.23.0).
     assert.equal(
       findElement(tree, (element) => element.props?.['data-intel-score'] !== undefined).props['data-intel-score'],
       '85.5',
@@ -2770,83 +2756,6 @@ test("the header shows today's hourly average for both scores (v1.22.0)", async 
     const headlineTag = findElement(tree, (element) => element.props?.['data-intel-score-tag'] === 'hourly-average')
     assert.ok(headlineTag, 'the headline carries the hourly-average tag')
     assert.match(textOf(headlineTag), /今日小时均值/)
-    assert.equal(
-      findElement(tree, (element) => element.props?.['data-intel-summary-probe'] !== undefined).props['data-intel-summary-probe'],
-      '85',
-    )
-  } finally {
-    plugin.dispose()
-  }
-})
-
-test('a provider-filtered lastRun falls back to the latest recent run (v1.31.5)', async () => {
-  const at = new Date(2026, 10, 17, 9, 0).toISOString()
-  const earlier = new Date(2026, 10, 16, 9, 0).toISOString()
-  const plugin = loadPlugin((payload) => {
-    if (payload.action === 'hello') return { ok: true }
-    if (payload.action === 'stats') {
-      const stats = healthStatsFixture()
-      stats.intelligence.probe = {
-        enabled: true,
-        configured: true,
-        reason: null,
-        providerId: 'opencode-go',
-        modelId: 'm',
-        setVersion: 'canary-v2-r1',
-        running: false,
-        runsToday: 0,
-        maxRunsPerDay: 1,
-        // A run on ANOTHER route: scopeProbe filters it out of lastRun.
-        lastRun: { at, score: 90, tokens: 1, error: null, fingerprint: '', items: [], providerId: 'commandcode', modelId: 'm' },
-        // An older record without providerId: it stays in `recent`.
-        recent: [{ at: earlier, score: 88, setVersion: 'canary-v2-r1', providerId: '', modelId: '' }],
-        error: null,
-      }
-      return { ok: true, stats }
-    }
-    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
-  })
-  try {
-    // Rendering must not throw: the fallback row has no `items` array.
-    const tree = await settleDialog(plugin, 'opencode-go')
-    const row = findElement(tree, (element) => element.props?.['data-intel-probe'] === 'ready')
-    assert.ok(row, 'the probe row renders')
-    assert.match(textOf(row), /88\/100/, 'it shows the newest scoped run instead of "no records"')
-    assert.doesNotMatch(textOf(row), /还没有探针记录/)
-  } finally {
-    plugin.dispose()
-  }
-})
-
-test('the probe row names its rotation and the days until the next one (v1.30.0)', async () => {
-  const at = new Date(2026, 10, 16, 9, 30).toISOString()
-  const nextRotationAt = new Date(2026, 11, 1, 0, 0).toISOString()
-  const plugin = loadPlugin((payload) => {
-    if (payload.action === 'hello') return { ok: true }
-    if (payload.action === 'stats') {
-      const stats = healthStatsFixture()
-      stats.intelligence.probe = {
-        enabled: true,
-        configured: true,
-        reason: null,
-        providerId: 'opencode-go',
-        setVersion: 'canary-v2-r24322',
-        rotation: { index: 24322, version: 'canary-v2-r24322', nextRotationAt },
-        running: false,
-        runsToday: 1,
-        maxRunsPerDay: 6,
-        lastRun: { at, score: 88, tokens: 900, error: null, fingerprint: '', items: [], providerId: 'opencode-go', modelId: 'm' },
-        recent: [{ at, score: 88, setVersion: 'canary-v2-r24322', providerId: 'opencode-go', modelId: 'm' }],
-      }
-      return { ok: true, stats }
-    }
-    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
-  })
-  try {
-    const tree = await settleDialog(plugin, 'opencode-go')
-    const badge = findElement(tree, (element) => element.props?.['data-intel-probe-rotation'] === '24322')
-    assert.ok(badge, 'the rotation badge renders')
-    assert.match(textOf(badge), /轮次 r24322/)
   } finally {
     plugin.dispose()
   }
@@ -2890,7 +2799,7 @@ test('the card shows the official comparison result and its run button (v1.31.2)
   }
 })
 
-test('the card shows the zero-cost channel fingerprint and its spot-check list (v1.31.0)', async () => {
+test('the card shows the zero-cost channel fingerprint (v1.31.0)', async () => {
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }
     if (payload.action === 'stats') {
@@ -2903,20 +2812,6 @@ test('the card shows the zero-cost channel fingerprint and its spot-check list (
         runs: 1,
         running: false,
         error: null,
-      }
-      stats.intelligence.probe = {
-        enabled: true,
-        configured: true,
-        reason: null,
-        providerId: 'opencode-go',
-        modelId: 'm',
-        setVersion: 'canary-v2-r24322',
-        running: false,
-        runsToday: 1,
-        maxRunsPerDay: 6,
-        lastRun: null,
-        recent: [],
-        spotCheck: [{ id: 'code-output', detail: 'truncated', prompt: '下面这段 JavaScript 会输出什么？' }],
       }
       return { ok: true, stats }
     }
@@ -2932,96 +2827,6 @@ test('the card shows the zero-cost channel fingerprint and its spot-check list (
     const detail = findElement(tree, (element) => element.props?.['data-intel-fp-changes'] === '1')
     assert.ok(detail, 'the change list renders under the row')
     assert.match(textOf(detail), /变化：模型 deepseek-v4\.1-flash → qwen-max/)
-    // v1.31.9: an empty spot-check list never opens an empty panel.
-    const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
-    assert.match(source, /const spotOpen = state\.fpSpotOpen === true && spot\.length > 0/)
-    // The spot-check list is local-only: opening it shows the failed prompt.
-    findElement(tree, (element) => element.props?.['data-intel-fp-spot'] === 'true').props.onClick()
-    tree = renderDialog(plugin)
-    const panel = findElement(tree, (element) => element.props?.['data-intel-fp-spot-panel'] === 'true')
-    assert.ok(panel, 'the spot-check panel opens')
-    assert.match(textOf(panel), /下面这段 JavaScript 会输出什么？/)
-  } finally {
-    plugin.dispose()
-  }
-})
-
-test('probe scores are scoped to the provider on screen (v1.23.1)', async () => {
-  const at = new Date(2026, 10, 16, 9, 30).toISOString()
-  const plugin = loadPlugin((payload) => {
-    if (payload.action === 'hello') return { ok: true }
-    if (payload.action === 'stats') {
-      const stats = healthStatsFixture()
-      stats.intelligence.probe = {
-        enabled: true,
-        configured: true,
-        reason: null,
-        providerId: 'commandcode',
-        setVersion: 'canary-v1',
-        running: false,
-        runsToday: 1,
-        maxRunsPerDay: 1,
-        lastRun: { at, score: 88, tokens: 900, error: null, fingerprint: '', items: [], providerId: 'commandcode', modelId: 'deepseek-v4.1-flash' },
-        recent: [
-          { at, score: 88, setVersion: 'canary-v1', providerId: 'commandcode', modelId: 'deepseek-v4.1-flash' },
-        ],
-      }
-      return { ok: true, stats }
-    }
-    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
-  })
-  try {
-    const tree = await settleDialog(plugin, 'open-design')
-    assert.equal(
-      findElement(tree, (element) => element.props?.['data-intel-summary-probe'] !== undefined),
-      undefined,
-      "another provider's probe score is not shown",
-    )
-    assert.match(textOf(tree), /当前供应商暂无探针记录（最近一次来自 commandcode）/)
-  } finally {
-    plugin.dispose()
-  }
-})
-
-test('the probe headline averages the hourly marks, not the raw runs (v1.22.3)', async () => {
-  const today = new Date()
-  const at = (hour, minute = 0) => new Date(today.getFullYear(), today.getMonth(), today.getDate(), hour, minute).toISOString()
-  const run = (hour, score, minute = 0) => ({
-    at: at(hour, minute),
-    score,
-    setVersion: 'canary-v1',
-    tokens: 900,
-    error: null,
-    fingerprint: '',
-    items: [],
-  })
-  const plugin = loadPlugin((payload) => {
-    if (payload.action === 'hello') return { ok: true }
-    if (payload.action === 'stats') {
-      const stats = healthStatsFixture()
-      stats.intelligence.probe = {
-        enabled: true,
-        configured: true,
-        reason: null,
-        setVersion: 'canary-v1',
-        running: false,
-        runsToday: 5,
-        maxRunsPerDay: 6,
-        lastRun: run(12, 100),
-        // 5 runs over 4 hours: 88 / 100 / 88 / 100 (+100 merged into 12:00).
-        recent: [run(9, 88), run(10, 100), run(11, 88), run(12, 100), run(12, 100, 30)],
-      }
-      return { ok: true, stats }
-    }
-    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
-  })
-  try {
-    const tree = await settleDialog(plugin, 'opencode-go')
-    // Marks are 88 / 100 / 88 / 100 → the header shows their average, 94.
-    assert.equal(
-      findElement(tree, (element) => element.props?.['data-intel-summary-probe'] !== undefined).props['data-intel-summary-probe'],
-      '94',
-    )
   } finally {
     plugin.dispose()
   }
@@ -3069,23 +2874,6 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
         '2026-10-24': hourSlots,
         '2026-10-25': hourSlots,
       }
-      // v1.20.1: a probe run with an exact instant lands on the hourly axis too.
-      const probeAt = new Date(2026, 9, 23, 2, 30).toISOString()
-      stats.intelligence.probe = {
-        enabled: true,
-        configured: true,
-        reason: null,
-        setVersion: 'canary-v1',
-        running: false,
-        runsToday: 1,
-        maxRunsPerDay: 1,
-        lastRun: { at: probeAt, score: 77, tokens: 900, error: null, fingerprint: '', items: [] },
-        recent: [
-          { at: probeAt, score: 77, setVersion: 'canary-v1', tokens: 900, error: null, fingerprint: '', items: [] },
-          // Same hour, second run: the hourly tick is their average, not a new one.
-          { at: probeAt, score: 91, setVersion: 'canary-v1', tokens: 900, error: null, fingerprint: '', items: [] },
-        ],
-      }
       return { ok: true, stats }
     }
     return { ok: true, snapshot: snapshotFixture(payload.providerId) }
@@ -3107,14 +2895,6 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
     // one polyline instead of bars.
     assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-dot'] === 'string').length, 2, 'two dots for two scored hours')
     assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-bar'] === 'string').length, 0, 'no bars in the hourly view')
-    // v1.20.5: the probe rides on top as a same-width violet tick at its score.
-    // Two runs in the same hour collapse into ONE averaged tick (v1.22.2).
-    assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-probe-mark'] === 'string').length, 1)
-    // v1.30.2: the hourly probe must use the SAME mark + line style as the daily
-    // view (small circle, dashed 1.4px rose line), not a slot-wide bar.
-    const hourlyMark = findAll(tree, (element) => typeof element.props?.['data-intel-probe-mark'] === 'string')[0]
-    assert.equal(hourlyMark.type, 'circle', 'probe marks are circles in both views')
-    assert.equal(String(hourlyMark.props.r), '2.2')
     // v1.30.3: both modes must occupy the same plot box — same viewBox height and
     // the same 58px y-axis column, so the curve area does not jump when drilling.
     const intelSvg = (root) =>
@@ -3125,15 +2905,6 @@ test('clicking a health day drills into that day\'s hours and back (v1.19.0)', a
     assert.equal(intelSvg(tree).props.viewBox.split(' ')[3], '156', 'the hourly plot is 156 tall')
     // v1.30.7: a compact column that mirrors the 22px TPS scale on the right.
     assert.equal(yAxisBox(tree).props.style.width, '22px', 'the y-axis column matches the right scale column')
-    // One probe run in this fixture, so there is no connector to compare (the
-    // daily dashed style is asserted on the daily view elsewhere).
-    const hourlyProbeLine = findElement(tree, (element) => element.props?.['data-intel-probe-line'] === 'true')
-    if (hourlyProbeLine !== undefined) {
-      // v1.30.6: the probe is a solid line again, in both views.
-      assert.equal(hourlyProbeLine.props['stroke-dasharray'], undefined, 'the hourly probe line is solid')
-      assert.equal(String(hourlyProbeLine.props['stroke-width']), '1.4')
-    }
-    assert.match(textOf(tree), /探针分/, 'the hourly legend names the probe colour')
     // v1.28.0: the TPS overlay merges into the hourly view too (falls back to the
     // per-model hour slot when provider-level hourly samples are missing).
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-tps-line'] === 'true'), 'the hourly view keeps the TPS overlay')
@@ -3180,214 +2951,6 @@ test('the zoomed health axis flags a score below the 60 floor (v1.26.0)', async 
   try {
     const tree = await settleDialog(plugin, 'opencode-go')
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-floor'] === 'true'), 'the floor marker renders')
-  } finally {
-    plugin.dispose()
-  }
-})
-
-test('a configured canary probe shows its score, sparkline and manual button (v1.9.0)', async () => {
-  const plugin = loadPlugin((payload) => {
-    if (payload.action === 'hello') return { ok: true }
-    if (payload.action === 'stats') {
-      const stats = healthStatsFixture()
-      stats.intelligence.probe = {
-        enabled: true,
-        configured: true,
-        reason: null,
-        providerId: 'opencode-go',
-        modelId: 'deepseek-v4.1-flash',
-        setVersion: 'canary-v1',
-        running: false,
-        runsToday: 1,
-        maxRunsPerDay: 1,
-        lastRun: {
-          at: '2026-11-15T02:00:00.000Z',
-          score: 88,
-          tokens: 1234,
-          error: null,
-          fingerprint: 'test-model',
-          items: [
-            { id: 'exact-string', pass: true },
-            { id: 'long-context-12k', pass: false },
-          ],
-        },
-        recent: [
-          { at: '2026-11-13T02:00:00.000Z', score: 92 },
-          { at: '2026-11-14T02:00:00.000Z', score: 90 },
-          { at: '2026-11-15T02:00:00.000Z', score: 88 },
-        ],
-        error: null,
-      }
-      return { ok: true, stats }
-    }
-    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
-  })
-  try {
-    let tree = await settleDialog(plugin, 'opencode-go')
-    const text = textOf(tree)
-    assert.match(text, /金丝雀探针/)
-    assert.match(text, /88\/100/)
-    assert.match(text, /立即测一次/)
-    assert.ok(findElement(tree, (element) => element.props?.['data-intel-probe'] === 'ready'))
-    assert.ok(findElement(tree, (element) => element.props?.['data-intel-spark'] === '3'))
-    const button = findElement(tree, (element) => element.props?.['data-intel-probe-run'] === 'true')
-    assert.equal(typeof button.props.onClick, 'function')
-    // v1.10.0: the probe is overlaid on the same 0..100 chart, on its own days.
-    const probeDots = findAll(tree, (element) => typeof element.props?.['data-intel-probe-dot'] === 'string')
-    assert.equal(probeDots.length, 3, 'one marker per probe run')
-    assert.match(textOf(tree), /探针分/, 'the overlay has a legend')
-    // The latest run is 88 after 92/90 -> a drop of 3 is reported.
-    assert.equal(findElement(tree, (element) => element.props?.['data-intel-probe-delta'] === '-3')?.props?.['data-intel-probe-delta'], '-3')
-    // The failing task is named, so "88" is actionable rather than opaque.
-    const score = findElement(tree, (element) => element.props?.['data-intel-probe-score'] === '88')
-    assert.match(score.props.title, /long-context-12k/)
-    // v1.15.0: the probe score is also stated in the header row above the chart.
-    // v1.15.1: it uses the same "value /100" treatment as the health score.
-    // v1.15.2: two groups — health keeps its verdict/delta/days, the probe group
-    // has no leading label and ends with its own trend (`探针 ↓3`).
-    const healthGroup = findElement(tree, (element) => element.props?.['data-intel-group'] === 'health')
-    assert.ok(healthGroup, 'the health group renders')
-    assert.match(textOf(healthGroup), /偏低/)
-    // v1.16.1: the delta is a probe-style pill and the sample count is its tooltip.
-    assert.match(textOf(healthGroup), /健康 ↓/)
-    assert.match(textOf(healthGroup), /天样本/)
-    // v1.15.3: the long explanation is a hover-only 「?」 instead of a paragraph.
-    const help = findElement(tree, (element) => element.props?.['data-intel-help'] === 'true')
-    assert.ok(help, 'the card has a help marker')
-    assert.equal(help.props.title, plugin.t('intelHint'), 'hovering it explains the card')
-    // v1.16.0: the combined verdict explains how the two scores relate. Here the
-    // health score is low (58) while the probe is fine (88) => behaviour issue.
-    const verdict = findElement(tree, (element) => element.props?.['data-intel-verdict'] === 'behavior')
-    assert.ok(verdict, 'a low health score with a good probe reads as rate limiting, not a downgrade')
-    assert.match(textOf(verdict), /疑似限流/)
-    // v1.16.3: the probe score carries the same normal/watch/low chip as health.
-    const probeLevel = findElement(tree, (element) => typeof element.props?.['data-intel-probe-level'] === 'string')
-    assert.equal(probeLevel.props['data-intel-probe-level'], 'normal')
-    assert.match(textOf(probeLevel), /正常/)
-    // v1.19.1: probe states explain capability (fixed tasks), not health signals.
-    assert.match(probeLevel.props.title, /12 道固定题/)
-    assert.doesNotMatch(probeLevel.props.title, /解码速度/)
-    // v1.16.2: the verdict is a full-size statement, not a small pill.
-    assert.equal(
-      findAll(verdict, (element) => String(element.props?.className).startsWith('dsh-tokenlens-intel-verdict-value is-')).length,
-      1,
-      'the verdict value uses the large score-size style',
-    )
-    // v1.16.1: health | probe | AA | verdict, in that order.
-    const sequence = findAll(
-      tree,
-      (element) => element.props?.['data-intel-group'] !== undefined || element.props?.['data-intel-verdict'] !== undefined,
-    ).map((element) => element.props['data-intel-group'] ?? element.props['data-intel-verdict'])
-    assert.deepEqual(sequence, ['health', 'probe', 'aa', 'behavior'])
-    const probeBlock = findElement(tree, (element) => element.props?.['data-intel-group'] === 'probe')
-    assert.ok(probeBlock, 'the header shows the latest probe score')
-    assert.equal(probeBlock.props['data-intel-summary-probe'], '88')
-    assert.match(textOf(probeBlock), /88(?:\.\d)?\s*\/100/)
-    assert.equal(
-      findElement(probeBlock, (element) => element.props?.className === 'dsh-tokenlens-intel-score-label'),
-      undefined,
-      'no leading 探针分 label',
-    )
-    assert.ok(
-      findElement(probeBlock, (element) => typeof element.props?.['data-intel-summary-probe-delta'] === 'string'),
-      'the probe group shows its own trend',
-    )
-    assert.match(textOf(probeBlock), /探针 ↓3/)
-    assert.equal(
-      findAll(probeBlock, (element) => element.props?.className === 'dsh-tokenlens-intel-score-value').length,
-      1,
-      'the probe value reuses the health-score value style',
-    )
-    // v1.15.0: hovering the plot area pops a readout bubble (like the TPS card).
-    const plotarea = findElement(tree, (element) => element.props?.['data-intel-plotarea'] === 'true')
-    plotarea.props.onMouseMove({ currentTarget: { clientWidth: 320 }, offsetX: 6 })
-    tree = renderDialog(plugin)
-    const bubble = findElement(tree, (element) => element.props?.['data-intel-bubble'] === 'true')
-    assert.ok(bubble, 'hovering the curve shows a readout bubble')
-    assert.match(textOf(bubble), /健康分/)
-    // The line above the chart stays on the latest day, which is a probe day.
-    const topLine = findElement(
-      tree,
-      (element) => element.props?.className === 'dsh-tokenlens-intel-readout',
-    )
-    assert.match(textOf(topLine), /探针 88/)
-  } finally {
-    plugin.dispose()
-  }
-})
-
-test('a question-set change breaks the probe overlay instead of drawing a drop (v1.10.0)', async () => {
-  const plugin = loadPlugin((payload) => {
-    if (payload.action === 'hello') return { ok: true }
-    if (payload.action === 'stats') {
-      const stats = healthStatsFixture()
-      stats.intelligence.probe = {
-        enabled: true,
-        configured: true,
-        reason: null,
-        providerId: 'opencode-go',
-        modelId: 'deepseek-v4.1-flash',
-        setVersion: 'canary-v2',
-        running: false,
-        runsToday: 0,
-        maxRunsPerDay: 1,
-        lastRun: { at: '2026-11-15T02:00:00.000Z', score: 90, tokens: 1, error: null, fingerprint: '' },
-        recent: [
-          { at: '2026-11-12T02:00:00.000Z', score: 40, setVersion: 'canary-v1' },
-          { at: '2026-11-13T02:00:00.000Z', score: 88, setVersion: 'canary-v2' },
-          { at: '2026-11-15T02:00:00.000Z', score: 90, setVersion: 'canary-v2' },
-        ],
-        error: null,
-      }
-      return { ok: true, stats }
-    }
-    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
-  })
-  try {
-    const tree = await settleDialog(plugin, 'opencode-go')
-    const dots = findAll(tree, (element) => typeof element.props?.['data-intel-probe-dot'] === 'string')
-    // v1.31.4: every recorded mark stays visible (the old set included)…
-    assert.equal(dots.length, 3, 'all recorded runs keep their mark')
-    // …but the connector only joins runs of the SAME set: v1 (11-12) is a lone
-    // point, v2 (11-13, 11-15) forms the only line.
-    const probeLines = findAll(tree, (element) => element.props?.['data-intel-probe-version-joins'] === 'true')
-    assert.equal(probeLines.length, 1, 'one connector per question set')
-    // v1 (40) and v2 (88, 90) must not be averaged into a fake +48.
-    assert.equal(findAll(tree, (element) => typeof element.props?.['data-intel-probe-delta'] === 'string').length, 1)
-    assert.equal(findElement(tree, (element) => element.props?.['data-intel-probe-delta'] === '2')?.props?.['data-intel-probe-delta'], '2')
-  } finally {
-    plugin.dispose()
-  }
-})
-
-test('the probe row explains why it is not running when it is off or unconfigured', async () => {
-  const plugin = loadPlugin((payload) => {
-    if (payload.action === 'hello') return { ok: true }
-    if (payload.action === 'stats') {
-      const stats = healthStatsFixture()
-      stats.intelligence.probe = {
-        enabled: false,
-        configured: false,
-        reason: 'disabled',
-        providerId: '',
-        modelId: '',
-        setVersion: 'canary-v1',
-        running: false,
-        runsToday: 0,
-        maxRunsPerDay: 1,
-        lastRun: null,
-        recent: [],
-        error: null,
-      }
-      return { ok: true, stats }
-    }
-    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
-  })
-  try {
-    const tree = await settleDialog(plugin, 'opencode-go')
-    assert.match(textOf(tree), /金丝雀探针/)
-    assert.match(textOf(tree), /未启用/)
-    assert.ok(findElement(tree, (element) => element.props?.['data-intel-probe'] === 'off'))
   } finally {
     plugin.dispose()
   }
@@ -8393,34 +7956,23 @@ test('插件设置 renders settingsUpdate errors and 恢复默认设置 sends th
   }
 })
 
-test('the 模型能力监测 tab saves the AA key and probe target (v1.11.0, own tab since v1.15.0)', async () => {
+test('the 模型能力监测 tab saves the AA key and the official target (v1.32.0)', async () => {
   let intel = {
     aaConfigured: false,
     aaKeyRef: 'AA_API_KEY',
     baseline: { available: false, indexVersion: '', stale: true, error: null },
-    probe: {
-      enabled: false,
-      providerId: '',
-      modelId: '',
-      baseURL: '',
-      intervalHours: 24,
-      maxRunsPerDay: 1,
-      runnable: false,
-      reason: 'disabled',
-    },
+    official: { enabled: false, configured: false, baseURL: '', modelId: '', hasKey: false, runnable: false, last: null },
   }
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }
     if (payload.action === 'stats') return { ok: true, stats: statsFixture() }
-    if (payload.action === 'providers') {
-      return { ...providersFixture(), intelligence: intel }
-    }
+    if (payload.action === 'providers') return { ...providersFixture(), intelligence: intel }
     if (payload.action === 'intelligenceUpdate') {
       const patch = payload.intelligence ?? {}
       intel = {
         ...intel,
         aaConfigured: patch.aaApiKey === null ? false : patch.aaApiKey !== undefined ? true : intel.aaConfigured,
-        probe: { ...intel.probe, ...(patch.probe ?? {}), runnable: true, reason: null },
+        official: { ...intel.official, ...(patch.official ?? {}), configured: true, runnable: true },
       }
       return { ...providersFixture(), intelligence: intel }
     }
@@ -8430,100 +7982,35 @@ test('the 模型能力监测 tab saves the AA key and probe target (v1.11.0, own
     let tree = await settleIntelligenceTab(plugin)
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-panel'] === 'true'), 'the panel renders')
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-settings'] === 'true'), 'the block renders')
-    // v1.15.3: the two settings are visually separated and the AA key links to
-    // where the user actually obtains one.
+    // The AA baseline keeps its own section with a write-only key.
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-section'] === 'aa'), 'the baseline section renders')
-    // v1.31.2: the official endpoint has its own settings section.
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-section'] === 'official'), 'the official section renders')
-    // v1.31.6: the rotation period is a dropdown with all five units.
-    const rotation = findElement(tree, (element) => element.props?.['data-intel-field'] === 'rotationUnit')
-    assert.ok(rotation, 'the rotation dropdown renders')
-    assert.equal(findAll(rotation, (element) => element.type === 'option').length, 5, 'hour/day/week/month/year')
-    // v1.31.7: the chosen unit must survive the save round-trip (the settings
-    // payload used to drop it, so the dropdown snapped back to 每月).
-    assert.equal(rotation.props.value, 'month', 'the default rotation is monthly')
-    rotation.props.onChange({ target: { value: 'day' } })
-    await settle()
-    tree = renderDialog(plugin)
-    const rotationAfter = findElement(tree, (element) => element.props?.['data-intel-field'] === 'rotationUnit')
-    assert.equal(rotationAfter.props.value, 'day', 'the choice is not reset by the answered payload')
-    assert.ok(
-      [...plugin.calls]
-        .reverse()
-        .map((entry) => entry.payload)
-        .find((payload) => payload.action === 'intelligenceUpdate' && payload.intelligence?.probe?.rotationUnit === 'day'),
-      'the rotation unit is sent to the Host',
+    assert.equal(
+      findElement(tree, (element) => element.props?.['data-intel-section'] === 'probe'),
+      undefined,
+      'the removed canary-probe section no longer renders',
     )
-    for (const fieldName of ['officialBaseURL', 'officialModelId', 'officialApiKey']) {
-      assert.ok(findElement(tree, (element) => element.props?.['data-intel-field'] === fieldName), `${fieldName} renders`)
-    }
-    // v1.16.0: a probe run can be pinned to a local hour.
-    // v1.16.2: it is a dropdown with 24 hours plus "not set", and the dialog
-    // previews today's slots so the schedule is verifiable.
-    const hourSelect = findElement(tree, (element) => element.props?.['data-intel-field'] === 'atHour')
-    assert.ok(hourSelect, 'the first-check-time control renders')
-    assert.equal(hourSelect.type, 'select', 'the control is a dropdown')
-    assert.equal(findAll(hourSelect, (element) => element.type === 'option').length, 25, '24 hours + not set')
-    findElement(tree, (element) => element.props?.['data-intel-field'] === 'intervalHours').props.onChange({ target: { value: '4' } })
-    tree = renderDialog(plugin)
-    findElement(tree, (element) => element.props?.['data-intel-field'] === 'atHour').props.onChange({ target: { value: '10' } })
-    await settle()
-    tree = renderDialog(plugin)
-    const schedule = findElement(tree, (element) => element.props?.['data-intel-schedule'] === 'true')
-    assert.ok(schedule, 'the slot preview renders once an hour is chosen')
-    // v1.29.0: continuous across midnight — 10:00 + 4h = six slots per 24h.
-    assert.match(textOf(schedule), /10:00 \/ 14:00 \/ 18:00 \/ 22:00 \/ 02:00 \/ 06:00/)
-    // Restore the defaults so the save assertions below see the untouched draft.
-    findElement(tree, (element) => element.props?.['data-intel-field'] === 'atHour').props.onChange({ target: { value: '-1' } })
-    await settle()
-    tree = renderDialog(plugin)
-    findElement(tree, (element) => element.props?.['data-intel-field'] === 'intervalHours').props.onChange({ target: { value: '24' } })
-    tree = renderDialog(plugin)
-    assert.ok(findElement(tree, (element) => element.props?.['data-intel-section'] === 'probe'), 'the probe section renders')
-    const getKey = findElement(tree, (element) => element.props?.['data-intel-aa-get'] === 'true')
-    assert.match(getKey.props.href, /^https:\/\/artificialanalysis\.ai\//, 'the key link points at Artificial Analysis')
-    assert.match(textOf(tree), /公开基线：未配置/)
     const keyInput = findElement(tree, (element) => element.props?.['data-intel-field'] === 'aaApiKey')
     assert.equal(keyInput.props.type, 'password', 'the AA key is write-only')
     assert.equal(keyInput.props.value, '', 'a saved key is never echoed back')
-
-    // v1.12.0: the default is "follow the conversation model"; pinning a model
-    // reveals the two id inputs.
-    assert.equal(
-      findElement(tree, (element) => element.props?.['data-intel-field'] === 'providerId'),
-      undefined,
-      'follow mode hides the provider input',
-    )
-    assert.ok(findElement(tree, (element) => element.props?.['data-intel-target'] === 'true'), 'the follow target is shown')
-    findElement(tree, (element) => element.props?.['data-intel-mode'] === 'fixed').props.onClick()
-    tree = renderDialog(plugin)
-    findElement(tree, (element) => element.props?.['data-intel-field'] === 'providerId').props.onChange({
-      target: { value: 'deepseek' },
+    // The official endpoint fields and its on/off switch still work.
+    findElement(tree, (element) => element.props?.['data-intel-field'] === 'officialBaseURL').props.onChange({
+      target: { value: 'https://api.deepseek.com/v1' },
     })
     tree = renderDialog(plugin)
-    findElement(tree, (element) => element.props?.['data-intel-field'] === 'modelId').props.onChange({
+    findElement(tree, (element) => element.props?.['data-intel-field'] === 'officialModelId').props.onChange({
       target: { value: 'deepseek-v4.1-flash' },
     })
     tree = renderDialog(plugin)
     findElement(tree, (element) => element.props?.['data-intel-save'] === 'true').props.onClick()
     await settle()
-    // v1.16.3: changing the first-check time auto-saves, so the schedule is
-    // applied (and re-read from the Host) without pressing 保存.
-    const autoSaved = [...plugin.calls]
-      .reverse()
-      .map((entry) => entry.payload)
-      .find((payload) => payload.action === 'intelligenceUpdate' && payload.intelligence?.probe?.atHour === 10)
-    assert.ok(autoSaved, 'setting the hour persists immediately')
     const call = [...plugin.calls]
       .reverse()
       .map((entry) => entry.payload)
-      .find((payload) => payload.action === 'intelligenceUpdate' && payload.intelligence?.probe?.mode === 'fixed')
-    assert.ok(call, 'the explicit save still posts the pinned model')
-    assert.equal(call.intelligence.probe.mode, 'fixed')
-    assert.equal(call.intelligence.probe.atHour, -1, 'the daily hour defaults to interval mode')
-    assert.equal(call.intelligence.probe.providerId, 'deepseek')
-    assert.equal(call.intelligence.probe.modelId, 'deepseek-v4.1-flash')
-    assert.equal('aaApiKey' in call.intelligence, false, 'an empty key field sends nothing')
+      .find((payload) => payload.action === 'intelligenceUpdate' && payload.intelligence?.official?.baseURL === 'https://api.deepseek.com/v1')
+    assert.ok(call, 'the explicit save posts the official endpoint')
+    assert.equal(call.intelligence.official.modelId, 'deepseek-v4.1-flash')
+    assert.equal('probe' in call.intelligence, false, 'the probe payload is gone')
     tree = renderDialog(plugin)
     assert.match(textOf(tree), /已保存/)
   } finally {

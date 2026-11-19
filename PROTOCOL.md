@@ -442,26 +442,6 @@ substrings replaced with `[path]`.
           "summary": { "level": "normal", "score": 95, "delta": 1, "days": 12,
                        "steps": 19703, "lastDay": "2026-11-05" } }
       ],
-      // v1.9.0: the canary probe state. `reason` is null when runnable, or
-      // "disabled" / "no-model" / "no-endpoint". `recent` is the score series
-      // the card sparklines; a failed run appears as lastRun.error with a null
-      // score. The Host never includes the endpoint or the key here.
-      "probe": {
-        "enabled": true, "configured": true, "reason": null,
-        "providerId": "opencode-go", "modelId": "deepseek-v4.1-flash",
-        "setVersion": "canary-v1", "running": false,
-        "runsToday": 1, "maxRunsPerDay": 1, "intervalHours": 24,
-        // v1.10.0: `items` names the tasks that failed (ids are stable inside a
-        // set version); `recent[].setVersion` lets the client drop runs from a
-        // different question set instead of charting an incomparable drop.
-        "lastRun": { "at": "2026-11-15T02:00:00.000Z", "score": 88, "tokens": 18342,
-                     "error": null, "fingerprint": "{\"model\":\"…\",\"cutoff\":\"2026-06\"}",
-                     "items": [ { "id": "exact-string", "pass": true },
-                                { "id": "long-context-12k", "pass": false } ] },
-        "recent": [ { "at": "2026-11-14T02:00:00.000Z", "score": 90, "setVersion": "canary-v1" },
-                    { "at": "2026-11-15T02:00:00.000Z", "score": 88, "setVersion": "canary-v1" } ],
-        "error": null
-      }
     },
     "zcode": {                                  // extra-harness detail
       "dbPath": "C:\\Users\\…\\.zcode\\cli\\db\\db.sqlite",
@@ -609,7 +589,7 @@ The dialog 「供应商管理」 page talks to three additional actions:
   The shipped management page no longer edits API keys or base URLs: every provider inherits them from DSH model
   settings, and the page only saves enabled/consoleUrl/workspaceId/label/shortLabel. Overrides are persisted
   atomically to `$DSH_HOME/dsh-tokenlens/providers.json` (plugin-owned, not the profile patch); the same file also
-- `{action:"intelligenceUpdate", intelligence:{aaApiKey?:string|null, probe?:{enabled?,providerId?,modelId?,baseURL?,intervalHours?,maxRunsPerDay?}}}` → the same list payload (v1.11.0). `aaApiKey` is write-only: the Host stores it in `$DSH_HOME/dsh-tokenlens/intelligence.json` (0600) and answers only `intelligence.aaConfigured`; `null` clears it. `probe.baseURL` must start with `http://` or `https://` (a `parse` error otherwise), and the key is capped at 200 characters.
+- `{action:"intelligenceUpdate", intelligence:{aaApiKey?:string|null, official?:{enabled?,baseURL?,modelId?,apiKey?}}}` → the same list payload. `aaApiKey` is write-only: the Host stores it in `$DSH_HOME/dsh-tokenlens/intelligence.json` (0600) and answers only `intelligence.aaConfigured`; `null` clears it. `official.baseURL` must start with `http://` or `https://` (a `parse` error otherwise), and the keys are capped at 200 characters. The canary-probe fields and the `probeRun` action were removed in v1.32.0.
 - `{action:"providerTest", providerId}` → the normal snapshot envelope (`{ok,snapshot}` or `{ok:false,error}`), forcing one upstream read.
 - `{action:"settingsUpdate", settings:{labelStyle?:"short"|"full", defaultView?:"chart"|"data", defaultScope?:"provider"|"all", detailsExpanded?:"auto"|"expanded"|"collapsed", detailsWindow?:"today"|"last7Days"|"second"|"total", updateCheck?:boolean}}` → the same providers payload; every field is optional and persisted in the store (`settings.*`). `labelStyle` controls whether the composer chip shows each provider's `shortLabel` or full `label`; `defaultView` / `defaultScope` / `detailsExpanded` are the usage-dialog defaults; `detailsWindow` (v1.2.1) is the remembered 明细 donut window (falls back visually to `total` when that window is unavailable on the current provider/host); `updateCheck` (v1.3.0, default `true` since v1.3.1) enables the startup update check — the off→on transition runs one check immediately. Invalid values answer `unsupported-provider`.
 
