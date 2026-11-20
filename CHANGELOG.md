@@ -4,6 +4,19 @@
 
 **版本记录约定**：同一发布日只保留一个章节，标题取当日**最后一个**已发布版本号；当日多次发布的改动合并到该章节，并在标题下注明当日实际发布过的版本号（npm 上仍可安装这些独立版本）。若当日已有发布，后续小改动不再单独增加版本号，而是并入下一篇日志。这样日志按天规整、不出现同日多个小版本。
 
+## 1.32.2 — 2026-11-20
+
+- **ZCode 里通过 Open Design 产生的 token 没有计入明细**：ZCode 把用户手填的中转供应商命名成 `new-provider` / `new-provider-2` / `new-provider-3` 这类占位 id，数据库里不存端点，插件无法知道 `new-provider-3` 其实是 Open Design，于是这部分用量落进「未归属」，只进全部 Harness 合计，不进按供应商明细。
+  现在会从 **ZCode 自己的请求日志**（`~/.zcode/cli/log/zcode-*.jsonl`，每行 `context.providerId` + `context.baseURL`）恢复「占位 id → 真实端点」的映射，再用端点域名套到 DSH 供应商：
+  - `*.open-design.ai`（`amr-link` / `amr-api` 等）→ Open Design
+  - 同一 id 被改指向时以**最新一行**为准；日志目录缺失不算错误
+  - 仍无法识别的中转继续留在「未归属」，不会瞎猜供应商
+- 顺带给 `Open Design` 补上显示名（此前按供应商明细里直接显示成 `open-design`）。
+
+### 测试
+
+- 461 → 462：占位 id 经日志端点映射到 Open Design；同 id 改指向时取最新端点；日志目录缺失不报错；`providerForBaseUrl` 识别 `open-design.ai` 各子域。
+
 ## 1.32.1 — 2026-11-19
 
 - **修复「结论」显示成 `intelVerdictWatch`**：v1.32.0 清理未使用的 i18n 文案时，按「出现次数 ≤2」批量删除，而结论/结论提示是通过 `` t(`intelVerdict${suffix}`) `` 动态拼 key 的 —— 字面量在代码里只出现一次，被误判为未使用而删掉，运行时 `t()` 找不到就回退成 key 本身。

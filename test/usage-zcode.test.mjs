@@ -4,7 +4,7 @@
  * 14,969 live rows), then read back through the same read-only path the Host uses.
  */
 import assert from 'node:assert/strict'
-import { statSync, utimesSync } from 'node:fs'
+import { statSync, utimesSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,11 +12,15 @@ import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import {
   defaultZcodeDbPath,
+  defaultZcodeLogDir,
   localDayKey,
+  readZcodeProviderEndpoints,
   readZcodeUsage,
   zcodeDbSignature,
+  zcodeLogSignature,
   zcodeProviderLabel,
 } from '../lib/usage-zcode.mjs'
+import { providerForBaseUrl } from '../lib/usage-jsonl.mjs'
 
 const TODAY = '2026-10-25'
 const YESTERDAY = '2026-10-24'
@@ -150,4 +154,60 @@ test('zcodeDbSignature changes when the database changes', async (t) => {
   utimesSync(path, later, later)
   assert.notEqual(before, zcodeDbSignature(path))
   assert.equal(typeof statSync(path).mtimeMs, 'number')
+})
+
+test('a placeholder provider id is resolved from the endpoint it talks to (v1.32.2)', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'tokenlens-zcode-log-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const line = (providerId, baseURL, at) =>
+    JSON.stringify({ timestamp: at, level: 'info', event: 'model.sdk.stream.completed', context: { providerId, baseURL } })
+  writeFileSync(
+    join(dir, 'zcode-2026-11-19.jsonl'),
+    [
+      line('new-provider-3', 'https://amr-link.open-design.ai/v1', '2026-11-19T16:00:00Z'),
+      line('opencode-go-chat', 'https://opencode.ai', '2026-11-19T16:01:00Z'),
+      '{ broken json',
+      '',
+    ].join('\n'),
+    'utf8',
+  )
+  const result = readZcodeProviderEndpoints({ logDir: dir, maxFiles: 1 })
+  assert.equal(result.files.length, 1)
+  assert.equal(result.map.get('new-provider-3'), 'https://amr-link.open-design.ai/v1')
+  assert.equal(result.map.get('opencode-go-chat'), 'https://opencode.ai')
+  assert.ok(zcodeLogSignature(dir, 1).includes('zcode-2026-11-19.jsonl'))
+})
+
+test('the newest log line wins when a provider was re-pointed (v1.32.2)', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'tokenlens-zcode-log-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const row = (baseURL) => JSON.stringify({ context: { providerId: 'new-provider-3', baseURL } })
+  writeFileSync(
+    join(dir, 'zcode-2026-11-20.jsonl'),
+    [row('https://old.example/v1'), row('https://amr-api.open-design.ai/v1')].join('\n'),
+    'utf8',
+  )
+  const { map } = readZcodeProviderEndpoints({ logDir: dir })
+  assert.equal(map.get('new-provider-3'), 'https://amr-api.open-design.ai/v1')
+})
+
+test('a missing log directory is not an error (v1.32.2)', () => {
+  const result = readZcodeProviderEndpoints({ logDir: join(tmpdir(), 'tokenlens-no-such-log-dir-xyz') })
+  assert.equal(result.map.size, 0)
+  assert.deepEqual(result.files, [])
+})
+
+test('defaultZcodeLogDir honours the env override and the home fallback', () => {
+  assert.equal(defaultZcodeLogDir({ ZCODE_LOG_DIR: 'C:/tmp/zlog' }, 'C:/home'), 'C:/tmp/zlog')
+  assert.equal(defaultZcodeLogDir({}, 'C:/home'), join('C:/home', '.zcode', 'cli', 'log'))
+})
+
+test('providerForBaseUrl recognizes the Open Design hosts (v1.32.2)', () => {
+  assert.equal(providerForBaseUrl('https://amr-link.open-design.ai/v1'), 'open-design')
+  assert.equal(providerForBaseUrl('https://amr-api.open-design.ai'), 'open-design')
+  assert.equal(providerForBaseUrl('https://open-design.ai/cloud'), 'open-design')
+  assert.equal(providerForBaseUrl('https://api.commandcode.ai'), 'commandcode')
+  // An unknown domain is returned as-is, so the caller can stay unmapped.
+  assert.equal(providerForBaseUrl('https://relay.example/v1'), 'relay.example')
+  assert.equal(providerForBaseUrl('not a url'), null)
 })

@@ -571,6 +571,45 @@ async function writeZcodeDb(t, rows) {
   return path
 }
 
+test('a placeholder ZCode provider id is attributed from its endpoint log (v1.32.2)', async (t) => {
+  const dshHome = await mkdtemp(join(tmpdir(), 'tokenlens-home-'))
+  t.after(() => rm(dshHome, { recursive: true, force: true }))
+  const now = Date.now()
+  const zcodePath = await writeZcodeDb(t, [
+    // ZCode named the user's relay "new-provider-3"; only the log knows it is Open Design.
+    { providerId: 'new-provider-3', modelId: 'deepseek-v4.1-flash', time: now, input: 900, output: 100, total: 1000 },
+    { providerId: 'unknown-relay', modelId: 'some-model', time: now, input: 30, output: 0, total: 30 },
+  ])
+  const logDir = await mkdtemp(join(tmpdir(), 'tokenlens-zcode-log-'))
+  t.after(() => rm(logDir, { recursive: true, force: true }))
+  await writeFile(
+    join(logDir, 'zcode-2026-11-20.jsonl'),
+    JSON.stringify({
+      context: { providerId: 'new-provider-3', baseURL: 'https://amr-link.open-design.ai/v1' },
+    }) + '\n',
+    'utf8',
+  )
+  const stats = createUsageStats({
+    dshHome,
+    config: {
+      stats: {
+        ttlMs: 0,
+        harnesses: { dsh: true, zcode: true, opencode: false, workbuddy: false, qoder: false },
+        zcode: { dbPath: zcodePath, logDir },
+      },
+    },
+    log: { info() {}, warn() {} },
+  })
+  const result = await stats.get()
+  const provider = result.providers.find((entry) => entry.providerId === 'open-design')
+  assert.ok(provider, 'the placeholder id lands on the Open Design row')
+  assert.equal(provider.label, 'Open Design')
+  assert.equal(provider.today.total, 1000)
+  // The unknown relay stays unmapped: its tokens still count in the harness total.
+  assert.equal(result.harnesses.find((row) => row.harnessId === 'zcode').today.total, 1030)
+})
+
+
 test('maps ZCode provider ids onto DSH providers and aggregates across harnesses', async (t) => {
   const dshHome = await mkdtemp(join(tmpdir(), 'tokenlens-home-'))
   t.after(() => rm(dshHome, { recursive: true, force: true }))
