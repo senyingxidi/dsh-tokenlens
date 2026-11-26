@@ -292,6 +292,10 @@ window.__ModuleLoader__.load({
       intelFpMatch: '指纹一致',
       intelFpDrift: '指纹变化',
       intelFpUnknown: '指纹未知',
+      intelFpModel: '模型 {model}',
+      intelFpModelPair: '模型 {now}（基线 {before}）',
+      intelFpModelUnknown: '未采集',
+      intelFpModelHint: '这条通道实际返回的模型名（来自端点回包，不是请求里填的）',
       intelFpRun: '核对一次',
       intelFpRunning: '核对中…',
       intelFpCost: '累计 {n} token',
@@ -696,6 +700,10 @@ window.__ModuleLoader__.load({
       intelFpMatch: 'fingerprint matches',
       intelFpDrift: 'fingerprint changed',
       intelFpUnknown: 'no baseline yet',
+      intelFpModel: 'model {model}',
+      intelFpModelPair: 'model {now} (baseline {before})',
+      intelFpModelUnknown: 'not sampled yet',
+      intelFpModelHint: 'The model name this route actually returned (from the response, not the request)',
       intelFpRun: 'Check now',
       intelFpRunning: 'Checking…',
       intelFpCost: '{n} tokens total',
@@ -2173,6 +2181,10 @@ window.__ModuleLoader__.load({
           : {
               enabled: fingerprintRaw.enabled === true,
               status: ['match', 'drift', 'unknown'].includes(fingerprintRaw.status) ? fingerprintRaw.status : 'unknown',
+              // v1.32.3: the model that is actually serving this route.
+              servedModel: stringOrEmpty(fingerprintRaw.servedModel),
+              baselineModel: stringOrEmpty(fingerprintRaw.baselineModel),
+              modelId: stringOrEmpty(fingerprintRaw.modelId),
               changes: Array.isArray(fingerprintRaw.changes)
                 ? fingerprintRaw.changes
                     .filter((entry) => entry !== null && typeof entry === 'object' && typeof entry.key === 'string')
@@ -4387,6 +4399,7 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-fp-state.is-drift{color:#d05545}
 .dsh-tokenlens-intel-fp-state.is-unknown{color:var(--dsw-alias-label-tertiary)}
 .dsh-tokenlens-intel-fp-meta{color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}
+.dsh-tokenlens-intel-fp-model{color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
 .dsh-tokenlens-intel-fp-wrap{display:flex;flex-direction:column;gap:6px}
 .dsh-tokenlens-intel-fp-detail{font-size:10px;line-height:1.5;color:#d05545;overflow-wrap:anywhere}
 .dsh-tokenlens-intel-fp-spot{display:flex;flex-direction:column;gap:8px;border:1px solid var(--dsw-alias-border-subtle,rgba(127,127,127,.24));border-radius:8px;padding:8px;min-width:0}
@@ -10414,6 +10427,15 @@ window.__ModuleLoader__.load({
       const statusText =
         status === 'drift' ? t('intelFpDrift') : status === 'unknown' ? t('intelFpUnknown') : t('intelFpMatch')
       const busy = fingerprint.running === true || state.fingerprintInFlight === true
+      // v1.32.3: name the model in use in EVERY state (match, drift, unknown) —
+      // the endpoint's own answer wins over the requested id, so a relay that
+      // silently serves something else is visible even when nothing else drifts.
+      const served = stringOrEmpty(fingerprint.servedModel) || stringOrEmpty(fingerprint.modelId)
+      const baselineModel = stringOrEmpty(fingerprint.baselineModel)
+      const modelLabel =
+        baselineModel !== '' && served !== '' && baselineModel !== served
+          ? t('intelFpModelPair', { now: served, before: baselineModel })
+          : t('intelFpModel', { model: served !== '' ? served : t('intelFpModelUnknown') })
       const row = h(
         'div',
         {
@@ -10425,6 +10447,16 @@ window.__ModuleLoader__.load({
         h('span', { key: 'label', className: 'dsh-tokenlens-intel-fp-label' }, t('intelFpTitle')),
         h('span', { key: 'dot', className: 'dsh-tokenlens-intel-fp-dot', 'aria-hidden': 'true' }),
         h('span', { key: 'state', className: `dsh-tokenlens-intel-fp-state is-${status}`, 'data-intel-fp-status': status }, statusText),
+        h(
+          'span',
+          {
+            key: 'model',
+            className: 'dsh-tokenlens-intel-fp-model',
+            'data-intel-fp-model': served,
+            title: t('intelFpModelHint'),
+          },
+          modelLabel,
+        ),
         fingerprint.costTokens > 0
           ? h('span', { key: 'cost', className: 'dsh-tokenlens-intel-fp-meta' }, t('intelFpCost', { n: fingerprint.costTokens }))
           : null,

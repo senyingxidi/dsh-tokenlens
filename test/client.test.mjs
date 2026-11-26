@@ -2815,6 +2815,9 @@ test('the card shows the zero-cost channel fingerprint (v1.31.0)', async () => {
       stats.intelligence.fingerprint = {
         enabled: true,
         status: 'drift',
+        servedModel: 'qwen-max',
+        baselineModel: 'deepseek-v4.1-flash',
+        modelId: 'deepseek-v4.1-flash',
         changes: [{ key: 'model', from: 'deepseek-v4.1-flash', to: 'qwen-max' }],
         costTokens: 8,
         runs: 1,
@@ -2831,10 +2834,49 @@ test('the card shows the zero-cost channel fingerprint (v1.31.0)', async () => {
     assert.ok(row, 'the channel-check row renders with its drift state')
     assert.match(textOf(row), /通道校验/)
     assert.match(textOf(row), /指纹变化/)
+    // v1.32.3: the row always names the model in use, and compares it with the
+    // baseline when the names differ.
+    const modelChip = findElement(tree, (element) => element.props?.['data-intel-fp-model'] === 'qwen-max')
+    assert.ok(modelChip, 'the served model is shown next to the state')
+    assert.match(textOf(modelChip), /模型 qwen-max（基线 deepseek-v4\.1-flash）/)
     // v1.31.8: the drift lists WHAT changed, with old → new values.
     const detail = findElement(tree, (element) => element.props?.['data-intel-fp-changes'] === '1')
     assert.ok(detail, 'the change list renders under the row')
     assert.match(textOf(detail), /变化：模型 deepseek-v4\.1-flash → qwen-max/)
+  } finally {
+    plugin.dispose()
+  }
+})
+
+test('the fingerprint row names the model even when the fingerprint matches (v1.32.3)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.fingerprint = {
+        enabled: true,
+        status: 'match',
+        servedModel: 'deepseek-v4.1-flash',
+        baselineModel: 'deepseek-v4.1-flash',
+        modelId: 'deepseek-v4.1-flash',
+        changes: [],
+        costTokens: 8,
+        runs: 2,
+        running: false,
+        error: null,
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    const row = findElement(tree, (element) => element.props?.['data-intel-fingerprint'] === 'match')
+    assert.ok(row, 'the matching row renders')
+    const modelChip = findElement(tree, (element) => element.props?.['data-intel-fp-model'] === 'deepseek-v4.1-flash')
+    assert.ok(modelChip, 'a matching fingerprint still names the model')
+    assert.match(textOf(modelChip), /模型 deepseek-v4\.1-flash/)
+    assert.doesNotMatch(textOf(modelChip), /基线/, 'no baseline pair when the names agree')
   } finally {
     plugin.dispose()
   }

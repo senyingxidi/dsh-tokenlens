@@ -103,7 +103,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.32.2'
+export const PLUGIN_VERSION = '1.32.3'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -1815,15 +1815,28 @@ export function apply(ctx, rawConfig) {
       last === null && stored !== null && stored.baseline !== null && storedLatest !== null
         ? compareFingerprint(storedLatest, stored.baseline)
         : null
+    // v1.32.3: the card always names the model in use — the model the endpoint
+    // REPORTS (`oneToken.model`) is the truth; the requested id is the fallback.
+    const latestEntry = last?.entry ?? storedLatest ?? null
+    const servedModel =
+      typeof latestEntry?.oneToken?.model === 'string' && latestEntry.oneToken.model !== ''
+        ? latestEntry.oneToken.model
+        : ''
+    const baselineModel =
+      typeof stored?.baseline?.oneToken?.model === 'string' ? stored.baseline.oneToken.model : ''
     return {
       enabled: true,
       version: FINGERPRINT_VERSION,
       running: fingerprintState.running,
       providerId,
       modelId,
+      // What is answering right now ('' until the first sample).
+      servedModel,
+      // What the stored baseline answered ('' when there is no baseline).
+      baselineModel,
       status: last?.outcome?.status ?? derived?.status ?? (stored?.baseline === null || stored === null ? 'unknown' : 'match'),
       changes: last?.outcome?.changes ?? derived?.changes ?? [],
-      last: last?.entry ?? stored?.recent?.[stored.recent.length - 1] ?? null,
+      last: latestEntry,
       baseline: stored?.baseline ?? null,
       recent: stored?.recent ?? [],
       costTokens: fingerprints.totals?.tokens ?? 0,
