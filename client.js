@@ -296,8 +296,12 @@ window.__ModuleLoader__.load({
       intelOfficialSoft: '轻微差异 {n}%',
       intelOfficialSuspect: '可疑 {n}%',
       intelOfficialNever: '还未对照',
-      intelOfficialPass: '通过率 {n}%',
-      intelOfficialLatency: '延迟 {n}%',
+      intelOfficialPass: '通过率差 {n}%',
+      intelOfficialLatency: '延迟差 {n}%',
+      intelOfficialPassHint: '中转通过率 − 官方通过率。0% 表示两边答对题数相同（不是"都没通过"）',
+      intelOfficialLatencyHint: '中转耗时相对官方的百分比。负数更快、正数更慢',
+      intelOfficialScores: '中转 {relay} · 官方 {official}',
+      intelOfficialScoresHint: '两侧各自的实际得分（满分 100），用于判断 0% 差值是好是坏',
       intelOfficialNotConfigured: '未配置（管理 → 模型能力监测）',
       intelOfficialHint: '用同一套锚题同时打中转与官方端点，比对一致率、通过率差与延迟差；仅在点击「立即对照」时花费 token',
       intelOfficialModel: '官方模型 {model}',
@@ -711,7 +715,11 @@ window.__ModuleLoader__.load({
       intelOfficialSuspect: 'suspicious {n}%',
       intelOfficialNever: 'no comparison yet',
       intelOfficialPass: 'pass delta {n}%',
-      intelOfficialLatency: 'latency {n}%',
+      intelOfficialLatency: 'latency delta {n}%',
+      intelOfficialPassHint: 'Relay pass rate minus official pass rate. 0% means both scored the same, not that both failed',
+      intelOfficialLatencyHint: 'Relay latency relative to official, in percent. Negative is faster, positive is slower',
+      intelOfficialScores: 'relay {relay} · official {official}',
+      intelOfficialScoresHint: 'Each side\'s absolute score (out of 100) — the context a 0% delta needs',
       intelOfficialNotConfigured: 'not configured (Manage → Model monitoring)',
       intelOfficialHint: 'Runs the same anchor tasks against the relay and the official endpoint; tokens are spent only when you press Compare now',
       intelOfficialModel: 'official {model}',
@@ -2171,8 +2179,10 @@ window.__ModuleLoader__.load({
           at: stringOrEmpty(value.at),
           modelId: stringOrEmpty(value.modelId),
           officialModelId: stringOrEmpty(value.officialModelId),
-          relayScore: num(value.relay?.score),
-          officialScore: num(value.official?.score),
+          // v1.33.1: the Host nests the scores (`relay.score`); a flat pair
+          // (`relayScore`) is accepted too, so an older payload still shows them.
+          relayScore: num(value.relay?.score ?? value.relayScore),
+          officialScore: num(value.official?.score ?? value.officialScore),
           comparison:
             comparison === null
               ? null
@@ -3144,14 +3154,14 @@ window.__ModuleLoader__.load({
      */
     async function requestFingerprint() {
       if (store.get().fingerprintInFlight === true) return
-      store.set({ fingerprintInFlight: true })
+      store.set({ fingerprintInFlight: true, fingerprintError: null })
       try {
         const data = await call({ action: 'fingerprintRun' })
         if (data === null || typeof data !== 'object' || data.ok !== true) {
           store.set({ fingerprintError: normalizeError(data?.error) })
           return
         }
-        void refreshStats()
+        void requestStats({ fresh: true })
       } catch (error) {
         store.set({ fingerprintError: transportError(error) })
       } finally {
@@ -3165,14 +3175,23 @@ window.__ModuleLoader__.load({
      */
     async function requestOfficialRun() {
       if (store.get().officialInFlight === true) return
-      store.set({ officialInFlight: true })
+      store.set({ officialInFlight: true, officialError: null })
       try {
         const data = await call({ action: 'officialRun' })
         if (data === null || typeof data !== 'object' || data.ok !== true) {
+          // v1.33.1: a comparison can succeed upstream yet answer `ok:false` with a
+          // recorded pair (e.g. it was saved, then a post-step failed) — keep the
+          // numbers visible and only report a real failure here.
           store.set({ officialError: normalizeError(data?.error) })
           return
         }
-        void refreshStats()
+        // A refresh failure must never mark a SUCCESSFUL comparison as failed:
+        // the pair is already on disk and the next stats poll re-reads it anyway.
+        try {
+          await requestStats({ fresh: true })
+        } catch {
+          /* the numbers are already persisted; the poll picks them up */
+        }
       } catch (error) {
         store.set({ officialError: transportError(error) })
       } finally {
@@ -10549,14 +10568,54 @@ window.__ModuleLoader__.load({
             : String(state.officialError.message ?? state.officialError.code ?? '')
           : String(official.error)
       const chips = []
+      // v1.33.1: both scores are shown next to the deltas. "通过率 0%" alone cannot
+      // be read — it is the DELTA. The absolute numbers are what tell a healthy
+      // pair (both 100%) from a broken one (both 0%).
+      const relayScore = official.last?.relayScore ?? null
+      const officialScore = official.last?.officialScore ?? null
+      if (Number.isFinite(relayScore) || Number.isFinite(officialScore)) {
+        chips.push(
+          h(
+            'span',
+            {
+              key: 'scores',
+              className: 'dsh-tokenlens-intel-official-meta',
+              'data-intel-official-scores': `${relayScore ?? ''}/${officialScore ?? ''}`,
+              title: t('intelOfficialScoresHint'),
+            },
+            t('intelOfficialScores', {
+              relay: Number.isFinite(relayScore) ? String(relayScore) : '—',
+              official: Number.isFinite(officialScore) ? String(officialScore) : '—',
+            }),
+          ),
+        )
+      }
       if (comparison !== null && Number.isFinite(comparison.passDelta)) {
         chips.push(
-          h('span', { key: 'pass', className: 'dsh-tokenlens-intel-official-meta' }, t('intelOfficialPass', { n: comparison.passDelta })),
+          h(
+            'span',
+            {
+              key: 'pass',
+              className: 'dsh-tokenlens-intel-official-meta',
+              'data-intel-official-pass': String(comparison.passDelta),
+              title: t('intelOfficialPassHint'),
+            },
+            t('intelOfficialPass', { n: comparison.passDelta }),
+          ),
         )
       }
       if (comparison !== null && Number.isFinite(comparison.latencyDeltaPct)) {
         chips.push(
-          h('span', { key: 'lat', className: 'dsh-tokenlens-intel-official-meta' }, t('intelOfficialLatency', { n: comparison.latencyDeltaPct })),
+          h(
+            'span',
+            {
+              key: 'lat',
+              className: 'dsh-tokenlens-intel-official-meta',
+              'data-intel-official-latency': String(comparison.latencyDeltaPct),
+              title: t('intelOfficialLatencyHint'),
+            },
+            t('intelOfficialLatency', { n: comparison.latencyDeltaPct }),
+          ),
         )
       }
       const children = [

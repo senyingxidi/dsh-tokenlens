@@ -2867,7 +2867,10 @@ test('the card shows the official comparison result and its run button (v1.31.2)
     assert.ok(row, 'the official row renders with its match state')
     assert.match(textOf(row), /官方对照/)
     assert.match(textOf(row), /一致 94%/)
-    assert.match(textOf(row), /通过率 -2%/)
+    assert.match(textOf(row), /通过率差 -2%/)
+    // v1.33.1: the absolute scores travel with the deltas, so "通过率差 0%" is
+    // readable as "both scored the same" instead of "both failed".
+    assert.match(textOf(row), /中转 100 · 官方 100/)
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-official-run'] === 'true'), 'the run button renders')
     // v1.32.4: the row also names the official model it is comparing against.
     const modelChip = findElement(tree, (element) => element.props?.['data-intel-official-model'] === 'deepseek-flash')
