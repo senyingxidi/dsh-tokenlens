@@ -2788,6 +2788,7 @@ test('the card shows the official comparison result and its run button (v1.31.2)
           comparison: { status: 'match', agreement: 94, passDelta: -2, latencyDeltaPct: 8 },
         },
         recent: [],
+        servedModel: 'deepseek-flash',
         error: null,
       }
       return { ok: true, stats }
@@ -2802,6 +2803,41 @@ test('the card shows the official comparison result and its run button (v1.31.2)
     assert.match(textOf(row), /一致 94%/)
     assert.match(textOf(row), /通过率 -2%/)
     assert.ok(findElement(tree, (element) => element.props?.['data-intel-official-run'] === 'true'), 'the run button renders')
+    // v1.32.4: the row also names the official model it is comparing against.
+    const modelChip = findElement(tree, (element) => element.props?.['data-intel-official-model'] === 'deepseek-flash')
+    assert.ok(modelChip, 'the official model is shown')
+    assert.match(textOf(modelChip), /官方模型 deepseek-flash/)
+  } finally {
+    plugin.dispose()
+  }
+})
+
+test('a failed official comparison says why on the row (v1.32.4)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.official = {
+        enabled: true,
+        configured: true,
+        running: false,
+        last: null,
+        recent: [],
+        servedModel: 'DeepSeek-V4.1-Flash',
+        error: 'The supported API model names are deepseek-flash, deepseek-v4-pro, but you passed DeepSeek-V4.1-Flash.',
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    const row = findElement(tree, (element) => element.props?.['data-intel-official'] === 'none')
+    assert.ok(row, 'the row still renders before a successful run')
+    assert.match(textOf(row), /还未对照/)
+    const failure = findElement(tree, (element) => element.props?.['data-intel-official-error'] === 'true')
+    assert.ok(failure, 'the failure reason is shown instead of staying silent')
+    assert.match(textOf(failure), /对照失败：The supported API model names are deepseek-flash/)
   } finally {
     plugin.dispose()
   }

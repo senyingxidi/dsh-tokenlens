@@ -288,6 +288,9 @@ window.__ModuleLoader__.load({
       intelOfficialLatency: '延迟 {n}%',
       intelOfficialNotConfigured: '未配置（管理 → 模型能力监测）',
       intelOfficialHint: '用同一套锚题同时打中转与官方端点，比对一致率、通过率差与延迟差；仅在点击「立即对照」时花费 token',
+      intelOfficialModel: '官方模型 {model}',
+      intelOfficialModelHint: '管理页里配置的官方模型名',
+      intelOfficialErrorLine: '对照失败：{error}',
       intelFpTitle: '通道校验',
       intelFpMatch: '指纹一致',
       intelFpDrift: '指纹变化',
@@ -696,6 +699,9 @@ window.__ModuleLoader__.load({
       intelOfficialLatency: 'latency {n}%',
       intelOfficialNotConfigured: 'not configured (Manage → Model monitoring)',
       intelOfficialHint: 'Runs the same anchor tasks against the relay and the official endpoint; tokens are spent only when you press Compare now',
+      intelOfficialModel: 'official {model}',
+      intelOfficialModelHint: 'The official model name configured on the management page',
+      intelOfficialErrorLine: 'Comparison failed: {error}',
       intelFpTitle: 'Channel check',
       intelFpMatch: 'fingerprint matches',
       intelFpDrift: 'fingerprint changed',
@@ -2172,6 +2178,8 @@ window.__ModuleLoader__.load({
               running: pairRaw.running === true,
               last: pairOf(pairRaw.last),
               recent: Array.isArray(pairRaw.recent) ? pairRaw.recent.map(pairOf).filter(Boolean) : [],
+              // v1.32.4: the official endpoint's own model name, and its error.
+              servedModel: stringOrEmpty(pairRaw.servedModel),
               error: pairRaw.error === null || pairRaw.error === undefined ? null : stringOrEmpty(pairRaw.error) || 'error',
             }
       const fingerprintRaw = raw.fingerprint !== null && typeof raw.fingerprint === 'object' ? raw.fingerprint : null
@@ -4390,6 +4398,8 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-intel-official-state.is-soft{color:#c98a1b}
 .dsh-tokenlens-intel-official-state.is-suspect{color:#d05545}
 .dsh-tokenlens-intel-official-meta{color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}
+.dsh-tokenlens-intel-official-model{color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
+.dsh-tokenlens-intel-official-error{font-size:10px;line-height:1.5;color:#d05545;overflow-wrap:anywhere;padding:2px 0 0 14px}
 .dsh-tokenlens-intel-fp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary);border-top:1px dashed var(--dsw-alias-border-subtle,rgba(127,127,127,.24));padding-top:6px;margin-top:2px}
 .dsh-tokenlens-intel-fp-label{color:var(--dsw-alias-label-tertiary)}
 .dsh-tokenlens-intel-fp-dot{width:6px;height:6px;border-radius:50%;background:#7a7a7a;flex:0 0 auto}
@@ -10366,6 +10376,14 @@ window.__ModuleLoader__.load({
               ? t('intelOfficialSuspect', { n: comparison.agreement })
               : t('intelOfficialNever')
       const busy = official.running === true || state.officialInFlight === true
+      // v1.32.4: a failed run must say WHY on the row — otherwise the state stays
+      // "还未对照" and the user cannot tell a bad model name from a network error.
+      const failure =
+        official.error === null || official.error === undefined
+          ? state.officialError === null || state.officialError === undefined
+            ? ''
+            : String(state.officialError.message ?? state.officialError.code ?? '')
+          : String(official.error)
       const chips = []
       if (comparison !== null && Number.isFinite(comparison.passDelta)) {
         chips.push(
@@ -10381,6 +10399,18 @@ window.__ModuleLoader__.load({
         h('span', { key: 'label', className: 'dsh-tokenlens-intel-official-label' }, t('intelOfficialTitle')),
         h('span', { key: 'dot', className: 'dsh-tokenlens-intel-official-dot', 'aria-hidden': 'true' }),
         h('span', { key: 'state', className: `dsh-tokenlens-intel-official-state is-${status}` }, statusText),
+        official.servedModel === '' || official.servedModel === undefined
+          ? null
+          : h(
+              'span',
+              {
+                key: 'model',
+                className: 'dsh-tokenlens-intel-official-model',
+                'data-intel-official-model': official.servedModel,
+                title: t('intelOfficialModelHint'),
+              },
+              t('intelOfficialModel', { model: official.servedModel }),
+            ),
         ...chips,
       ]
       if (official.configured !== true) {
@@ -10412,6 +10442,17 @@ window.__ModuleLoader__.load({
           title: t('intelOfficialHint'),
         },
         ...children,
+        failure === ''
+          ? null
+          : h(
+              'div',
+              {
+                key: 'official-error',
+                className: 'dsh-tokenlens-intel-official-error',
+                'data-intel-official-error': 'true',
+              },
+              t('intelOfficialErrorLine', { error: failure }),
+            ),
       )
     }
 

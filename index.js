@@ -103,7 +103,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.32.3'
+export const PLUGIN_VERSION = '1.32.4'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -1749,6 +1749,23 @@ export function apply(ctx, rawConfig) {
       if (typeof relayKey.value !== 'string' || relayKey.value.trim() === '') return { ok: false, reason: 'missing-relay-key' }
       if (typeof officialKey.value !== 'string' || officialKey.value.trim() === '') return { ok: false, reason: 'missing-official-key' }
 
+      // v1.32.4: check the configured model against the endpoint's own list
+      // BEFORE spending tokens — a wrong case/spelling used to fail every run
+      // with an opaque `probe-http-400`, and the card never said why.
+      const known = await listEndpointModels(cfg.baseURL, officialKey.value)
+      if (known !== null && known.length > 0 && !known.includes(cfg.modelId)) {
+        const near =
+          known.find((id) => id.toLowerCase() === cfg.modelId.toLowerCase()) ??
+          known.find((id) => id.toLowerCase().includes(cfg.modelId.toLowerCase().slice(0, 5))) ??
+          null
+        const message =
+          near === null
+            ? `官方端点没有模型「${cfg.modelId}」，可用：${known.slice(0, 6).join(' / ')}`
+            : `官方端点把模型叫「${near}」，不是「${cfg.modelId}」`
+        officialState.lastError = message
+        return { ok: false, reason: message }
+      }
+
       // Anchors only: they never change, so a pair stays comparable month to month.
       const items = canaryItemsFor(new Date()).filter((item) => CANARY_ANCHOR_IDS.includes(item.id))
       const setVersion = canarySetVersionFor(new Date())
@@ -1779,11 +1796,37 @@ export function apply(ctx, rawConfig) {
       warn(`official comparison: ${pair.comparison.status} agreement=${pair.comparison.agreement}`)
       return { ok: true, pair }
     } catch (error) {
-      officialState.lastError = String(error?.code ?? error?.message ?? error)
+      // v1.32.4: keep the upstream's own words — `probe-http-400` alone cannot
+      // be acted on, while "The supported API model names are …" can.
+      const detail = typeof error?.detail === 'string' && error.detail.trim() !== '' ? error.detail.trim() : ''
+      officialState.lastError = detail !== '' ? detail.slice(0, 300) : String(error?.code ?? error?.message ?? error)
       warn(`official comparison failed: ${officialState.lastError}`)
       return { ok: false, reason: officialState.lastError }
     } finally {
       officialState.running = false
+    }
+  }
+
+  /**
+   * The model ids an OpenAI-compatible endpoint advertises (v1.32.4): a free
+   * `GET /models`, used to spell-check the configured official model. Returns
+   * null when the list cannot be read, so callers never block on it.
+   */
+  async function listEndpointModels(baseURL, apiKey) {
+    try {
+      const response = await fetch(`${String(baseURL).replace(/\/+$/, '')}/models`, {
+        method: 'GET',
+        headers: { authorization: `Bearer ${apiKey}` },
+        signal: typeof globalThis.AbortSignal?.timeout === 'function' ? globalThis.AbortSignal.timeout(15_000) : undefined,
+      })
+      if (response.ok !== true) return null
+      const payload = await response.json()
+      const ids = Array.isArray(payload?.data)
+        ? payload.data.map((entry) => String(entry?.id ?? '')).filter((id) => id !== '')
+        : []
+      return ids.length === 0 ? null : ids
+    } catch {
+      return null
     }
   }
 
@@ -1797,7 +1840,12 @@ export function apply(ctx, rawConfig) {
       running: officialState.running,
       last,
       recent: pairs.pairs.slice(-6),
+      // v1.32.4: the card must SHOW why a run failed (a silent `ok:false` left
+      // the row saying "还未对照" forever, e.g. a rejected model name).
       error: officialState.lastError,
+      // The model the official endpoint actually reports, once a run succeeded.
+      servedModel:
+        typeof last?.official?.model === 'string' && last.official.model !== '' ? last.official.model : cfg.modelId,
     }
   }
 
