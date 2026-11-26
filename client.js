@@ -60,6 +60,8 @@ window.__ModuleLoader__.load({
     const NS = 'dsh-tokenlens'
     const DOCK_SLOT = 'conversation.composer.dock'
     const DIALOG_SLOT = 'conversation.input.overlay'
+    /** v1.33.0: the account row at the sidebar foot. */
+    const SIDEBAR_FOOTER_SLOT = 'sidebar.footer.action'
     const CELL = 'dsh-tokenlens'
     const ROUTE = '/api/tokenlens'.slice(1)
     const STYLE_ID = 'dsh-tokenlens-styles'
@@ -75,6 +77,13 @@ window.__ModuleLoader__.load({
     const OPEN_REFRESH_MS = 30000
     /** Re-reading stats older than this when the dialog opens. */
     const STATS_TTL_MS = 60000
+    /**
+     * v1.33.0: the sidebar-foot account balance. Its own, slower cadence than the
+     * chip's poll — a balance moves rarely and the query is an upstream call.
+     */
+    const ACCOUNT_BALANCE_INTERVAL_MS = 180000
+    /** Re-reading the balance older than this when the page becomes visible. */
+    const ACCOUNT_BALANCE_TTL_MS = 60000
     /** Re-reading the provider management list older than this when it opens. */
     const PROVIDERS_TTL_MS = 30000
     /** Auto-sync cadence of the provider list while the management page is open (v0.17.0). */
@@ -180,6 +189,9 @@ window.__ModuleLoader__.load({
       chipRolling: '5时',
       chipWeekly: '周',
       chipMonthly: '月',
+      accountBalanceLabel: '余额',
+      accountBalanceHint: 'DeepSeek 账号余额（点击刷新）',
+      accountBalanceHintAt: 'DeepSeek 账号余额 · {time} 更新（点击刷新）',
       rowRolling: '5 小时',
       rowWeekly: '本周',
       rowMonthly: '本月',
@@ -592,6 +604,9 @@ window.__ModuleLoader__.load({
       chipRolling: '5h',
       chipWeekly: 'wk',
       chipMonthly: 'mo',
+      accountBalanceLabel: 'Balance',
+      accountBalanceHint: 'DeepSeek account balance (click to refresh)',
+      accountBalanceHintAt: 'DeepSeek account balance · updated {time} (click to refresh)',
       rowRolling: '5 hours',
       rowWeekly: 'This week',
       rowMonthly: 'This month',
@@ -2776,6 +2791,15 @@ window.__ModuleLoader__.load({
         // Dialog.
         dialogOpen: false,
         dialogSessionId: null,
+        // v1.33.0: the DeepSeek account balance shown at the sidebar foot, next
+        // to the account row. `accountBalance` is the normalized
+        // `{amount, currency}` (null = unknown yet); `accountBalancePhase` is
+        // 'idle' | 'loading' | 'ready' | 'error'.
+        accountBalance: null,
+        accountBalancePhase: 'idle',
+        accountBalanceError: null,
+        accountBalanceAt: 0,
+        accountBalanceInFlight: false,
       }
       const listeners = new Set()
       return {
@@ -2993,6 +3017,88 @@ window.__ModuleLoader__.load({
      * Stats have their own loading/error state: a stats failure must never hide
      * the usage content that is already on screen. Never throws.
      */
+    /**
+     * One DeepSeek account balance read (v1.33.0), for the sidebar foot.
+     *
+     * A plain `snapshot` for `deepseek-account`: the Host's composed account
+     * service answers `{balance:{amount,currency}}`. Never throws; a failure keeps
+     * the previous number on screen (a stale balance beats a blank one).
+     */
+    async function requestAccountBalance(options = {}) {
+      const state = store.get()
+      if (state.accountBalanceInFlight === true) return { kind: 'busy' }
+      store.set({
+        accountBalanceInFlight: true,
+        ...(state.accountBalance === null ? { accountBalancePhase: 'loading' } : {}),
+      })
+      let data
+      try {
+        data = await call({ action: 'accountBalance', fresh: options.fresh === true })
+      } catch (error) {
+        store.set({
+          accountBalanceInFlight: false,
+          accountBalanceError: transportError(error),
+          accountBalancePhase: state.accountBalance === null ? 'error' : 'ready',
+        })
+        return { kind: 'transport' }
+      }
+      const balance = data?.balance !== null && typeof data?.balance === 'object' ? normalizeBalance(data.balance) : null
+      if (data !== null && typeof data === 'object' && data.ok === true && balance !== null) {
+        store.set({
+          accountBalanceInFlight: false,
+          accountBalance: { amount: balance.amount, currency: balance.currency },
+          accountBalanceError: null,
+          accountBalancePhase: 'ready',
+          accountBalanceAt: Date.now(),
+        })
+        return { kind: 'ok' }
+      }
+      store.set({
+        accountBalanceInFlight: false,
+        // `missing-key` simply means "not signed in to the account": stay silent
+        // rather than painting an error where a balance would be.
+        accountBalanceError: data?.error === undefined ? null : normalizeError(data.error),
+        accountBalancePhase: state.accountBalance === null ? 'error' : 'ready',
+      })
+      return { kind: 'envelope' }
+    }
+
+    /**
+     * Poll the account balance while the page is visible (v1.33.0): once at
+     * startup, then every {@link ACCOUNT_BALANCE_INTERVAL_MS}, plus a catch-up
+     * read when the page becomes visible again with a stale value.
+     */
+    function startAccountBalancePoll() {
+      let stopped = false
+      let timer = null
+      const tick = (fresh) => {
+        if (stopped) return
+        try {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+          void requestAccountBalance({ fresh: fresh === true })
+        } catch {
+          /* the bridge may not be ready yet; the next tick retries */
+        }
+      }
+      tick(false)
+      timer = setInterval(() => tick(false), ACCOUNT_BALANCE_INTERVAL_MS)
+      const onVisibilityChange = () => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+        const at = store.get().accountBalanceAt
+        if (at === 0 || Date.now() - at >= ACCOUNT_BALANCE_TTL_MS) tick(false)
+      }
+      if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        document.addEventListener('visibilitychange', onVisibilityChange)
+      }
+      return () => {
+        stopped = true
+        if (timer !== null) clearInterval(timer)
+        if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+          document.removeEventListener('visibilitychange', onVisibilityChange)
+        }
+      }
+    }
+
     async function requestStats(options = {}) {
       const before = store.get()
       if (before.statsInFlight === true) return { kind: 'busy' }
@@ -4186,6 +4292,14 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-chip{box-sizing:border-box;border-radius:var(--dsw-radius-sm);max-width:100%;color:var(--dsw-alias-label-tertiary);font:inherit;font-variant-numeric:tabular-nums;line-height:inherit;white-space:nowrap;background:0 0;border:none;align-items:center;gap:6px;padding:1px 8px;display:inline-flex;cursor:pointer}
 .dsh-tokenlens-chip:hover,.dsh-tokenlens-chip:focus-visible{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary);outline:none}
 .dsh-tokenlens-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--dsw-alias-label-tertiary)}
+/* v1.33.0: the DeepSeek account balance at the sidebar foot. */
+.dsh-tokenlens-account-balance{box-sizing:border-box;max-width:100%;color:var(--dsw-alias-label-tertiary);font:inherit;font-variant-numeric:tabular-nums;line-height:inherit;white-space:nowrap;background:0 0;border:none;align-items:center;gap:5px;padding:1px 6px;display:inline-flex;cursor:pointer;border-radius:var(--dsw-radius-sm)}
+.dsh-tokenlens-account-balance:hover,.dsh-tokenlens-account-balance:focus-visible{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary);outline:none}
+.dsh-tokenlens-account-balance-dot{flex:none;width:6px;height:6px;border-radius:50%;background:#2e9e5b}
+.dsh-tokenlens-account-balance-label{color:var(--dsw-alias-label-tertiary)}
+.dsh-tokenlens-account-balance-value{color:var(--dsw-alias-label-secondary);font-weight:500}
+.dsh-tokenlens-account-balance[data-account-balance-wide=false]{padding:1px 3px}
+.dsh-tokenlens-account-balance[data-account-balance-wide=false] .dsh-tokenlens-account-balance-label{display:none}
 .dsh-tokenlens-dot[data-level=normal]{background:#2e9e5b}
 .dsh-tokenlens-dot[data-level=warning]{background:#d98a1f}
 .dsh-tokenlens-dot[data-level=critical]{background:var(--dsw-alias-label-error,#d9534f)}
@@ -5072,6 +5186,56 @@ window.__ModuleLoader__.load({
         return buildChipSafe(state, t, props?.sessionId)
       } catch {
         // A broken chip must not take the composer down with it.
+        return null
+      }
+    })
+
+    // ---------------------------------------------------------------------
+    // The sidebar-foot account balance (v1.33.0).
+    // ---------------------------------------------------------------------
+
+    /**
+     * The DeepSeek balance shown at the sidebar foot, beside the account row.
+     *
+     * Deliberately passive: it renders nothing until the Host answers a balance,
+     * so a machine without the DeepSeek account service keeps a clean footer. In
+     * the collapsed rail only the amount is drawn (the owner hands us `wide`),
+     * because 56px cannot hold a label plus a number.
+     */
+    const AccountBalance = React.memo(function AccountBalance(props) {
+      const state = useUsage()
+      const t = tOf(props)
+      try {
+        const balance = state.accountBalance
+        if (balance === null || !Number.isFinite(balance.amount)) return null
+        const wide = props?.wide !== false
+        const text = formatMoney(balance.amount, balance.currency)
+        const label = wide ? t('accountBalanceLabel') : ''
+        const hint =
+          state.accountBalanceAt === 0
+            ? t('accountBalanceHint')
+            : t('accountBalanceHintAt', { time: new Date(state.accountBalanceAt).toLocaleTimeString() })
+        return h(
+          'button',
+          {
+            type: 'button',
+            className: 'dsh-tokenlens-account-balance',
+            'data-account-balance': text,
+            'data-account-balance-wide': wide ? 'true' : 'false',
+            // Native title, like the composer chip: a Tooltip bubble here could
+            // overflow the footer and add a scrollbar to the sidebar column.
+            title: hint,
+            'aria-label': `${label === '' ? '' : `${label} `}${text}`,
+            onClick: () => {
+              void requestAccountBalance({ fresh: true })
+            },
+          },
+          h('span', { key: 'dot', className: 'dsh-tokenlens-account-balance-dot', 'aria-hidden': 'true' }),
+          label === '' ? null : h('span', { key: 'label', className: 'dsh-tokenlens-account-balance-label' }, label),
+          h('span', { key: 'value', className: 'dsh-tokenlens-account-balance-value' }, text),
+        )
+      } catch {
+        // A broken balance must never take the sidebar down with it.
         return null
       }
     })
@@ -11375,6 +11539,7 @@ window.__ModuleLoader__.load({
         // Experimental: per-workspace token badges in the left sidebar + a
         // background stats fetch/poll so the badges stay fresh outside the dialog.
         ctx.effect(() => startWorkspaceTokenDecorator(), 'dsh-tokenlens: workspace token badges')
+        ctx.effect(() => startAccountBalancePoll(), 'dsh-tokenlens: account balance')
         ctx.effect(
           () => {
             let stopped = false
@@ -11410,6 +11575,12 @@ window.__ModuleLoader__.load({
         // PROTOCOL.md so it can be named in diagnostics.
         ctx.slots.inject(DIALOG_SLOT, () =>
           ctx.slots.register({ name: DIALOG_SLOT, id: `${CELL}-dialog`, order: 3, locale: NS }, UsageDialog),
+        )
+
+        // v1.33.0: the DeepSeek account balance at the sidebar foot, beside the
+        // account row. A root-scoped seat, so it stays put across navigation.
+        ctx.slots.inject(SIDEBAR_FOOTER_SLOT, () =>
+          ctx.slots.register({ name: SIDEBAR_FOOTER_SLOT, id: `${CELL}-account-balance`, order: 5, locale: NS }, AccountBalance),
         )
       },
     }

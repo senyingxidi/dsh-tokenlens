@@ -91,6 +91,10 @@ export const ACTIONS = [
   // v1.9.0: manual "measure now" for the canary probe.
   // v1.11.0: the management page's AI-settings save (AA key + official target).
   'intelligenceUpdate',
+  // v1.33.0: the DeepSeek account balance for the sidebar foot. Its own action
+  // because it must NOT touch the provider the dialog is showing (a `snapshot`
+  // would rewrite the remembered provider and hijack the chip).
+  'accountBalance',
 ]
 
 /** The tool-facing subset (a model has no reason to announce a browser). */
@@ -103,7 +107,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.32.4'
+export const PLUGIN_VERSION = '1.33.0'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -2493,6 +2497,18 @@ export function apply(ctx, rawConfig) {
         if (aaBaseline.hasKey()) void aaBaseline.refreshIfStale()
         warn('intelligence settings updated from the management page')
         return json(await providersPayload())
+      }
+      if (action === 'accountBalance') {
+        // v1.33.0: the sidebar-foot balance. Deliberately NOT `snapshot`: that
+        // would rewrite the remembered provider and hijack the composer chip.
+        const result = await get('deepseek-account', { force: body?.fresh === true })
+        return json({
+          ok: result.ok === true,
+          ...(result.ok === true ? {} : { error: result.error }),
+          balance: result.snapshot?.balance ?? null,
+          available: result.snapshot?.available !== false,
+          at: result.snapshot?.fetchedAt ?? null,
+        })
       }
       if (action === 'officialRun') {
         // v1.31.2: on-demand only — this one DOES spend a few hundred tokens,

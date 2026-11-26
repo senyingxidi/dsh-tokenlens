@@ -846,6 +846,18 @@ function dialogOf(plugin) {
   return entry
 }
 
+/** v1.33.0: the sidebar-foot balance entry plus its registered options. */
+function accountBalanceOf(plugin) {
+  const entry = plugin.find((options) => options.name === 'sidebar.footer.action')
+  assert.ok(entry, 'the plugin registers a sidebar-footer entry')
+  return entry
+}
+
+/** Render the sidebar-foot balance with the owner's `{wide}` prop. */
+function renderAccountBalance(plugin, wide = true) {
+  return accountBalanceOf(plugin).component({ wide, t: plugin.t })
+}
+
 /** Props the dock slot supplies; `useProjection` names the selected provider. */
 function chipProps(plugin, providerId) {
   return {
@@ -2554,6 +2566,60 @@ test('a hidden page does not poll until visibilitychange says it is visible', as
   } finally {
     delete globalThis.document
   }
+})
+
+test('the sidebar foot shows the DeepSeek account balance (v1.33.0)', async (t) => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'accountBalance') {
+      return { ok: true, balance: { amount: 12.34, currency: 'CNY' }, available: true, at: '2026-11-27T01:00:00.000Z' }
+    }
+    if (payload.action === 'stats') return { ok: true, stats: statsFixture() }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  t.after(() => plugin.dispose())
+  // The startup poll is fired from the plugin effect, not from a render.
+  await settle()
+  assert.ok(
+    plugin.calls.some((call) => call.payload.action === 'accountBalance'),
+    'the balance is requested on startup',
+  )
+  const row = renderAccountBalance(plugin, true)
+  assert.ok(row, 'the footer entry renders once a balance is known')
+  assert.match(textOf(row), /余额/)
+  assert.match(textOf(row), /¥12\.34/)
+  assert.equal(row.props['data-account-balance'], '¥12.34')
+  // The collapsed rail drops the label: 56px cannot hold "余额" plus a number.
+  const railRow = renderAccountBalance(plugin, false)
+  assert.equal(
+    findElement(railRow, (element) => element.props?.className === 'dsh-tokenlens-account-balance-label'),
+    undefined,
+    'the rail renders the amount only',
+  )
+  assert.equal(railRow.props['data-account-balance-wide'], 'false')
+  assert.match(textOf(railRow), /¥12\.34/)
+  // Clicking re-reads the balance immediately.
+  const before = plugin.calls.filter((call) => call.payload.action === 'accountBalance').length
+  row.props.onClick()
+  await settle()
+  assert.ok(
+    plugin.calls.filter((call) => call.payload.action === 'accountBalance').length > before,
+    'clicking refreshes the balance',
+  )
+})
+
+test('the sidebar foot stays empty without a readable balance (v1.33.0)', async (t) => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'accountBalance') {
+      return { ok: false, error: { code: 'missing-key', message: 'DeepSeek Account is not signed in', retryable: false } }
+    }
+    if (payload.action === 'stats') return { ok: true, stats: statsFixture() }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  t.after(() => plugin.dispose())
+  await settle()
+  assert.equal(renderAccountBalance(plugin, true), null, 'no balance renders nothing instead of an error')
 })
 
 test('hostile snapshots and stats render without throwing', async () => {

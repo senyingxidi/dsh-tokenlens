@@ -1468,6 +1468,7 @@ test('unknown actions are refused with the legal list', async (t) => {
     'customProviderDelete',
     'updateCheck',
     'intelligenceUpdate',
+    'accountBalance',
   ])
 })
 
