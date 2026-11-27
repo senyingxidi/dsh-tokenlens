@@ -60,8 +60,6 @@ window.__ModuleLoader__.load({
     const NS = 'dsh-tokenlens'
     const DOCK_SLOT = 'conversation.composer.dock'
     const DIALOG_SLOT = 'conversation.input.overlay'
-    /** v1.33.0: the account row at the sidebar foot. */
-    const SIDEBAR_FOOTER_SLOT = 'sidebar.footer.action'
     const CELL = 'dsh-tokenlens'
     const ROUTE = '/api/tokenlens'.slice(1)
     const STYLE_ID = 'dsh-tokenlens-styles'
@@ -189,9 +187,8 @@ window.__ModuleLoader__.load({
       chipRolling: '5时',
       chipWeekly: '周',
       chipMonthly: '月',
-      accountBalanceLabel: '余额',
-      accountBalanceHint: 'DeepSeek 账号余额（点击刷新）',
-      accountBalanceHintAt: 'DeepSeek 账号余额 · {time} 更新（点击刷新）',
+      accountBalanceHint: 'DeepSeek 账号余额（每 3 分钟自动刷新）',
+      accountBalanceHintAt: 'DeepSeek 账号余额 · {time} 更新（每 3 分钟自动刷新）',
       rowRolling: '5 小时',
       rowWeekly: '本周',
       rowMonthly: '本月',
@@ -608,9 +605,8 @@ window.__ModuleLoader__.load({
       chipRolling: '5h',
       chipWeekly: 'wk',
       chipMonthly: 'mo',
-      accountBalanceLabel: 'Balance',
-      accountBalanceHint: 'DeepSeek account balance (click to refresh)',
-      accountBalanceHintAt: 'DeepSeek account balance · updated {time} (click to refresh)',
+      accountBalanceHint: 'DeepSeek account balance (refreshes every 3 minutes)',
+      accountBalanceHintAt: 'DeepSeek account balance · updated {time} (refreshes every 3 minutes)',
       rowRolling: '5 hours',
       rowWeekly: 'This week',
       rowMonthly: 'This month',
@@ -1041,6 +1037,19 @@ window.__ModuleLoader__.load({
     /** The `t` seat of one component: the framework's, else the captured one. */
     function tOf(props) {
       return typeof props?.t === 'function' ? props.t : fallbackTranslate
+    }
+
+    /**
+     * Text for a DOM decorator (v1.33.2).
+     *
+     * A decorator has no `t` prop, and `boundTranslate` reports "unbound" by
+     * echoing the key — so an echo must fall through to the local dictionaries
+     * instead of painting `accountBalanceHintAt` into the sidebar.
+     */
+    function decoratorText(key, params) {
+      const bound = typeof boundTranslate === 'function' ? boundTranslate(key) : undefined
+      const source = typeof bound === 'string' && bound !== '' && bound !== key ? bound : (zh[key] ?? en[key] ?? key)
+      return params === undefined ? source : fill(source, params)
     }
 
     // ---------------------------------------------------------------------
@@ -3092,10 +3101,26 @@ window.__ModuleLoader__.load({
       }
       tick(false)
       timer = setInterval(() => tick(false), ACCOUNT_BALANCE_INTERVAL_MS)
+      // v1.33.2: keep the inline badge on the account button in step with the
+      // store AND with the DOM (React may re-render the trigger at any time and
+      // drop our child). A cheap interval beats a body MutationObserver here:
+      // the sidebar re-renders on every session update.
+      const paint = () => {
+        if (stopped) return
+        try {
+          decorateAccountBalance()
+        } catch {
+          /* decorative only */
+        }
+      }
+      paint()
+      const paintTimer = setInterval(paint, ACCOUNT_DECORATOR_INTERVAL_MS)
+      const unsubscribe = store.subscribe(paint)
       const onVisibilityChange = () => {
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
         const at = store.get().accountBalanceAt
         if (at === 0 || Date.now() - at >= ACCOUNT_BALANCE_TTL_MS) tick(false)
+        paint()
       }
       if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
         document.addEventListener('visibilitychange', onVisibilityChange)
@@ -3103,6 +3128,12 @@ window.__ModuleLoader__.load({
       return () => {
         stopped = true
         if (timer !== null) clearInterval(timer)
+        if (paintTimer !== null) clearInterval(paintTimer)
+        try {
+          unsubscribe()
+        } catch {
+          /* already gone */
+        }
         if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
           document.removeEventListener('visibilitychange', onVisibilityChange)
         }
@@ -4311,14 +4342,11 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-chip{box-sizing:border-box;border-radius:var(--dsw-radius-sm);max-width:100%;color:var(--dsw-alias-label-tertiary);font:inherit;font-variant-numeric:tabular-nums;line-height:inherit;white-space:nowrap;background:0 0;border:none;align-items:center;gap:6px;padding:1px 8px;display:inline-flex;cursor:pointer}
 .dsh-tokenlens-chip:hover,.dsh-tokenlens-chip:focus-visible{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary);outline:none}
 .dsh-tokenlens-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--dsw-alias-label-tertiary)}
-/* v1.33.0: the DeepSeek account balance at the sidebar foot. */
-.dsh-tokenlens-account-balance{box-sizing:border-box;max-width:100%;color:var(--dsw-alias-label-tertiary);font:inherit;font-variant-numeric:tabular-nums;line-height:inherit;white-space:nowrap;background:0 0;border:none;align-items:center;gap:5px;padding:1px 6px;display:inline-flex;cursor:pointer;border-radius:var(--dsw-radius-sm)}
-.dsh-tokenlens-account-balance:hover,.dsh-tokenlens-account-balance:focus-visible{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary);outline:none}
-.dsh-tokenlens-account-balance-dot{flex:none;width:6px;height:6px;border-radius:50%;background:#2e9e5b}
-.dsh-tokenlens-account-balance-label{color:var(--dsw-alias-label-tertiary)}
-.dsh-tokenlens-account-balance-value{color:var(--dsw-alias-label-secondary);font-weight:500}
-.dsh-tokenlens-account-balance[data-account-balance-wide=false]{padding:1px 3px}
-.dsh-tokenlens-account-balance[data-account-balance-wide=false] .dsh-tokenlens-account-balance-label{display:none}
+/* v1.33.2: the DeepSeek balance, inline at the right of the account-row label.
+   It lives INSIDE the shell account trigger button (a DOM decorator: the
+   sidebar foot has no seat that renders beside that button), so it must never
+   take pointer events or it would swallow the menu click. */
+.dsh-tokenlens-account-balance-inline{flex:none;margin-left:6px;color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
 .dsh-tokenlens-dot[data-level=normal]{background:#2e9e5b}
 .dsh-tokenlens-dot[data-level=warning]{background:#d98a1f}
 .dsh-tokenlens-dot[data-level=critical]{background:var(--dsw-alias-label-error,#d9534f)}
@@ -5210,55 +5238,6 @@ window.__ModuleLoader__.load({
     })
 
     // ---------------------------------------------------------------------
-    // The sidebar-foot account balance (v1.33.0).
-    // ---------------------------------------------------------------------
-
-    /**
-     * The DeepSeek balance shown at the sidebar foot, beside the account row.
-     *
-     * Deliberately passive: it renders nothing until the Host answers a balance,
-     * so a machine without the DeepSeek account service keeps a clean footer. In
-     * the collapsed rail only the amount is drawn (the owner hands us `wide`),
-     * because 56px cannot hold a label plus a number.
-     */
-    const AccountBalance = React.memo(function AccountBalance(props) {
-      const state = useUsage()
-      const t = tOf(props)
-      try {
-        const balance = state.accountBalance
-        if (balance === null || !Number.isFinite(balance.amount)) return null
-        const wide = props?.wide !== false
-        const text = formatMoney(balance.amount, balance.currency)
-        const label = wide ? t('accountBalanceLabel') : ''
-        const hint =
-          state.accountBalanceAt === 0
-            ? t('accountBalanceHint')
-            : t('accountBalanceHintAt', { time: new Date(state.accountBalanceAt).toLocaleTimeString() })
-        return h(
-          'button',
-          {
-            type: 'button',
-            className: 'dsh-tokenlens-account-balance',
-            'data-account-balance': text,
-            'data-account-balance-wide': wide ? 'true' : 'false',
-            // Native title, like the composer chip: a Tooltip bubble here could
-            // overflow the footer and add a scrollbar to the sidebar column.
-            title: hint,
-            'aria-label': `${label === '' ? '' : `${label} `}${text}`,
-            onClick: () => {
-              void requestAccountBalance({ fresh: true })
-            },
-          },
-          h('span', { key: 'dot', className: 'dsh-tokenlens-account-balance-dot', 'aria-hidden': 'true' }),
-          label === '' ? null : h('span', { key: 'label', className: 'dsh-tokenlens-account-balance-label' }, label),
-          h('span', { key: 'value', className: 'dsh-tokenlens-account-balance-value' }, text),
-        )
-      } catch {
-        // A broken balance must never take the sidebar down with it.
-        return null
-      }
-    })
-
     // ---------------------------------------------------------------------
     // The detail dialog (session-scoped composer overlay).
     // ---------------------------------------------------------------------
@@ -11093,6 +11072,88 @@ window.__ModuleLoader__.load({
     const WORKSPACE_OBSERVER_DEBOUNCE_MS = 150
     const WORKSPACE_STATS_INTERVAL_MS = 60000
 
+    // ---------------------------------------------------------------------
+    // The account-row balance decorator (v1.33.2).
+    //
+    // The sidebar foot renders `sidebar.footer.action` as its OWN row ABOVE the
+    // account button, so a seat cannot put anything to the account row's right.
+    // The account row is shell chrome (an `AccountMenu` trigger button holding an
+    // avatar + label span) with no seat inside it, so — exactly like the
+    // workspace badges — this decorates it from the outside. Every step is
+    // guarded: a renamed class or a missing document simply renders no balance
+    // and can never break the sidebar.
+    // ---------------------------------------------------------------------
+
+    /** The account trigger button: the `settings.launcher` occupant's anchor. */
+    const ACCOUNT_TRIGGER_SELECTOR = 'button[aria-haspopup="menu"][aria-label]'
+    const ACCOUNT_BALANCE_MARK_CLASS = 'dsh-tokenlens-account-balance-inline'
+    const ACCOUNT_DECORATOR_INTERVAL_MS = 2000
+
+    /** The sidebar-foot account button, or null when the sidebar is elsewhere. */
+    function accountTriggerOf() {
+      try {
+        if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return null
+        const foot = document.querySelector('.wtg9ga_footArea')
+        if (foot === null || foot === undefined) return null
+        const buttons = typeof foot.querySelectorAll === 'function' ? [...foot.querySelectorAll('button')] : []
+        for (const button of buttons) {
+          // The account launcher is the menu button that is NOT inside our own
+          // footer-action row (that one is the seat we must not decorate twice).
+          if (button.getAttribute?.('aria-haspopup') !== 'menu') continue
+          if (button.closest?.('[data-tokenlens-account-inline]') !== null) continue
+          return button
+        }
+        return null
+      } catch {
+        return null
+      }
+    }
+
+    /** Create the inline balance span once per account button. */
+    function ensureAccountBalanceMark(button) {
+      try {
+        const existing = button.querySelector?.(`.${ACCOUNT_BALANCE_MARK_CLASS}`)
+        if (existing !== null && existing !== undefined) return existing
+        const mark = document.createElement('span')
+        mark.className = ACCOUNT_BALANCE_MARK_CLASS
+        // A child of the trigger button must not swallow the menu click.
+        mark.setAttribute('aria-hidden', 'true')
+        mark.style.pointerEvents = 'none'
+        button.appendChild(mark)
+        return mark
+      } catch {
+        return null
+      }
+    }
+
+    /** Write the balance (or remove the mark when there is nothing to show). */
+    function decorateAccountBalance() {
+      try {
+        const state = store.get()
+        const balance = state.accountBalance
+        const button = accountTriggerOf()
+        if (button === null) return
+        const usable = balance !== null && Number.isFinite(balance.amount)
+        const existing = button.querySelector?.(`.${ACCOUNT_BALANCE_MARK_CLASS}`) ?? null
+        if (!usable) {
+          if (existing !== null && typeof existing.remove === 'function') existing.remove()
+          return
+        }
+        const mark = existing ?? ensureAccountBalanceMark(button)
+        if (mark === null) return
+        const text = formatMoney(balance.amount, balance.currency)
+        // The trigger is a <button>, so the label can only be a title: a nested
+        // element would either steal the click or read as button text.
+        if (mark.textContent !== text) mark.textContent = text
+        mark.title =
+          state.accountBalanceAt === 0
+            ? decoratorText('accountBalanceHint')
+            : decoratorText('accountBalanceHintAt', { time: new Date(state.accountBalanceAt).toLocaleTimeString() })
+      } catch {
+        /* decorative only: never let the balance break the sidebar */
+      }
+    }
+
     /** The workspaceId suffix of a `workspace:<id>` row, or ''. */
     function workspaceIdOfRow(row) {
       try {
@@ -11634,12 +11695,6 @@ window.__ModuleLoader__.load({
         // PROTOCOL.md so it can be named in diagnostics.
         ctx.slots.inject(DIALOG_SLOT, () =>
           ctx.slots.register({ name: DIALOG_SLOT, id: `${CELL}-dialog`, order: 3, locale: NS }, UsageDialog),
-        )
-
-        // v1.33.0: the DeepSeek account balance at the sidebar foot, beside the
-        // account row. A root-scoped seat, so it stays put across navigation.
-        ctx.slots.inject(SIDEBAR_FOOTER_SLOT, () =>
-          ctx.slots.register({ name: SIDEBAR_FOOTER_SLOT, id: `${CELL}-account-balance`, order: 5, locale: NS }, AccountBalance),
         )
       },
     }

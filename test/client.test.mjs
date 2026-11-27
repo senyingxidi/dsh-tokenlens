@@ -846,18 +846,6 @@ function dialogOf(plugin) {
   return entry
 }
 
-/** v1.33.0: the sidebar-foot balance entry plus its registered options. */
-function accountBalanceOf(plugin) {
-  const entry = plugin.find((options) => options.name === 'sidebar.footer.action')
-  assert.ok(entry, 'the plugin registers a sidebar-footer entry')
-  return entry
-}
-
-/** Render the sidebar-foot balance with the owner's `{wide}` prop. */
-function renderAccountBalance(plugin, wide = true) {
-  return accountBalanceOf(plugin).component({ wide, t: plugin.t })
-}
-
 /** Props the dock slot supplies; `useProjection` names the selected provider. */
 function chipProps(plugin, providerId) {
   return {
@@ -2568,47 +2556,107 @@ test('a hidden page does not poll until visibilitychange says it is visible', as
   }
 })
 
-test('the sidebar foot shows the DeepSeek account balance (v1.33.0)', async (t) => {
+/**
+ * v1.33.2: the balance is a DOM decorator — the sidebar foot has no seat that
+ * renders beside the account button — so these tests drive it through a
+ * `document` stub shaped like the shell's account trigger.
+ */
+function accountDocumentStub() {
+  const created = []
+  const listeners = []
+  const button = {
+    attrs: { 'aria-haspopup': 'menu', 'aria-label': 'menu' },
+    children: [],
+    getAttribute(name) {
+      return this.attrs[name] ?? null
+    },
+    closest: () => null,
+    appendChild(node) {
+      this.children.push(node)
+    },
+    querySelector(selector) {
+      if (!String(selector).includes('dsh-tokenlens-account-balance-inline')) return null
+      return this.children.find((child) => String(child.className).includes('dsh-tokenlens-account-balance-inline')) ?? null
+    },
+    querySelectorAll: () => [],
+  }
+  const foot = { querySelectorAll: (selector) => (selector === 'button' ? [button] : []) }
+  return {
+    created,
+    button,
+    listeners,
+    doc: {
+      visibilityState: 'visible',
+      querySelector: (selector) => (selector === '.wtg9ga_footArea' ? foot : null),
+      createElement: () => {
+        const node = {
+          className: '',
+          textContent: '',
+          title: '',
+          style: {},
+          attrs: {},
+          setAttribute(name, value) {
+            this.attrs[name] = value
+          },
+          remove() {
+            const index = button.children.indexOf(node)
+            if (index >= 0) button.children.splice(index, 1)
+          },
+        }
+        created.push(node)
+        return node
+      },
+      addEventListener: (type, fn) => {
+        if (type === 'visibilitychange') listeners.push(fn)
+      },
+      removeEventListener: () => {},
+    },
+  }
+}
+
+/** The inline marks currently inside the stubbed account button. */
+function accountMarksOf(stub) {
+  return stub.button.children.filter((child) => String(child.className).includes('dsh-tokenlens-account-balance-inline'))
+}
+
+test('the account row shows the DeepSeek balance inline on its right (v1.33.2)', async (t) => {
+  const stub = accountDocumentStub()
+  globalThis.document = stub.doc
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }
     if (payload.action === 'accountBalance') {
-      return { ok: true, balance: { amount: 12.34, currency: 'CNY' }, available: true, at: '2026-11-27T01:00:00.000Z' }
+      return { ok: true, balance: { amount: 9.95, currency: 'CNY' }, available: true, at: '2026-11-27T01:00:00.000Z' }
     }
     if (payload.action === 'stats') return { ok: true, stats: statsFixture() }
     return { ok: true, snapshot: snapshotFixture(payload.providerId) }
   })
-  t.after(() => plugin.dispose())
-  // The startup poll is fired from the plugin effect, not from a render.
+  t.after(() => {
+    plugin.dispose()
+    delete globalThis.document
+  })
   await settle()
   assert.ok(
     plugin.calls.some((call) => call.payload.action === 'accountBalance'),
     'the balance is requested on startup',
   )
-  const row = renderAccountBalance(plugin, true)
-  assert.ok(row, 'the footer entry renders once a balance is known')
-  assert.match(textOf(row), /余额/)
-  assert.match(textOf(row), /¥12\.34/)
-  assert.equal(row.props['data-account-balance'], '¥12.34')
-  // The collapsed rail drops the label: 56px cannot hold "余额" plus a number.
-  const railRow = renderAccountBalance(plugin, false)
-  assert.equal(
-    findElement(railRow, (element) => element.props?.className === 'dsh-tokenlens-account-balance-label'),
-    undefined,
-    'the rail renders the amount only',
-  )
-  assert.equal(railRow.props['data-account-balance-wide'], 'false')
-  assert.match(textOf(railRow), /¥12\.34/)
-  // Clicking re-reads the balance immediately.
-  const before = plugin.calls.filter((call) => call.payload.action === 'accountBalance').length
-  row.props.onClick()
+  const marks = accountMarksOf(stub)
+  assert.equal(marks.length, 1, 'exactly one inline balance mark is appended')
+  assert.equal(marks[0].textContent, '¥9.95', 'the mark shows the formatted amount')
+  assert.equal(marks[0].attrs['aria-hidden'], 'true', 'it is decoration, not button text')
+  assert.equal(marks[0].style.pointerEvents, 'none', 'it must not swallow the account menu click')
+  assert.match(marks[0].title, /DeepSeek 账号余额/)
+  // A re-render that drops the mark must be REPAIRED, never duplicated.
+  stub.button.children.length = 0
+  for (const listener of stub.listeners) listener()
   await settle()
-  assert.ok(
-    plugin.calls.filter((call) => call.payload.action === 'accountBalance').length > before,
-    'clicking refreshes the balance',
-  )
+  const repaired = accountMarksOf(stub)
+  assert.equal(repaired.length, 1, 'the mark is re-created, never duplicated')
+  assert.equal(repaired[0].textContent, '¥9.95')
 })
 
-test('the sidebar foot stays empty without a readable balance (v1.33.0)', async (t) => {
+test('the account row stays clean without a readable balance (v1.33.2)', async (t) => {
+  const stub = accountDocumentStub()
+  globalThis.document = stub.doc
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }
     if (payload.action === 'accountBalance') {
@@ -2617,9 +2665,14 @@ test('the sidebar foot stays empty without a readable balance (v1.33.0)', async 
     if (payload.action === 'stats') return { ok: true, stats: statsFixture() }
     return { ok: true, snapshot: snapshotFixture(payload.providerId) }
   })
-  t.after(() => plugin.dispose())
+  t.after(() => {
+    plugin.dispose()
+    delete globalThis.document
+  })
   await settle()
-  assert.equal(renderAccountBalance(plugin, true), null, 'no balance renders nothing instead of an error')
+  for (const listener of stub.listeners) listener()
+  await settle()
+  assert.equal(accountMarksOf(stub).length, 0, 'no balance renders nothing instead of a placeholder')
 })
 
 test('hostile snapshots and stats render without throwing', async () => {
