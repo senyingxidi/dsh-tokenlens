@@ -4342,11 +4342,15 @@ window.__ModuleLoader__.load({
 .dsh-tokenlens-chip{box-sizing:border-box;border-radius:var(--dsw-radius-sm);max-width:100%;color:var(--dsw-alias-label-tertiary);font:inherit;font-variant-numeric:tabular-nums;line-height:inherit;white-space:nowrap;background:0 0;border:none;align-items:center;gap:6px;padding:1px 8px;display:inline-flex;cursor:pointer}
 .dsh-tokenlens-chip:hover,.dsh-tokenlens-chip:focus-visible{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary);outline:none}
 .dsh-tokenlens-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--dsw-alias-label-tertiary)}
-/* v1.33.2: the DeepSeek balance, inline at the right of the account-row label.
+/* v1.33.3: the DeepSeek balance, pinned to the RIGHT edge of the account row.
    It lives INSIDE the shell account trigger button (a DOM decorator: the
-   sidebar foot has no seat that renders beside that button), so it must never
-   take pointer events or it would swallow the menu click. */
-.dsh-tokenlens-account-balance-inline{flex:none;margin-left:6px;color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
+   sidebar foot has no seat that renders beside that button). A margin-left of
+   auto is what pushes it flush right — the trigger is a full-width flex row,
+   avatar and label keep their natural width and the balance absorbs the gap. It
+   must never take pointer events or it would swallow the menu click. */
+.dsh-tokenlens-account-balance-inline{flex:none;margin-left:auto;padding-left:8px;color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
+/* The collapsed rail is a 36px icon-only button: an amount there would squash the avatar. */
+button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:none}
 .dsh-tokenlens-dot[data-level=normal]{background:#2e9e5b}
 .dsh-tokenlens-dot[data-level=warning]{background:#d98a1f}
 .dsh-tokenlens-dot[data-level=critical]{background:var(--dsw-alias-label-error,#d9534f)}

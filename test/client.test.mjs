@@ -2654,6 +2654,21 @@ test('the account row shows the DeepSeek balance inline on its right (v1.33.2)',
   assert.equal(repaired[0].textContent, '¥9.95')
 })
 
+test('the inline balance is pinned to the row right edge, not glued to the label (v1.33.3)', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  // The shell's account trigger is a full-width flex row, so an auto left margin
+  // is what floats the amount to the right edge. A fixed margin would leave it
+  // immediately after the masked phone number.
+  const rule = source.slice(source.indexOf('.dsh-tokenlens-account-balance-inline{'))
+  const declaration = rule.slice(0, rule.indexOf('}') + 1)
+  assert.match(declaration, /margin-left:auto/, 'the amount floats to the right edge')
+  assert.doesNotMatch(declaration, /margin-left:\d+px/, 'no fixed gap that would glue it to the label')
+  assert.match(declaration, /pointer-events:none/, 'it still must not swallow the menu click')
+  // The collapsed rail is a 36px icon-only button where an amount would squash
+  // the avatar, so the mark hides there.
+  assert.match(source, /button\[data-collapsed="true"\] > \.dsh-tokenlens-account-balance-inline\{display:none\}/)
+})
+
 test('the account row stays clean without a readable balance (v1.33.2)', async (t) => {
   const stub = accountDocumentStub()
   globalThis.document = stub.doc
