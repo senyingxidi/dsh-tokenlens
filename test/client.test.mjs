@@ -2844,13 +2844,19 @@ test('the model health card renders the score, level, AA reference and signals (
   }
 })
 
-test('the hover breakdown shows the three sub-scores behind a day (v1.31.3)', async () => {
+test('the TPS header carries the three sub-scores, following the hovered day (v1.33.4)', async () => {
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }
     if (payload.action === 'stats') {
       const stats = healthStatsFixture()
+      let index = 0
       for (const row of stats.intelligence.rows) {
-        for (const day of row.days) day.parts = { outputPerRequest: 100, tps: 90, ttftSeconds: 55 }
+        for (const day of row.days) {
+          // Distinct values per day, so the assertion can tell which day the
+          // header is describing.
+          index += 1
+          day.parts = { outputPerRequest: 100 + index, tps: 90 - index, ttftSeconds: 55 + index }
+        }
       }
       return { ok: true, stats }
     }
@@ -2858,12 +2864,29 @@ test('the hover breakdown shows the three sub-scores behind a day (v1.31.3)', as
   })
   try {
     let tree = await settleDialog(plugin, 'opencode-go')
+    // The VERSION HOVER LINE no longer repeats the sub-scores: that was the
+    // "每请求 100 next to 每请求 755 tok" ambiguity the user reported.
     const hit = findElement(tree, (element) => element.props?.['data-intel-hover'] === '0')
     hit.props.onMouseEnter()
     tree = renderDialog(plugin)
     const readout = findElement(tree, (element) => element.props?.['data-intel-readout'] === '0')
     assert.ok(readout, 'the first day is hovered')
-    assert.match(textOf(readout), /明细：每请求 100 · TPS 90 · 首token 55/)
+    assert.doesNotMatch(textOf(readout), /明细/, 'the sub-scores left the hover line')
+    assert.match(textOf(readout), /健康分/, 'the hover line keeps the raw measurements')
+    // They now sit in the OUTPUT SPEED header, right of the averages.
+    const detail = findElement(tree, (element) => element.props?.['data-speed-detail'] !== undefined)
+    assert.ok(detail, 'the speed header carries a detail line')
+    const hoveredDay = detail.props['data-speed-detail']
+    assert.notEqual(hoveredDay, '', 'the header describes a concrete day')
+    assert.match(textOf(detail), /明细（子分\/100）/, 'the line names itself as scores, not token counts')
+    // Hovering a DIFFERENT day moves the detail with it (both charts share one
+    // hover state, which is the whole point of putting it in this header).
+    const otherHit = findElement(tree, (element) => element.props?.['data-intel-hover'] === '1')
+    assert.ok(otherHit, 'the fixture has a second hoverable day')
+    otherHit.props.onMouseEnter()
+    tree = renderDialog(plugin)
+    const movedDetail = findElement(tree, (element) => element.props?.['data-speed-detail'] !== undefined)
+    assert.notEqual(movedDetail.props['data-speed-detail'], hoveredDay, 'the detail follows the hovered day')
   } finally {
     plugin.dispose()
   }

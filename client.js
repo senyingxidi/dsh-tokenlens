@@ -378,9 +378,12 @@ window.__ModuleLoader__.load({
       intelDays: '{n} 天样本',
       intelHeadlineAverage: '今日小时均值',
       intelHeadlineAverageHint: '顶部数字是今天各小时得分的平均值；曲线上的点是当天的日得分（三项都有，小时级只有两项）',
-      intelHoverParts: '明细：每请求 {output} · TPS {tps} · 首token {ttft}',
+      // v1.33.4: the sub-scores are named as SCORES. "每请求 100" next to
+      // "每请求 755 tok" read like the same quantity contradicting itself.
+      intelHoverParts: '明细（子分/100）：输出长度 {output} · 速度 {tps} · 首token {ttft}',
       intelHoverReadout: '{day} · 健康分 {score} · {tps} tok/s · 首 token {ttft}s · 每请求 {out} tok',
       intelHoverNoScore: '{day} · 样本不足（{steps} step）',
+      intelDetailHint: '健康分背后的三项子分（各满分 100，相对本模型自身历史中位数）。悬停曲线上的某天可切换为当天的值',
       intelAria: '模型健康分曲线',
       statsLast7Days: '最近7天',
       stats7DaysShort: '7天',
@@ -795,9 +798,11 @@ window.__ModuleLoader__.load({
       intelDays: '{n} days',
       intelHeadlineAverage: 'today’s hourly avg',
       intelHeadlineAverageHint: 'The headline averages today’s hourly scores; the chart point is that day’s daily score (three inputs vs two per hour).',
-      intelHoverParts: 'parts: request {output} · TPS {tps} · first token {ttft}',
+      // v1.33.4: the sub-scores are named as SCORES (see the zh dictionary).
+      intelHoverParts: 'parts (score/100): length {output} · speed {tps} · first token {ttft}',
       intelHoverReadout: '{day} · health {score} · {tps} tok/s · first token {ttft}s · {out} tok/request',
       intelHoverNoScore: '{day} · too few samples ({steps} steps)',
+      intelDetailHint: 'The three sub-scores behind the health score (each out of 100, relative to the historical median of this model). Hover a day on the curve to switch to that day',
       intelAria: 'Model health score curve',
       statsLast7Days: 'Last 7 days',
       stats7DaysShort: '7d',
@@ -4772,6 +4777,10 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
 .dsh-tokenlens-version-text{flex:0 0 auto}
 /* v1.7.9: the first-token wait sits beside the rate, visually secondary. */
 .dsh-tokenlens-speed-ttft{margin-left:8px;opacity:.8;white-space:nowrap}
+/* v1.33.4: the health sub-scores now live in the OUTPUT SPEED header, right of
+   the averages. They are the last child, so they may shrink and ellipsize
+   instead of pushing the averages out; the header keeps them on one line. */
+.dsh-tokenlens-speed-detail{margin-left:auto;padding-left:10px;min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85;font-variant-numeric:tabular-nums}
 /* Update status on the plugin-version line (dialog body): wraps on narrow screens. */
 .dsh-tokenlens-version-update{white-space:normal;overflow-wrap:anywhere}
 .dsh-tokenlens-version .dsh-tokenlens-update-link{color:inherit;font-size:inherit;vertical-align:baseline}
@@ -7507,7 +7516,7 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
      * Clicking a point drills into that day's 24 local hours (v1.7.7), the same
      * interaction the token chart uses for its daily bars.
      */
-    function buildSpeedSection(state, ctx, t, axisDays) {
+    function buildSpeedSection(state, ctx, t, axisDays, intelRow = null) {
       // v1.7.7: always provider-scoped, whatever the scope tabs say.
       const series = ctx.currentRow?.speed ?? null
       const byDay = series === null ? [] : series.byDay
@@ -7530,6 +7539,40 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
       const dailyMode = !hourlyMode
       const dayAt = (index) =>
         dailyMode ? (sharedAxis !== null ? sharedAxis[index] : pointsSeries[index]?.day) ?? null : null
+
+      /**
+       * The health card's three sub-scores, rendered in THIS header (v1.33.4).
+       *
+       * They qualify the decode speed reported here, so they read best beside it.
+       * The line follows the shared hovered day (both charts share one axis and
+       * one hover): hovering a day shows that day's sub-scores, and the static
+       * state falls back to the health card's headline day.
+       */
+      const speedDetailEntry = (() => {
+        if (intelRow === null || intelRow === undefined) return null
+        const hover = typeof state.hoverDay === 'string' && state.hoverDay !== '' ? state.hoverDay : null
+        if (hover !== null) {
+          const match = (intelRow.days ?? []).find((entry) => entry.day === hover)
+          if (match !== undefined && match !== null) return match
+        }
+        const headlineDay = headlineOf(intelRow).day
+        if (headlineDay === '') return (intelRow.days ?? []).slice(-1)[0] ?? null
+        return (intelRow.days ?? []).find((entry) => entry.day === headlineDay) ?? (intelRow.days ?? []).slice(-1)[0] ?? null
+      })()
+      const speedDetailText = speedDetailEntry === null ? '' : intelDetailOf(speedDetailEntry, t)
+      const speedDetail =
+        speedDetailText === ''
+          ? null
+          : h(
+              'span',
+              {
+                key: 'detail',
+                className: 'dsh-tokenlens-hint dsh-tokenlens-speed-detail',
+                'data-speed-detail': speedDetailEntry.day ?? '',
+                title: t('intelDetailHint'),
+              },
+              speedDetailText,
+            )
 
       const head = h(
         'div',
@@ -7580,6 +7623,10 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
                 t('statsSpeedBack'),
               ),
             ),
+        // v1.33.4: the three health sub-scores moved here from the health card's
+        // hover line — they explain the DECODE SPEED that this header reports, so
+        // they belong beside it. Hovering a day swaps them to that day's values.
+        speedDetail,
       )
 
       const plotOf = () => {
@@ -10438,6 +10485,25 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
       return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
     }
 
+    /**
+     * The three sub-scores behind one day's health score (v1.33.4).
+     *
+     * Extracted from the hover readout at the user's request: it now sits in the
+     * OUTPUT SPEED header, where the decode-speed number it explains actually
+     * lives. Returns '' when the day carries no scored parts.
+     */
+    function intelDetailOf(entry, t) {
+      const breakdown = entry === null || entry === undefined ? null : (entry.parts ?? entry.entry?.parts ?? null)
+      if (breakdown === null || typeof breakdown !== 'object') return ''
+      const round = (value) =>
+        value === null || value === undefined || !Number.isFinite(value) ? '—' : String(Math.round(value))
+      return t('intelHoverParts', {
+        output: round(breakdown.outputPerRequest),
+        tps: round(breakdown.tps),
+        ttft: round(breakdown.ttftSeconds),
+      })
+    }
+
     /** One hovered day as a readable line (health and/or probe). */
     function intelReadoutOf(entry, t) {
       // v1.19.4: hourly entries carry a synthetic `YYYY-MM-DD|H` key; show the
@@ -10449,18 +10515,8 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
           ? `${chartDayLabel(baseDay)} ${String(entry.hour).padStart(2, '0')}:00`
           : chartDayLabel(entry.day)
       const parts = []
-      // v1.31.3: the three sub-scores behind the day's score, so a TPS drop that
-      // is offset by longer answers (or a worse first token) is visible.
-      const breakdown = entry.parts ?? entry.entry?.parts ?? null
-      if (breakdown !== null) {
-        parts.push(
-          t('intelHoverParts', {
-            output: breakdown.outputPerRequest === null || breakdown.outputPerRequest === undefined ? '—' : String(Math.round(breakdown.outputPerRequest)),
-            tps: breakdown.tps === null || breakdown.tps === undefined ? '—' : String(Math.round(breakdown.tps)),
-            ttft: breakdown.ttftSeconds === null || breakdown.ttftSeconds === undefined ? '—' : String(Math.round(breakdown.ttftSeconds)),
-          }),
-        )
-      }
+      // v1.33.4: the sub-scores moved to the TPS header (intelDetailOf); this
+      // line keeps the day's RAW measurements only.
       if (entry.score !== null && entry.score !== undefined) {
         const health = entry.entry ?? {}
         parts.push(
@@ -10919,7 +10975,7 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
             { key: 'perf', className: 'dsh-tokenlens-section dsh-tokenlens-perf', 'data-perf-merged': 'true' },
             intelSection,
             intelSection === null ? null : h('div', { key: 'perf-divider', className: 'dsh-tokenlens-perf-divider', 'aria-hidden': 'true' }),
-            buildSpeedSection(state, statsCtx, t, axisDays),
+            buildSpeedSection(state, statsCtx, t, axisDays, activeIntel),
           ),
         ),
       )
