@@ -315,3 +315,66 @@ test('an hourly rotation re-seeds the generated tasks every hour (v1.31.6)', () 
     'different units use different seeds',
   )
 })
+
+// ---------------------------------------------------------------------------
+// v1.33.5: identity evidence collected during a run (served model + tokenizer).
+// ---------------------------------------------------------------------------
+
+/** A fake endpoint that reports a model name and a per-prompt token count. */
+function identityFetch(reportedModel, promptTokensOf) {
+  return async (url, init) => {
+    const body = JSON.parse(init.body)
+    const prompt = body.messages[0].content
+    const item = CANARY_ITEMS.find((entry) => prompt === entry.build()) ?? null
+    const reply = item === null ? '' : perfectReply(item.id)
+    const promptTokens = promptTokensOf(item === null ? '' : item.id)
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        model: reportedModel,
+        choices: [{ message: { role: 'assistant', content: reply } }],
+        usage: { prompt_tokens: promptTokens, completion_tokens: 5, total_tokens: promptTokens + 5 },
+      }),
+    }
+  }
+}
+
+test('a run records the model the endpoint reported, not the requested one (v1.33.5)', async () => {
+  const run = await runCanary({
+    baseURL: 'https://example.test/v1',
+    apiKey: 'sk-test',
+    model: 'requested-name',
+    fetchImpl: identityFetch('served-name', () => 10),
+  })
+  assert.equal(run.model, 'requested-name', 'what we asked for')
+  assert.equal(run.servedModel, 'served-name', 'what answered')
+})
+
+test('each item carries the prompt token count, the long anchor being the signature (v1.33.5)', async () => {
+  const run = await runCanary({
+    baseURL: 'https://example.test/v1',
+    apiKey: 'sk-test',
+    model: 'm',
+    // The 3000-token anchor counts differently from a one-line question, exactly
+    // like a real endpoint, so the signature is separable from the short items.
+    fetchImpl: identityFetch('m', (id) => (id.startsWith('long-context') ? 3100 : 12)),
+  })
+  const anchor = run.items.find((item) => item.id === 'long-context-3k')
+  assert.equal(anchor.promptTokens, 3100)
+  const short = run.items.find((item) => item.id === 'caesar')
+  assert.equal(short.promptTokens, 12)
+})
+
+test('a silent endpoint records no identity instead of inventing one (v1.33.5)', async () => {
+  // The older fake reports no model field, so servedModel stays empty; the token
+  // count is still 10 everywhere, which is a legitimate per-item value.
+  const run = await runCanary({
+    baseURL: 'https://example.test/v1',
+    apiKey: 'sk-test',
+    model: 'm',
+    fetchImpl: perfectFetch([]),
+  })
+  assert.equal(run.servedModel, '')
+  assert.equal(run.items.every((item) => item.promptTokens === 10), true)
+})

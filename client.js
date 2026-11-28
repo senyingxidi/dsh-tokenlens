@@ -299,6 +299,12 @@ window.__ModuleLoader__.load({
       intelOfficialLatencyHint: '中转耗时相对官方的百分比。负数更快、正数更慢',
       intelOfficialScores: '中转 {relay} · 官方 {official}',
       intelOfficialScoresHint: '两侧各自的实际得分（满分 100），用于判断 0% 差值是好是坏',
+      intelOfficialModelSame: '模型名一致',
+      intelOfficialModelDiff: '模型名不同',
+      intelOfficialModelSameHint: '两端自报的模型名：中转「{relay}」/ 官方「{official}」。名字不同通常只是别名，能力未必有差',
+      intelOfficialTokenizerSame: '分词器一致',
+      intelOfficialTokenizerDiff: '分词器不同',
+      intelOfficialTokenizerHint: '同一道长上下文题（{item}）的 prompt token 数：中转 {relay} / 官方 {official}。同样的文本数出不同 token，说明分词器不是同一套，通常是不同代模型',
       intelOfficialNotConfigured: '未配置（管理 → 模型能力监测）',
       intelOfficialHint: '用同一套锚题同时打中转与官方端点，比对一致率、通过率差与延迟差；仅在点击「立即对照」时花费 token',
       intelOfficialModel: '官方模型 {model}',
@@ -719,6 +725,12 @@ window.__ModuleLoader__.load({
       intelOfficialLatencyHint: 'Relay latency relative to official, in percent. Negative is faster, positive is slower',
       intelOfficialScores: 'relay {relay} · official {official}',
       intelOfficialScoresHint: 'Each side\'s absolute score (out of 100) — the context a 0% delta needs',
+      intelOfficialModelSame: 'model name matches',
+      intelOfficialModelDiff: 'model name differs',
+      intelOfficialModelSameHint: 'The name each endpoint reports: relay "{relay}" / official "{official}". A different name is usually an alias, not a capability gap',
+      intelOfficialTokenizerSame: 'tokenizer matches',
+      intelOfficialTokenizerDiff: 'tokenizer differs',
+      intelOfficialTokenizerHint: 'prompt tokens for the same long-context item ({item}): relay {relay} / official {official}. The same text counting differently means a different tokenizer — usually another model generation',
       intelOfficialNotConfigured: 'not configured (Manage → Model monitoring)',
       intelOfficialHint: 'Runs the same anchor tasks against the relay and the official endpoint; tokens are spent only when you press Compare now',
       intelOfficialModel: 'official {model}',
@@ -2186,6 +2198,19 @@ window.__ModuleLoader__.load({
               error: probeRaw.error === null || probeRaw.error === undefined ? null : stringOrEmpty(probeRaw.error) || 'error',
             }
       const pairRaw = raw.official !== null && typeof raw.official === 'object' ? raw.official : null
+      const identityOfComparison = (value) => {
+        if (value === null || value === undefined || typeof value !== 'object') return null
+        const tri = (flag) => (flag === true ? true : flag === false ? false : null)
+        return {
+          relayModel: stringOrEmpty(value.relayModel),
+          officialModel: stringOrEmpty(value.officialModel),
+          modelSame: tri(value.modelSame),
+          anchorId: stringOrEmpty(value.anchorId),
+          relayPromptTokens: num(value.relayPromptTokens),
+          officialPromptTokens: num(value.officialPromptTokens),
+          tokenizerSame: tri(value.tokenizerSame),
+        }
+      }
       const pairOf = (value) => {
         if (value === null || typeof value !== 'object') return null
         const comparison = value.comparison !== null && typeof value.comparison === 'object' ? value.comparison : null
@@ -2205,6 +2230,9 @@ window.__ModuleLoader__.load({
                   agreement: num(comparison.agreement),
                   passDelta: num(comparison.passDelta),
                   latencyDeltaPct: num(comparison.latencyDeltaPct),
+                  // v1.33.5: the same-instant relay-vs-official identity check
+                  // (the横向 counterpart of the fingerprint's纵向 baseline).
+                  identity: identityOfComparison(comparison.identity),
                 },
         }
       }
@@ -2219,6 +2247,9 @@ window.__ModuleLoader__.load({
               recent: Array.isArray(pairRaw.recent) ? pairRaw.recent.map(pairOf).filter(Boolean) : [],
               // v1.32.4: the official endpoint's own model name, and its error.
               servedModel: stringOrEmpty(pairRaw.servedModel),
+              // v1.33.5: the relay's reported name, for the横向 comparison.
+              relayModel: stringOrEmpty(pairRaw.relayModel),
+              identity: identityOfComparison(pairRaw.identity),
               error: pairRaw.error === null || pairRaw.error === undefined ? null : stringOrEmpty(pairRaw.error) || 'error',
             }
       const fingerprintRaw = raw.fingerprint !== null && typeof raw.fingerprint === 'object' ? raw.fingerprint : null
@@ -4568,6 +4599,8 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
 .dsh-tokenlens-intel-official-state.is-soft{color:#c98a1b}
 .dsh-tokenlens-intel-official-state.is-suspect{color:#d05545}
 .dsh-tokenlens-intel-official-meta{color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}
+/* v1.33.5: a mismatched relay-vs-official identity is a warning, not decoration. */
+.dsh-tokenlens-intel-official-meta.is-drift{color:#d98a1f}
 .dsh-tokenlens-intel-official-model{color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
 .dsh-tokenlens-intel-official-error{font-size:10px;line-height:1.5;color:#d05545;overflow-wrap:anywhere;padding:2px 0 0 14px}
 .dsh-tokenlens-intel-fp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary);border-top:1px dashed var(--dsw-alias-border-subtle,rgba(127,127,127,.24));padding-top:6px;margin-top:2px}
@@ -10654,6 +10687,47 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
               title: t('intelOfficialLatencyHint'),
             },
             t('intelOfficialLatency', { n: comparison.latencyDeltaPct }),
+          ),
+        )
+      }
+      // v1.33.5: the横向 identity check — same instant, same prompts, relay vs
+      // official. The fingerprint compares one route to its own PAST; this says
+      // whether the two routes are the same model RIGHT NOW. Green when they
+      // agree, amber when they do not, nothing when a side did not report.
+      const identity = comparison?.identity ?? null
+      if (identity !== null && identity.modelSame !== null) {
+        chips.push(
+          h(
+            'span',
+            {
+              key: 'model-same',
+              className: `dsh-tokenlens-intel-official-meta${identity.modelSame === true ? '' : ' is-drift'}`,
+              'data-intel-official-model-same': identity.modelSame === true ? 'true' : 'false',
+              title: t('intelOfficialModelSameHint', {
+                relay: identity.relayModel === '' ? '—' : identity.relayModel,
+                official: identity.officialModel === '' ? '—' : identity.officialModel,
+              }),
+            },
+            identity.modelSame === true ? t('intelOfficialModelSame') : t('intelOfficialModelDiff'),
+          ),
+        )
+      }
+      if (identity !== null && identity.tokenizerSame !== null) {
+        chips.push(
+          h(
+            'span',
+            {
+              key: 'tokenizer-same',
+              className: `dsh-tokenlens-intel-official-meta${identity.tokenizerSame === true ? '' : ' is-drift'}`,
+              'data-intel-official-tokenizer-same': identity.tokenizerSame === true ? 'true' : 'false',
+              'data-intel-official-tokenizer': `${identity.relayPromptTokens ?? ''}/${identity.officialPromptTokens ?? ''}`,
+              title: t('intelOfficialTokenizerHint', {
+                item: identity.anchorId === '' ? '—' : identity.anchorId,
+                relay: Number.isFinite(identity.relayPromptTokens) ? String(identity.relayPromptTokens) : '—',
+                official: Number.isFinite(identity.officialPromptTokens) ? String(identity.officialPromptTokens) : '—',
+              }),
+            },
+            identity.tokenizerSame === true ? t('intelOfficialTokenizerSame') : t('intelOfficialTokenizerDiff'),
           ),
         )
       }

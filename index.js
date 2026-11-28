@@ -107,7 +107,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.33.4'
+export const PLUGIN_VERSION = '1.33.5'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -1838,6 +1838,14 @@ export function apply(ctx, rawConfig) {
   function officialStatus() {
     const cfg = config.stats.intelligence.official
     const last = officialState.last ?? (pairs.pairs.length === 0 ? null : pairs.pairs[pairs.pairs.length - 1])
+    // v1.33.5: the pair now records what each endpoint REPORTED (`official.model`
+    // / `relay.model`), so this is an observation instead of an echo of the
+    // configured id. The configured name stays as the fallback for old records.
+    const reportedOfficial =
+      typeof last?.official?.model === 'string' && last.official.model !== '' ? last.official.model : ''
+    const reportedRelay =
+      typeof last?.relay?.model === 'string' && last.relay.model !== '' ? last.relay.model : ''
+    const identity = last?.comparison?.identity ?? null
     return {
       enabled: cfg.enabled,
       configured: cfg.baseURL !== '' && cfg.modelId !== '',
@@ -1848,8 +1856,11 @@ export function apply(ctx, rawConfig) {
       // the row saying "还未对照" forever, e.g. a rejected model name).
       error: officialState.lastError,
       // The model the official endpoint actually reports, once a run succeeded.
-      servedModel:
-        typeof last?.official?.model === 'string' && last.official.model !== '' ? last.official.model : cfg.modelId,
+      servedModel: reportedOfficial !== '' ? reportedOfficial : cfg.modelId,
+      // v1.33.5: the same-instant, same-prompt identity comparison (relay vs
+      // official) — the横向 counterpart of the fingerprint's纵向 baseline check.
+      relayModel: reportedRelay,
+      identity,
     }
   }
 

@@ -2972,6 +2972,129 @@ test('the card shows the official comparison result and its run button (v1.31.2)
   }
 })
 
+test('the official row shows the relay-vs-official identity check (v1.33.5)', async () => {
+  const at = new Date(2026, 10, 17, 9, 0).toISOString()
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.official = {
+        enabled: true,
+        configured: true,
+        running: false,
+        last: {
+          at,
+          modelId: 'deepseek-v4.1-flash',
+          officialModelId: 'deepseek-flash',
+          relayScore: 100,
+          officialScore: 100,
+          comparison: {
+            status: 'match',
+            agreement: 100,
+            passDelta: 0,
+            latencyDeltaPct: 12,
+            // The same instant, same prompts: relay and official disagree on the
+            // tokenizer, which is the strongest "not the same model" evidence.
+            identity: {
+              relayModel: 'vendor-alias/flash',
+              officialModel: 'deepseek-flash',
+              modelSame: false,
+              anchorId: 'long-context-3k',
+              relayPromptTokens: 2870,
+              officialPromptTokens: 3100,
+              tokenizerSame: false,
+            },
+          },
+        },
+        recent: [],
+        servedModel: 'deepseek-flash',
+        relayModel: 'vendor-alias/flash',
+        identity: null,
+        error: null,
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    const row = findElement(tree, (element) => element.props?.['data-intel-official'] === 'match')
+    assert.ok(row, 'the official row renders')
+    // Both chips are present and they say DIFFERENT, not just "some chip".
+    const modelChip = findElement(tree, (element) => element.props?.['data-intel-official-model-same'] === 'false')
+    assert.ok(modelChip, 'a differing model name is flagged')
+    assert.match(textOf(modelChip), /模型名不同/)
+    assert.match(modelChip.props.className, /is-drift/, 'a mismatch is coloured as a warning')
+    const tokenizerChip = findElement(tree, (element) => element.props?.['data-intel-official-tokenizer-same'] === 'false')
+    assert.ok(tokenizerChip, 'a differing tokenizer is flagged')
+    assert.match(textOf(tokenizerChip), /分词器不同/)
+    assert.equal(
+      tokenizerChip.props['data-intel-official-tokenizer'],
+      '2870/3100',
+      'the two counts are carried for inspection',
+    )
+    assert.match(tokenizerChip.props.title, /long-context-3k/, 'the tooltip names the anchor prompt')
+  } finally {
+    plugin.dispose()
+  }
+})
+
+test('an agreeing identity renders as plain confirmation, not a warning (v1.33.5)', async () => {
+  const at = new Date(2026, 10, 17, 9, 0).toISOString()
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.official = {
+        enabled: true,
+        configured: true,
+        running: false,
+        last: {
+          at,
+          modelId: 'deepseek-v4.1-flash',
+          officialModelId: 'deepseek-flash',
+          relayScore: 100,
+          officialScore: 100,
+          comparison: {
+            status: 'match',
+            agreement: 100,
+            passDelta: 0,
+            latencyDeltaPct: 5,
+            identity: {
+              relayModel: 'deepseek-flash',
+              officialModel: 'deepseek-flash',
+              modelSame: true,
+              anchorId: 'long-context-3k',
+              relayPromptTokens: 3100,
+              officialPromptTokens: 3100,
+              tokenizerSame: true,
+            },
+          },
+        },
+        recent: [],
+        servedModel: 'deepseek-flash',
+        relayModel: 'deepseek-flash',
+        identity: null,
+        error: null,
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    const modelChip = findElement(tree, (element) => element.props?.['data-intel-official-model-same'] === 'true')
+    assert.ok(modelChip, 'an agreeing model name is shown')
+    assert.match(textOf(modelChip), /模型名一致/)
+    assert.doesNotMatch(modelChip.props.className, /is-drift/, 'agreement is not a warning')
+    const tokenizerChip = findElement(tree, (element) => element.props?.['data-intel-official-tokenizer-same'] === 'true')
+    assert.ok(tokenizerChip, 'an agreeing tokenizer is shown')
+    assert.match(textOf(tokenizerChip), /分词器一致/)
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('a failed official comparison says why on the row (v1.32.4)', async () => {
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }

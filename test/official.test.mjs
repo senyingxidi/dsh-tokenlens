@@ -55,3 +55,62 @@ test('the pair record keeps both sides and the comparison (v1.31.1)', () => {
   assert.equal(record.comparison.status, 'match')
   assert.equal(record.official.score, 100)
 })
+
+// ---------------------------------------------------------------------------
+// v1.33.5: relay-vs-official identity (the横向 half of the cross-check).
+// ---------------------------------------------------------------------------
+
+/** One run carrying identity evidence: served name + a long-prompt token count. */
+const withIdentity = (servedModel, promptTokens, extra = {}) => ({
+  score: 100,
+  latencyMs: 900,
+  servedModel,
+  items: [{ id: 'long-context-3k', pass: true, weight: 2, promptTokens }, { id: 'caesar', pass: true, weight: 1, promptTokens: 12 }],
+  ...extra,
+})
+
+test('the same model name and tokenizer on both sides compare as same (v1.33.5)', () => {
+  const result = comparePair(withIdentity('deepseek-v4.1-flash', 3100), withIdentity('deepseek-v4.1-flash', 3100))
+  assert.equal(result.identity.modelSame, true)
+  assert.equal(result.identity.tokenizerSame, true)
+  assert.equal(result.identity.anchorId, 'long-context-3k', 'the longest prompt is the signature')
+  assert.equal(result.identity.relayPromptTokens, 3100)
+  assert.equal(result.identity.officialPromptTokens, 3100)
+})
+
+test('a different reported name is flagged, and so is a different tokenizer (v1.33.5)', () => {
+  const renamed = comparePair(withIdentity('vendor-alias/flash', 3100), withIdentity('deepseek-v4.1-flash', 3100))
+  assert.equal(renamed.identity.modelSame, false)
+  assert.equal(renamed.identity.tokenizerSame, true, 'an alias usually keeps the tokenizer')
+
+  const reweighed = comparePair(withIdentity('deepseek-v4.1-flash', 2870), withIdentity('deepseek-v4.1-flash', 3100))
+  assert.equal(reweighed.identity.modelSame, true)
+  assert.equal(reweighed.identity.tokenizerSame, false, 'same text, different token count = another tokenizer')
+  // The behavioural comparison is unaffected: identity never drives `status`.
+  assert.equal(reweighed.status, 'match')
+})
+
+test('identity is null when a side reported nothing, never a false "same" (v1.33.5)', () => {
+  const anon = { score: 100, items: [item('caesar', true)] }
+  const known = withIdentity('deepseek-v4.1-flash', 3100)
+  for (const result of [comparePair(anon, known), comparePair(known, anon), comparePair(anon, anon)]) {
+    assert.equal(result.identity.modelSame, null)
+    assert.equal(result.identity.tokenizerSame, null)
+  }
+})
+
+test('the pair record persists the reported models so the card stops echoing config (v1.33.5)', () => {
+  const record = pairRecord({
+    at: '2026-11-17T00:00:00.000Z',
+    providerId: 'commandcode',
+    modelId: 'deepseek-v4.1-flash',
+    officialProviderId: 'deepseek',
+    officialModelId: 'DeepSeek-V4.1-Flash',
+    relay: withIdentity('vendor-alias/flash', 3100),
+    official: withIdentity('deepseek-v4.1-flash', 3100),
+  })
+  assert.equal(record.relay.model, 'vendor-alias/flash', 'what the relay REPORTED')
+  assert.equal(record.official.model, 'deepseek-v4.1-flash', 'what the official endpoint REPORTED')
+  assert.equal(record.officialModelId, 'DeepSeek-V4.1-Flash', 'the configured name is still recorded')
+  assert.equal(record.comparison.identity.modelSame, false)
+})

@@ -2093,6 +2093,83 @@ test('the stats action attaches the model health card payload (v1.8.0)', async (
   assert.equal(row.aa, null, 'no baseline entry without an AA snapshot')
 })
 
+test('the official row names the model each endpoint REPORTED, not the configured id (v1.33.5)', async (t) => {
+  const dshHome = await mkdtemp(join(tmpdir(), 'tokenlens-official-identity-'))
+  t.after(() => rm(dshHome, { recursive: true, force: true }))
+  // A stored pair written by a run that observed two different tokenizers. The
+  // plugin reads this at startup, so it must exist before the harness loads it.
+  await writeFile(
+    join(dshHome, 'tokenlens-pairs.json'),
+    JSON.stringify({
+      version: 1,
+      pairs: [
+        {
+          version: 'official-v1',
+          at: '2026-11-28T00:00:00.000Z',
+          providerId: 'deepseek-official',
+          modelId: 'deepseek-v4.1-flash',
+          officialProviderId: 'official',
+          officialModelId: 'configured-id-from-settings',
+          relay: { score: 100, items: [], latencyMs: 900, tokens: 100, model: 'vendor-alias/flash' },
+          official: { score: 100, items: [], latencyMs: 1000, tokens: 100, model: 'deepseek-flash' },
+          comparison: {
+            status: 'match',
+            agreement: 100,
+            passDelta: 0,
+            latencyDeltaPct: 11,
+            identity: {
+              relayModel: 'vendor-alias/flash',
+              officialModel: 'deepseek-flash',
+              modelSame: false,
+              anchorId: 'long-context-3k',
+              relayPromptTokens: 2870,
+              officialPromptTokens: 3100,
+              tokenizerSame: false,
+            },
+          },
+        },
+      ],
+    }),
+    'utf8',
+  )
+  const now = Date.now()
+  await writeUsageSession(dshHome, 'session-official', [
+    { type: 'session', id: 'session-official', createdAt: now, isSeeded: false, delegationDepth: 0 },
+    {
+      type: 'request/header',
+      seq: 1,
+      time: now,
+      data: { header: { config: { provider: 'deepseek-official', model: 'deepseek-v4.1-flash' } } },
+    },
+  ])
+  const { captured } = harness(t, {
+    credentials: okCredentials,
+    config: {
+      pollIntervalMs: 0,
+      stats: {
+        enabled: true,
+        ttlMs: 0,
+        dshHome,
+        harnesses: { dsh: true, zcode: false, opencode: false, workbuddy: false, qoder: false },
+        intelligence: {
+          official: { enabled: true, baseURL: 'https://api.deepseek.com/v1', modelId: 'configured-id-from-settings' },
+        },
+      },
+    },
+  })
+  stubFetch(t, () => jsonResponse(LIVE_PAYLOAD))
+
+  const result = await bridge(captured, { action: 'stats' })
+  assert.equal(result.body.ok, true)
+  const official = result.body.stats.intelligence.official
+  // The critical change: an OBSERVATION wins over the configuration.
+  assert.equal(official.servedModel, 'deepseek-flash', 'the reported name, not the configured one')
+  assert.equal(official.relayModel, 'vendor-alias/flash')
+  assert.equal(official.identity.modelSame, false)
+  assert.equal(official.identity.tokenizerSame, false)
+  assert.equal(official.identity.anchorId, 'long-context-3k')
+})
+
 test('the agent tool also exposes providerId and stats', async (t) => {
   const { captured } = harness(t, {
     credentials: okCredentials,

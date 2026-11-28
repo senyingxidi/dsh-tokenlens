@@ -158,7 +158,7 @@ The canary probe was removed entirely in v1.32.0: there is no probe setting, sch
 
 ## Development
 
-Node.js ≥ 24, zero runtime dependencies: `node --test` runs the 466 tests.
+Node.js ≥ 24, zero runtime dependencies: `node --test` runs the 477 tests.
 
 Release: `node scripts/bump-version.mjs <version> "<note>"` updates `package.json`, `PLUGIN_VERSION` and `CHANGELOG.md`; see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
