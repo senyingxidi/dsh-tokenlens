@@ -2571,7 +2571,14 @@ function accountDocumentStub() {
       return this.attrs[name] ?? null
     },
     closest: () => null,
+    get lastElementChild() {
+      return this.children.length === 0 ? null : this.children[this.children.length - 1]
+    },
+    // A real DOM appendChild MOVES an existing node instead of duplicating it —
+    // that move is exactly what the decorator relies on to stay last.
     appendChild(node) {
+      const index = this.children.indexOf(node)
+      if (index >= 0) this.children.splice(index, 1)
       this.children.push(node)
     },
     querySelector(selector) {
@@ -2667,6 +2674,38 @@ test('the inline balance is pinned to the row right edge, not glued to the label
   // The collapsed rail is a 36px icon-only button where an amount would squash
   // the avatar, so the mark hides there.
   assert.match(source, /button\[data-collapsed="true"\] > \.dsh-tokenlens-account-balance-inline\{display:none\}/)
+})
+
+test('the amount stays the LAST child when React re-appends its label (v1.33.6)', async (t) => {
+  const stub = accountDocumentStub()
+  globalThis.document = stub.doc
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'accountBalance') {
+      return { ok: true, balance: { amount: 9.8, currency: 'CNY' }, available: true, at: '2026-11-29T01:00:00.000Z' }
+    }
+    if (payload.action === 'stats') return { ok: true, stats: statsFixture() }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  t.after(() => {
+    plugin.dispose()
+    delete globalThis.document
+  })
+  await settle()
+  const [mark] = accountMarksOf(stub)
+  assert.ok(mark, 'the amount is rendered')
+  assert.equal(stub.button.lastElementChild, mark, 'it starts as the last child')
+  // React re-renders the trigger and appends ITS last child (the account label)
+  // after our foreign node, which is what put the amount left of the name.
+  const label = { className: '', textContent: '180******60', attrs: {}, style: {} }
+  stub.button.appendChild(label)
+  assert.notEqual(stub.button.lastElementChild, mark, 'the label now trails the amount')
+  // The next paint must move the amount back to the end, without duplicating it.
+  for (const listener of stub.listeners) listener()
+  await settle()
+  assert.equal(stub.button.lastElementChild, mark, 'the amount is re-anchored to the end')
+  assert.equal(accountMarksOf(stub).length, 1, 'and it is still a single node')
+  assert.equal(mark.textContent, '¥9.80')
 })
 
 test('the account row stays clean without a readable balance (v1.33.2)', async (t) => {

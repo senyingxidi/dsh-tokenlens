@@ -11260,6 +11260,25 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
       }
     }
 
+    /**
+     * Whether `node` is already the LAST child of `parent` (v1.33.6).
+     *
+     * The shell's account trigger is a full-width flex row, and the amount must
+     * stay at its right edge — i.e. it must be the last child. React cannot know
+     * our node exists, so it appends ITS last child (the label span) with
+     * `appendChild`, which lands AFTER ours and puts the amount left of the name.
+     */
+    function isLastChildOf(parent, node) {
+      try {
+        const last = parent.lastElementChild ?? null
+        if (last !== null && last !== undefined) return last === node
+        const children = parent.children !== null && parent.children !== undefined ? [...parent.children] : []
+        return children.length > 0 && children[children.length - 1] === node
+      } catch {
+        return false
+      }
+    }
+
     /** Write the balance (or remove the mark when there is nothing to show). */
     function decorateAccountBalance() {
       try {
@@ -11275,6 +11294,12 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
         }
         const mark = existing ?? ensureAccountBalanceMark(button)
         if (mark === null) return
+        // v1.33.6: keep the amount as the LAST child. A React re-render appends its
+        // own label at the end (it has no next host sibling in its tree), which
+        // used to strand the amount to the LEFT of the account name.
+        if (!isLastChildOf(button, mark) && typeof button.appendChild === 'function') {
+          button.appendChild(mark)
+        }
         const text = formatMoney(balance.amount, balance.currency)
         // The trigger is a <button>, so the label can only be a title: a nested
         // element would either steal the click or read as button text.
