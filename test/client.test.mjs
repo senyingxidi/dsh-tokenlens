@@ -2729,6 +2729,100 @@ test('the account row stays clean without a readable balance (v1.33.2)', async (
   assert.equal(accountMarksOf(stub).length, 0, 'no balance renders nothing instead of a placeholder')
 })
 
+// ---------------------------------------------------------------------------
+// v1.33.7: the 本机 Token 用量 footer — average prompt-cache hit rate.
+// ---------------------------------------------------------------------------
+
+/** A stats payload whose opencode-go row carries explicit cache numbers. */
+function cacheStatsFixture({ today, month, all }) {
+  const stats = statsFixture()
+  const row = stats.providers.find((entry) => entry.providerId === 'opencode-go')
+  row.today = bucket({ total: today.total, cacheRead: today.cacheRead, input: today.input, messages: 10 })
+  row.last30Days = bucket({ total: month.total, cacheRead: month.cacheRead, input: month.input, messages: 100 })
+  row.allTime = bucket({ total: all.total, cacheRead: all.cacheRead, input: all.input, messages: 1000 })
+  return stats
+}
+
+test('the local-usage card ends with the average cache hit rate (v1.33.7)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      // The footer must describe the 30-day window (the middle cards), never
+      // today's or the all-time bucket: the three carry deliberately different
+      // rates so a wrong window cannot pass by accident.
+      return {
+        ok: true,
+        stats: cacheStatsFixture({
+          // prompt total = input + cacheRead + cacheWrite (total also counts
+          // output, so it is NOT the denominator).
+          today: { total: 500, cacheRead: 100, input: 400 }, // 100/500  = 20%
+          month: { total: 1000, cacheRead: 750, input: 250 }, // 750/1000 = 75%
+          all: { total: 1000, cacheRead: 250, input: 750 }, // 250/1000 = 25%
+        }),
+      }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    const foot = findElement(tree, (element) => element.props?.['data-stats-cache-hit'] !== undefined)
+    assert.ok(foot, "the card renders a cache-hit footer")
+    assert.equal(foot.props['data-stats-cache-hit'], '75.0', 'it uses the 30-day window like the cards above')
+    assert.equal(foot.props['data-stats-cache-read'], '750')
+    assert.match(textOf(foot), /平均缓存命中 75\.0%/)
+    assert.match(textOf(foot), /750/, "the tooltip line carries the numerator and denominator")
+  } finally {
+    plugin.dispose()
+  }
+})
+
+test('cache write counts as a prompt token that was not cached (v1.33.7)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = statsFixture()
+      const row = stats.providers.find((entry) => entry.providerId === 'opencode-go')
+      // 600 read / (400 input + 600 read + 400 write) = 42.9%, not 60%.
+      row.last30Days = bucket({ total: 2000, cacheRead: 600, input: 400, cacheWrite: 400, messages: 10 })
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    const foot = findElement(tree, (element) => element.props?.['data-stats-cache-hit'] !== undefined)
+    assert.equal(foot.props['data-stats-cache-hit'], '42.9', 'the cache write is part of the prompt total')
+  } finally {
+    plugin.dispose()
+  }
+})
+
+test('no cache activity renders no footer instead of a misleading 0% (v1.33.7)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      return {
+        ok: true,
+        stats: cacheStatsFixture({
+          today: { total: 10, cacheRead: 0, input: 10 },
+          month: { total: 10, cacheRead: 0, input: 10 },
+          all: { total: 10, cacheRead: 0, input: 10 },
+        }),
+      }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    assert.equal(
+      findElement(tree, (element) => element.props?.['data-stats-cache-hit'] !== undefined),
+      undefined,
+      'a route without cache activity says nothing',
+    )
+  } finally {
+    plugin.dispose()
+  }
+})
 test('hostile snapshots and stats render without throwing', async () => {
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }

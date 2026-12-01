@@ -437,6 +437,9 @@ window.__ModuleLoader__.load({
       statsInput: '输入',
       statsOutput: '输出',
       statsCacheRead: '缓存读',
+      statsCacheHit: '平均缓存命中 {rate}%',
+      statsCacheHitRatio: '（{read} / {prompt}）',
+      statsCacheHitHint: '缓存命中率 = 缓存读 tokens ÷（输入 + 缓存读 + 缓存写）。本插件里「输入」已不含缓存部分。统计窗口与上方卡片一致（最近 30 天 / 供应商有效窗口）',
       statsRequests: '共 {n} 次请求',
       statsByProvider: 'DSH 按供应商',
       statsTodayCol: '今日',
@@ -862,6 +865,9 @@ window.__ModuleLoader__.load({
       statsInput: 'Input',
       statsOutput: 'Output',
       statsCacheRead: 'Cache read',
+      statsCacheHit: 'avg cache hit {rate}%',
+      statsCacheHitRatio: '({read} / {prompt})',
+      statsCacheHitHint: 'Cache hit rate = cache-read tokens / (input + cache read + cache write). "Input" here already excludes the cached prefix. Same window as the cards above (last 30 days / the provider effective window)',
       statsRequests: '{n} requests',
       statsByProvider: 'DSH by provider',
       statsTodayCol: 'Today',
@@ -4820,6 +4826,10 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
 .dsh-tokenlens-version .dsh-tokenlens-update-link .dsh-tokenlens-icon{margin-left:2px;vertical-align:-1px}
 .dsh-tokenlens-cards{gap:6px;flex-wrap:wrap;display:flex}
 .dsh-tokenlens-cards-caption{color:var(--dsw-alias-label-tertiary);font-size:var(--dsw-alias-font-size-sm,12px);line-height:1.4;margin-bottom:-3px}
+/* v1.33.7: the 本机 Token 用量 card's footer — average prompt-cache hit rate.
+   A hairline separator keeps it visually attached to the cards above it. */
+.dsh-tokenlens-stats-foot{display:flex;align-items:center;gap:5px;min-width:0;margin-top:2px;padding-top:5px;border-top:1px solid var(--dsw-alias-border-secondary,var(--dsw-alias-interactive-bg-hover));color:var(--dsw-alias-label-tertiary);font-size:var(--dsw-alias-font-size-sm,12px);line-height:1.4;white-space:nowrap;overflow:hidden}
+.dsh-tokenlens-stats-foot-ratio{color:var(--dsw-alias-label-tertiary);opacity:.8;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
 .dsh-tokenlens-harness-breakdown{display:flex;flex-direction:column;gap:4px}
 .dsh-tokenlens-harness{display:flex;flex-direction:column;gap:1px}
 .dsh-tokenlens-harness-row{align-items:baseline;gap:8px;display:flex;color:var(--dsw-alias-label-secondary);font-size:var(--dsw-alias-font-size-sm,12px);line-height:1.5}
@@ -5661,6 +5671,53 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
         { key: 'meta', className: 'dsh-tokenlens-meta' },
         h('span', { className: 'dsh-tokenlens-meta-text' }, text),
         stale ? h('span', { className: 'dsh-tokenlens-stale' }, t('stale')) : null,
+      )
+    }
+
+    /**
+     * The prompt-cache hit rate of one bucket (v1.33.7).
+     *
+     * `input` EXCLUDES the cached prefix (lib/usage-jsonl.mjs subtracts
+     * `prompt_cache_hit_tokens` / `cache_read_input_tokens` from the prompt
+     * count), so the prompt total is `input + cacheRead + cacheWrite` and the
+     * rate is the cached share of it. Returns null when a bucket has no prompt
+     * tokens at all — the row then does not render, instead of showing 0%.
+     */
+    function cacheHitOf(bucket) {
+      if (bucket === null || bucket === undefined || typeof bucket !== 'object') return null
+      const read = Number.isFinite(bucket.cacheRead) ? bucket.cacheRead : 0
+      const input = Number.isFinite(bucket.input) ? bucket.input : 0
+      const write = Number.isFinite(bucket.cacheWrite) ? bucket.cacheWrite : 0
+      const prompt = input + read + write
+      if (!(prompt > 0) || !(read > 0)) return null
+      return { rate: (read / prompt) * 100, read, prompt }
+    }
+
+    /**
+     * The footer of the 本机 Token 用量 card: average prompt-cache hit rate.
+     *
+     * It uses the same window as the middle cards (最近 30 天 / 供应商有效窗口),
+     * so the number always describes the buckets shown right above it.
+     */
+    function buildCacheHitFooter(bucket, t) {
+      const hit = cacheHitOf(bucket)
+      if (hit === null) return null
+      return h(
+        'div',
+        {
+          key: 'cache-hit',
+          className: 'dsh-tokenlens-stats-foot',
+          'data-stats-cache-hit': hit.rate.toFixed(1),
+          'data-stats-cache-read': String(hit.read),
+          title: t('statsCacheHitHint'),
+        },
+        Icon('cube', 12),
+        h('span', { key: 'text' }, t('statsCacheHit', { rate: hit.rate.toFixed(1) })),
+        h(
+          'span',
+          { key: 'ratio', className: 'dsh-tokenlens-stats-foot-ratio' },
+          t('statsCacheHitRatio', { read: formatTokensPrecise(hit.read), prompt: formatTokensPrecise(hit.prompt) }),
+        ),
       )
     }
 
@@ -7282,6 +7339,11 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
       } else if (state.statsError === null) {
         section.push(h('div', { key: 'loading', className: 'dsh-tokenlens-loading' }, t('statsLoading')))
       }
+      // v1.33.7: the card's footer — the average prompt-cache hit rate over the
+      // SAME window as the middle cards. Pushed after both views, so it is the
+      // card's last line whether the cards or the daily chart is showing.
+      const cacheFooter = stats === null ? null : buildCacheHitFooter(scopedMonth, t)
+      if (cacheFooter !== null) section.push(cacheFooter)
       return h(
         'div',
         {
