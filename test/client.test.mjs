@@ -2823,6 +2823,61 @@ test('no cache activity renders no footer instead of a misleading 0% (v1.33.7)',
     plugin.dispose()
   }
 })
+test('each provider row carries its own cache hit rate (v1.33.8)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = statsFixture()
+      const opencode = stats.providers.find((entry) => entry.providerId === 'opencode-go')
+      const command = stats.providers.find((entry) => entry.providerId === 'commandcode')
+      // Two providers with very different cache behaviour, so a shared/global
+      // number would not satisfy both rows.
+      opencode.last30Days = bucket({ total: 1000, cacheRead: 900, input: 100, messages: 10 }) // 90%
+      command.last30Days = bucket({ total: 1000, cacheRead: 100, input: 900, messages: 10 }) // 10%
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    let tree = await settleDialog(plugin, 'opencode-go')
+    // The tables live in the 数据 view (the dialog opens on 图表).
+    statsViewOptionOf(tree, 'data').props.onClick()
+    tree = renderDialog(plugin)
+    const chips = findAll(tree, (element) => element.props?.['data-cache-hit'] !== undefined)
+    const rates = chips.map((chip) => chip.props['data-cache-hit'])
+    assert.ok(rates.includes('90.0'), 'the OpenCode row carries its own 90%')
+    assert.ok(rates.includes('10.0'), 'the Command Code row carries its own 10%')
+    assert.equal(new Set(rates).size >= 2, true, 'the rows are not all showing one global number')
+  } finally {
+    plugin.dispose()
+  }
+})
+
+test('the current-provider footer still answers when its window is empty (v1.33.8)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = statsFixture()
+      const row = stats.providers.find((entry) => entry.providerId === 'opencode-go')
+      // No effective window and an empty 30-day bucket: the footer must fall
+      // back to a wider bucket rather than disappearing on the current provider.
+      row.sinceEffective = null
+      row.last30Days = bucket({ total: 0, cacheRead: 0, input: 0, messages: 0 })
+      row.allTime = bucket({ total: 4000, cacheRead: 3000, input: 1000, messages: 100 }) // 75%
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    const foot = findElement(tree, (element) => element.props?.['data-stats-cache-hit'] !== undefined)
+    assert.ok(foot, 'the footer still renders')
+    assert.equal(foot.props['data-stats-cache-hit'], '75.0', 'it fell back to the all-time bucket')
+    assert.equal(foot.props['data-stats-cache-scope'], 'provider', 'and it says it is the provider scope')
+  } finally {
+    plugin.dispose()
+  }
+})
 test('hostile snapshots and stats render without throwing', async () => {
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }

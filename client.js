@@ -440,6 +440,8 @@ window.__ModuleLoader__.load({
       statsCacheHit: '平均缓存命中 {rate}%',
       statsCacheHitRatio: '（{read} / {prompt}）',
       statsCacheHitHint: '缓存命中率 = 缓存读 tokens ÷（输入 + 缓存读 + 缓存写）。本插件里「输入」已不含缓存部分。统计窗口与上方卡片一致（最近 30 天 / 供应商有效窗口）',
+      statsCacheChip: '缓存 {rate}%',
+      statsCacheChipHint: '该供应商的缓存命中率：缓存读 {read} ÷ prompt 总量 {prompt}（窗口同上）',
       statsRequests: '共 {n} 次请求',
       statsByProvider: 'DSH 按供应商',
       statsTodayCol: '今日',
@@ -868,6 +870,8 @@ window.__ModuleLoader__.load({
       statsCacheHit: 'avg cache hit {rate}%',
       statsCacheHitRatio: '({read} / {prompt})',
       statsCacheHitHint: 'Cache hit rate = cache-read tokens / (input + cache read + cache write). "Input" here already excludes the cached prefix. Same window as the cards above (last 30 days / the provider effective window)',
+      statsCacheChip: 'cache {rate}%',
+      statsCacheChipHint: 'This provider\'s cache hit rate: cache read {read} / prompt total {prompt} (same window)',
       statsRequests: '{n} requests',
       statsByProvider: 'DSH by provider',
       statsTodayCol: 'Today',
@@ -4830,6 +4834,8 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
    A hairline separator keeps it visually attached to the cards above it. */
 .dsh-tokenlens-stats-foot{display:flex;align-items:center;gap:5px;min-width:0;margin-top:2px;padding-top:5px;border-top:1px solid var(--dsw-alias-border-secondary,var(--dsw-alias-interactive-bg-hover));color:var(--dsw-alias-label-tertiary);font-size:var(--dsw-alias-font-size-sm,12px);line-height:1.4;white-space:nowrap;overflow:hidden}
 .dsh-tokenlens-stats-foot-ratio{color:var(--dsw-alias-label-tertiary);opacity:.8;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
+/* v1.33.8: per-provider cache hit inside the 供应商 table's name cell. */
+.dsh-tokenlens-cache-chip{display:inline-block;margin-left:4px;padding:0 3px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-tertiary);font-size:9px;line-height:1.5;font-variant-numeric:tabular-nums;white-space:nowrap;vertical-align:baseline}
 .dsh-tokenlens-harness-breakdown{display:flex;flex-direction:column;gap:4px}
 .dsh-tokenlens-harness{display:flex;flex-direction:column;gap:1px}
 .dsh-tokenlens-harness-row{align-items:baseline;gap:8px;display:flex;color:var(--dsw-alias-label-secondary);font-size:var(--dsw-alias-font-size-sm,12px);line-height:1.5}
@@ -5699,7 +5705,7 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
      * It uses the same window as the middle cards (最近 30 天 / 供应商有效窗口),
      * so the number always describes the buckets shown right above it.
      */
-    function buildCacheHitFooter(bucket, t) {
+    function buildCacheHitFooter(bucket, t, scope) {
       const hit = cacheHitOf(bucket)
       if (hit === null) return null
       return h(
@@ -5709,6 +5715,7 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
           className: 'dsh-tokenlens-stats-foot',
           'data-stats-cache-hit': hit.rate.toFixed(1),
           'data-stats-cache-read': String(hit.read),
+          'data-stats-cache-scope': scope === 'all' ? 'all' : 'provider',
           title: t('statsCacheHitHint'),
         },
         Icon('cube', 12),
@@ -5718,6 +5725,31 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
           { key: 'ratio', className: 'dsh-tokenlens-stats-foot-ratio' },
           t('statsCacheHitRatio', { read: formatTokensPrecise(hit.read), prompt: formatTokensPrecise(hit.prompt) }),
         ),
+      )
+    }
+
+    /**
+     * A per-provider prompt-cache hit chip for the 明细 供应商 table (v1.33.8).
+     *
+     * It sits INSIDE the name cell as a suffix instead of becoming a fifth value
+     * column: the three tables share one narrow grid and a 52px column would come
+     * straight out of the provider name (v1.7.25 already had to shrink these to
+     * stop "Comm…" truncation). The full ratio lives in the tooltip.
+     */
+    function buildCacheHitChip(bucket, t) {
+      const hit = cacheHitOf(bucket)
+      if (hit === null) return null
+      return h(
+        'span',
+        {
+          className: 'dsh-tokenlens-cache-chip',
+          'data-cache-hit': hit.rate.toFixed(1),
+          title: t('statsCacheChipHint', {
+            read: formatTokensPrecise(hit.read),
+            prompt: formatTokensPrecise(hit.prompt),
+          }),
+        },
+        t('statsCacheChip', { rate: hit.rate.toFixed(1) }),
       )
     }
 
@@ -7342,7 +7374,16 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
       // v1.33.7: the card's footer — the average prompt-cache hit rate over the
       // SAME window as the middle cards. Pushed after both views, so it is the
       // card's last line whether the cards or the daily chart is showing.
-      const cacheFooter = stats === null ? null : buildCacheHitFooter(scopedMonth, t)
+      // v1.33.8: when that window is empty for this provider (no effective window
+      // and no 30-day bucket yet) fall back to wider buckets instead of showing
+      // nothing — the 当前供应商 card must always answer the question.
+      // A zero-token bucket is not a usable window, so take the first candidate
+      // that actually carries cache numbers instead of the first non-null one.
+      const cacheCandidates = providerScoped
+        ? [scopedMonth, currentRow?.last30Days, currentRow?.allTime, currentRow?.today]
+        : [scopedMonth, stats?.last30Days, stats?.allTime, stats?.today]
+      const cacheBucket = cacheCandidates.find((candidate) => cacheHitOf(candidate) !== null) ?? null
+      const cacheFooter = stats === null ? null : buildCacheHitFooter(cacheBucket, t, providerScoped ? 'provider' : 'all')
       if (cacheFooter !== null) section.push(cacheFooter)
       return h(
         'div',
@@ -8225,6 +8266,9 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
             buildDetailsTableItem(provider.label, detailsTableValues(provider, ctx, ctx.secondBucketOf), {
               key: provider.providerId,
               title: provider.label,
+              // v1.33.8: each provider's own cache hit rate (same window as the
+              // value columns), so the rows can be compared against each other.
+              suffix: buildCacheHitChip(ctx.secondBucketOf(provider), t),
               attrs: { className: 'dsh-tokenlens-details-table-row dsh-tokenlens-breakdown-row' },
             }),
           )
