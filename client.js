@@ -401,7 +401,6 @@ window.__ModuleLoader__.load({
       statsChartEmpty: '暂无每日用量数据',
       statsChartEmptyHint: '本地 Harness 尚未产生按日统计',
       statsChartTotal: '合计 {value}',
-      statsChartPeak: '峰值 {value}（{day}）',
       statsChartBarTitle: '{date}: {tokens}',
       statsChartReadout: '{date} · {value}（{share}%）',
       statsChartBack: '← 返回日趋势',
@@ -831,7 +830,6 @@ window.__ModuleLoader__.load({
       statsChartEmpty: 'No daily usage data yet',
       statsChartEmptyHint: 'The local harnesses have not recorded daily statistics yet',
       statsChartTotal: 'Total {value}',
-      statsChartPeak: 'Peak {value} ({day})',
       statsChartBarTitle: '{date}: {tokens}',
       statsChartReadout: '{date} · {value} ({share}%)',
       statsChartBack: '← Back to daily',
@@ -6138,6 +6136,25 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
     }
 
     /**
+     * The bucket that answers "what is the prompt-cache hit rate?" for the
+     * current scope (v1.33.9).
+     *
+     * It prefers the same window the cards/chart summarise (最近X天 / 最近30天),
+     * then walks to wider buckets until one actually CARRIES cache numbers: a
+     * zero-token bucket is a legitimate value, so a plain null check would let an
+     * empty window hide the answer entirely.
+     */
+    function cacheBucketOf(ctx) {
+      if (ctx === null || ctx === undefined) return null
+      const row = ctx.currentRow
+      const stats = ctx.stats
+      const candidates = ctx.providerScoped
+        ? [windowBucketOf(ctx), row?.last30Days, row?.allTime, row?.today]
+        : [windowBucketOf(ctx), stats?.last30Days, stats?.allTime, stats?.today]
+      return candidates.find((candidate) => cacheHitOf(candidate) !== null) ?? null
+    }
+
+    /**
      * The shared pure-CSS bar plot of the chart modes (v0.25.0; v1.2.0 reuses
      * it for the hourly drill-down): Y-axis ticks, gridlines, bars, the X-axis
      * labels, the crosshair and the live pointer readout. Pure DOM, no deps.
@@ -6371,10 +6388,8 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
           ),
         )
       }
-      let peak = hourPoints[0]
-      for (const hourPoint of hourPoints) {
-        if (hourPoint.total > peak.total) peak = hourPoint
-      }
+      // v1.33.9: no peak in the summary any more (the daily view puts the cache
+      // hit rate there instead; an hour carries no cache breakdown).
       const body = buildChartPlot(state, hourPoints, {
         bar: (hourPoint, index, meta) => {
           const height = hourPoint.total > 0 ? Math.max(2, Math.round((hourPoint.total / meta.max) * 1000) / 10) : 0
@@ -6424,11 +6439,7 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
             { key: 'total', 'data-chart-summary': 'hour-total' },
             t('statsChartTotal', { value: formatTokensPrecise(total) }),
           ),
-          h(
-            'span',
-            { key: 'peak', 'data-chart-summary': 'hour-peak' },
-            t('statsChartPeak', { value: formatTokensPrecise(peak.total), day: chartHourLabel(peak.hour) }),
-          ),
+
         ),
       )
     }
@@ -6462,10 +6473,10 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
           : null
       const drillHours = drillPoint === null ? null : chartHoursOfPoint(drillPoint)
       if (drillPoint !== null && drillHours !== null) return buildHourChart(state, drillPoint, drillHours, t)
-      let peak = points[0]
-      for (const point of points) {
-        if (point.total > peak.total) peak = point
-      }
+      // v1.33.9: the summary row no longer reports the peak; the cache hit rate
+      // took its place (the user asked for the peak display to go).
+      const cacheHit = cacheHitOf(cacheBucketOf(ctx))
+      const cacheHitSummary = cacheHit === null ? null : t('statsCacheHit', { rate: cacheHit.rate.toFixed(1) })
       const body = buildChartPlot(state, points, {
         bar: (point, index, meta) => buildDailyChartBar(state, t, point, meta),
         xLabel: (point) => ({
@@ -6508,11 +6519,13 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
             { key: 'total', 'data-chart-summary': 'total' },
             t('statsChartTotal', { value: formatTokensPrecise(total) }),
           ),
-          h(
-            'span',
-            { key: 'peak', 'data-chart-summary': 'peak' },
-            t('statsChartPeak', { value: formatTokensPrecise(peak.total), day: peak.day }),
-          ),
+          cacheHitSummary === null
+            ? null
+            : h(
+                'span',
+                { key: 'cache-hit', 'data-chart-summary': 'cache-hit', title: t('statsCacheHitHint') },
+                cacheHitSummary,
+              ),
         ),
       )
     }
@@ -7377,13 +7390,9 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
       // v1.33.8: when that window is empty for this provider (no effective window
       // and no 30-day bucket yet) fall back to wider buckets instead of showing
       // nothing — the 当前供应商 card must always answer the question.
-      // A zero-token bucket is not a usable window, so take the first candidate
-      // that actually carries cache numbers instead of the first non-null one.
-      const cacheCandidates = providerScoped
-        ? [scopedMonth, currentRow?.last30Days, currentRow?.allTime, currentRow?.today]
-        : [scopedMonth, stats?.last30Days, stats?.allTime, stats?.today]
-      const cacheBucket = cacheCandidates.find((candidate) => cacheHitOf(candidate) !== null) ?? null
-      const cacheFooter = stats === null ? null : buildCacheHitFooter(cacheBucket, t, providerScoped ? 'provider' : 'all')
+      // v1.33.9: the chart view carries the cache hit rate in its summary row
+      // (where 峰值 used to be), so the card footer is only for the 数据 view.
+      const cacheFooter = stats === null || chartView ? null : buildCacheHitFooter(cacheBucketOf(ctx), t, providerScoped ? 'provider' : 'all')
       if (cacheFooter !== null) section.push(cacheFooter)
       return h(
         'div',

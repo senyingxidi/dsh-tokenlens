@@ -2764,9 +2764,13 @@ test('the local-usage card ends with the average cache hit rate (v1.33.7)', asyn
     return { ok: true, snapshot: snapshotFixture(payload.providerId) }
   })
   try {
-    const tree = await settleDialog(plugin, 'opencode-go')
+    let tree = await settleDialog(plugin, 'opencode-go')
+    // v1.33.9: the chart summary owns the rate (the card footer is the 数据
+    // view equivalent), so switch views before asserting the footer.
+    statsViewOptionOf(tree, 'data').props.onClick()
+    tree = renderDialog(plugin)
     const foot = findElement(tree, (element) => element.props?.['data-stats-cache-hit'] !== undefined)
-    assert.ok(foot, "the card renders a cache-hit footer")
+    assert.ok(foot, "the 数据 view renders a cache-hit footer")
     assert.equal(foot.props['data-stats-cache-hit'], '75.0', 'it uses the 30-day window like the cards above')
     assert.equal(foot.props['data-stats-cache-read'], '750')
     assert.match(textOf(foot), /平均缓存命中 75\.0%/)
@@ -2789,7 +2793,9 @@ test('cache write counts as a prompt token that was not cached (v1.33.7)', async
     return { ok: true, snapshot: snapshotFixture(payload.providerId) }
   })
   try {
-    const tree = await settleDialog(plugin, 'opencode-go')
+    let tree = await settleDialog(plugin, 'opencode-go')
+    statsViewOptionOf(tree, 'data').props.onClick()
+    tree = renderDialog(plugin)
     const foot = findElement(tree, (element) => element.props?.['data-stats-cache-hit'] !== undefined)
     assert.equal(foot.props['data-stats-cache-hit'], '42.9', 'the cache write is part of the prompt total')
   } finally {
@@ -2869,11 +2875,38 @@ test('the current-provider footer still answers when its window is empty (v1.33.
     return { ok: true, snapshot: snapshotFixture(payload.providerId) }
   })
   try {
-    const tree = await settleDialog(plugin, 'opencode-go')
+    let tree = await settleDialog(plugin, 'opencode-go')
+    statsViewOptionOf(tree, 'data').props.onClick()
+    tree = renderDialog(plugin)
     const foot = findElement(tree, (element) => element.props?.['data-stats-cache-hit'] !== undefined)
     assert.ok(foot, 'the footer still renders')
     assert.equal(foot.props['data-stats-cache-hit'], '75.0', 'it fell back to the all-time bucket')
     assert.equal(foot.props['data-stats-cache-scope'], 'provider', 'and it says it is the provider scope')
+  } finally {
+    plugin.dispose()
+  }
+})
+test('the chart summary shows the cache hit rate where 峰值 used to be (v1.33.9)', async () => {
+  const days = dayList(30)
+  const stats = weeklyStatsFixture({ daily: days.map((day, index) => dailyEntry(day, index)) })
+  const row = stats.providers.find((entry) => entry.providerId === 'opencode-go')
+  // 800 read over a 1000-token prompt total = 80%.
+  row.last30Days = bucket({ total: 5000, cacheRead: 800, input: 200, messages: 50 })
+  const plugin = loadChartPlugin(stats)
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    assert.equal(statsViewOptionOf(tree, 'chart').props['data-active'], 'true', 'the chart is the default view')
+    assert.equal(chartSummaryOf(tree, 'peak'), undefined, 'no 峰值 item remains')
+    const cell = chartSummaryOf(tree, 'cache-hit')
+    assert.ok(cell, 'the summary carries the cache rate instead')
+    assert.match(textOf(cell), /平均缓存命中 80\.0%/)
+    assert.match(cell.props.title, /缓存命中率 = 缓存读/, 'it explains the formula on hover')
+    // The chart view no longer repeats it as a footer line.
+    assert.equal(
+      findElement(tree, (element) => element.props?.['data-stats-cache-hit'] !== undefined),
+      undefined,
+      'the footer is only for the 数据 view',
+    )
   } finally {
     plugin.dispose()
   }
@@ -4979,7 +5012,6 @@ test('the management page ships matching zh/en dictionary keys', () => {
       'statsChartEmpty',
       'statsChartEmptyHint',
       'statsChartTotal',
-      'statsChartPeak',
       'statsChartBarTitle',
       'statsChartReadout',
       'statsLast7Days',
@@ -5084,8 +5116,6 @@ test('the management page ships matching zh/en dictionary keys', () => {
     assert.match(dictionary.en.updateCheckHint, /On by default/)
     assert.equal(dictionary.zh.statsChartTotal, '合计 {value}')
     assert.equal(dictionary.en.statsChartTotal, 'Total {value}')
-    assert.match(dictionary.zh.statsChartPeak, /峰值 \{value\}（\{day\}）/)
-    assert.match(dictionary.en.statsChartPeak, /Peak \{value\} \(\{day\}\)/)
     assert.notEqual(dictionary.zh.statsChartEmpty, '')
     assert.notEqual(dictionary.en.statsChartEmpty, '')
     // v0.30.13: capacity-card local-token consumption hints.
@@ -7297,11 +7327,15 @@ test('the token section defaults to 图表 mode and 数据 still renders the car
         .height,
       '100%',
     )
-    // Summary line: 合计 + 峰值 with 3-decimal formatting.
+    // Summary line: 合计 with 3-decimal formatting (v1.33.9: no 峰值 any more).
     const total = chartSummaryOf(tree, 'total')
-    const peak = chartSummaryOf(tree, 'peak')
     assert.match(textOf(total), /合计 457\.500M/, 'the chart sums the shown window (30 * 8M..22.5M)')
-    assert.match(textOf(peak), /峰值 22\.500M（2026-10-25）/, 'the peak names the best day')
+    assert.equal(chartSummaryOf(tree, 'peak'), undefined, 'the peak summary item is gone')
+    assert.equal(
+      chartSummaryOf(tree, 'cache-hit'),
+      undefined,
+      'and no cache item appears when the fixture has no cache tokens',
+    )
 
     // Switching to 数据 renders the unchanged cards/details tables.
     statsViewOptionOf(tree, 'data').props.onClick()
@@ -7368,7 +7402,7 @@ test('provider scope chart follows the subscribed effective window', async () =>
       'provider daily totals are used',
     )
     assert.match(textOf(chartSummaryOf(tree, 'total')), /合计 190\.000M/)
-    assert.match(textOf(chartSummaryOf(tree, 'peak')), /峰值 40\.000M（2026-10-25）/)
+    assert.equal(chartSummaryOf(tree, 'peak'), undefined, 'no peak in the summary (v1.33.9)')
     assert.equal(bars.length, 5, 'the effective window (not 30 days) is charted')
   } finally {
     plugin.dispose()
@@ -7448,7 +7482,7 @@ test('all-harness scope charts the last 30 day totals', async () => {
       'the chart reads daily[].total.total, not a provider bucket',
     )
     assert.match(textOf(chartSummaryOf(tree, 'total')), /合计 1\.530B/)
-    assert.match(textOf(chartSummaryOf(tree, 'peak')), /峰值 80\.000M（2026-10-25）/)
+    assert.equal(chartSummaryOf(tree, 'peak'), undefined, 'no peak in the summary (v1.33.9)')
   } finally {
     plugin.dispose()
   }
@@ -7502,7 +7536,7 @@ test('图表 is the default and the toggle resets to it on every open/switch/man
     assert.equal(textOf(statsViewOptionOf(enTree, 'data')), 'Data')
     assert.equal(textOf(statsViewOptionOf(enTree, 'chart')), 'Chart')
     assert.match(textOf(chartSummaryOf(enTree, 'total')), /Total /)
-    assert.match(textOf(chartSummaryOf(enTree, 'peak')), /Peak /)
+    assert.equal(chartSummaryOf(enTree, 'peak'), undefined, 'the en summary drops Peak too (v1.33.9)')
 
     // Regression: switch to 数据, close and reopen the dialog → 图表 again.
     statsViewOptionOf(tree, 'data').props.onClick()
@@ -8236,7 +8270,7 @@ test('the chart summary adds today and the active window stats', async () => {
     assert.match(summaryText, /今日 11\.000M/, 'provider scope shows today tokens')
     assert.match(summaryText, /最近12天 120\.000M/, 'provider scope shows the subscribed effective window')
     assert.match(summaryText, /合计/, 'the series total stays')
-    assert.match(summaryText, /峰值/, 'the peak stays')
+    assert.doesNotMatch(summaryText, /峰值/, 'the peak is gone (v1.33.9)')
     // All-harness scope uses the fixed 30-day window.
     scopeTabOf(tree, 'all').props.onClick()
     tree = renderDialog(plugin)
@@ -8966,14 +9000,13 @@ test('chart-mode summary includes the 最近7天 item', async () => {
     const cells = findAll(summary, (element) => element.props?.['data-chart-summary'] !== undefined)
     assert.deepEqual(
       cells.map((cell) => cell.props['data-chart-summary']),
-      ['today', 'week', 'window', 'total', 'peak'],
-      'the summary reads 今日 / 最近7天 / 当前窗口 / 合计 / 峰值',
+      ['today', 'week', 'window', 'total'],
+      'the summary reads 今日 / 最近7天 / 当前窗口 / 合计 (the cache item only when there is cache data)',
     )
     assert.match(textOf(cells[0]), /今日 10\.000M/)
     assert.match(textOf(cells[1]), /最近7天 70\.000M/, 'the 7-day summary item uses the provider 7-day bucket')
     assert.match(textOf(cells[2]), /最近30天 200\.000M/)
     assert.match(textOf(cells[3]), /合计/)
-    assert.match(textOf(cells[4]), /峰值/)
     // en parity for the new summary item.
     const enT = translatorOf(plugin.dictionaries['dsh-tokenlens'].en)
     const enTree = dialogOf(plugin).component({ sessionId: 'session-1', t: enT })
@@ -9693,7 +9726,7 @@ test('clicking a day bar drills into the 24-hour chart and back restores the dai
     assert.ok(hourBackButtonOf(tree), 'a back button is offered')
     // Summary: the day total and its peak hour (existing formatters).
     assert.match(textOf(chartSummaryOf(tree, 'hour-total')), /合计 30\.000M/)
-    assert.match(textOf(chartSummaryOf(tree, 'hour-peak')), /峰值 30\.000M（14:00）/)
+    assert.equal(chartSummaryOf(tree, 'hour-peak'), undefined, 'the hourly summary keeps only the total (v1.33.9)')
     // Hover still works: the readout prefixes the drilled day with the hour.
     movePointerTo(chartPlotOf(tree), 14, 24)
     tree = renderDialog(plugin)
