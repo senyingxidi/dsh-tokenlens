@@ -2911,6 +2911,122 @@ test('the chart summary shows the cache hit rate where 峰值 used to be (v1.33.
     plugin.dispose()
   }
 })
+test('a refused probe says why instead of doing nothing (v1.34.0)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      // The Host cannot resolve an endpoint for this route.
+      stats.intelligence.fingerprint = {
+        enabled: true,
+        status: 'unknown',
+        servedModel: 'deepseek-v4.1-flash',
+        baselineModel: '',
+        modelId: 'deepseek-v4.1-flash',
+        changes: [],
+        costTokens: 0,
+        runs: 0,
+        running: false,
+        error: null,
+        blocked: 'no-base-url',
+      }
+      stats.intelligence.official = {
+        enabled: true,
+        configured: true,
+        running: false,
+        last: null,
+        recent: [],
+        servedModel: '',
+        relayModel: '',
+        identity: null,
+        error: null,
+        blocked: 'no-base-url',
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    // Both rows name the reason; before v1.34.0 they rendered nothing at all.
+    const fpBlocked = findElement(tree, (element) => element.props?.['data-intel-fp-blocked'] === 'no-base-url')
+    assert.ok(fpBlocked, 'the fingerprint row explains the refusal')
+    assert.match(textOf(fpBlocked), /无法探测/)
+    const offBlocked = findElement(tree, (element) => element.props?.['data-intel-official-blocked'] === 'no-base-url')
+    assert.ok(offBlocked, 'the official row explains the refusal')
+    assert.match(textOf(offBlocked), /没有配置 baseURL/)
+  } finally {
+    plugin.dispose()
+  }
+})
+
+test('a click on a refused run surfaces the reason, not silence (v1.34.0)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'fingerprintRun') return { ok: true, ran: false, reason: 'no-model' }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.fingerprint = {
+        enabled: true,
+        status: 'unknown',
+        servedModel: 'deepseek-v4.1-flash',
+        baselineModel: '',
+        modelId: 'deepseek-v4.1-flash',
+        changes: [],
+        costTokens: 0,
+        runs: 0,
+        running: false,
+        error: null,
+        blocked: '',
+      }
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    let tree = await settleDialog(plugin, 'opencode-go')
+    const before = plugin.calls.filter((call) => call.payload.action === 'fingerprintRun').length
+    const run = findElement(tree, (element) => element.props?.['data-intel-fp-run'] === 'true')
+    assert.ok(run, 'the run button renders')
+    run.props.onClick()
+    await settle()
+    tree = renderDialog(plugin)
+    assert.equal(
+      plugin.calls.filter((call) => call.payload.action === 'fingerprintRun').length,
+      before + 1,
+      'the click reaches the Host',
+    )
+    const errorLine = findElement(tree, (element) => element.props?.['data-intel-fp-error'] === 'true')
+    assert.ok(errorLine, 'the refusal line renders beside the row')
+    assert.match(textOf(errorLine), /核对失败：还没识别到当前模型/, 'the refusal is rendered instead of silence')
+  } finally {
+    plugin.dispose()
+  }
+})
+
+test('the collecting level says how many days are in (v1.34.0)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      const row = stats.intelligence.rows[0]
+      row.summary.level = 'insufficient'
+      row.summary.score = null
+      row.summary.days = 2
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    const tree = await settleDialog(plugin, 'opencode-go')
+    const level = findElement(tree, (element) => element.props?.['data-intel-level'] === 'insufficient')
+    assert.ok(level, 'the level badge renders')
+    assert.match(textOf(level), /数据不足（2\/3 天）/, 'it names the progress, not just 数据不足')
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('hostile snapshots and stats render without throwing', async () => {
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }

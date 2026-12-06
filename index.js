@@ -107,7 +107,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.33.9'
+export const PLUGIN_VERSION = '1.34.0'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -1680,6 +1680,22 @@ export function apply(ctx, rawConfig) {
   }
 
   /**
+   * Why a route cannot carry a probe, or null when it can (v1.34.0).
+   *
+   * Both the fingerprint and the official comparison refuse to run without a
+   * model and an inference endpoint. They used to refuse SILENTLY: the Host
+   * answered `{ ok: true, ran: false, reason: 'no-route' }` and the card showed
+   * nothing at all, which reads as "the button is broken". Naming the reason
+   * here lets the card say what is missing.
+   */
+  function routeBlockedReason(route) {
+    if (route === null || route === undefined || typeof route !== 'object') return 'no-route'
+    if (typeof route.baseURL !== 'string' || route.baseURL === '') return 'no-base-url'
+    if (typeof route.modelId !== 'string' || route.modelId === '') return 'no-model'
+    return null
+  }
+
+  /**
    * Collect one channel fingerprint for the conversation's current route.
    *
    * The first successful sample becomes the baseline; later samples are compared
@@ -1835,9 +1851,22 @@ export function apply(ctx, rawConfig) {
   }
 
   /** What the card sees for the official comparison. */
-  function officialStatus() {
+  function officialStatus(route = null) {
     const cfg = config.stats.intelligence.official
-    const last = officialState.last ?? (pairs.pairs.length === 0 ? null : pairs.pairs[pairs.pairs.length - 1])
+    const providerId = typeof route?.providerId === 'string' ? route.providerId : ''
+    // v1.34.0: scope the pair to the provider the dialog is showing. The newest
+    // pair on disk may belong to a DIFFERENT route, and rendering it here read as
+    // "this route was already compared" when it never was. An empty providerId
+    // keeps the old global behaviour (callers without a route).
+    // Compare CANONICAL ids: the route may report `deepseek-official` while an
+    // older pair was stored under `deepseek` (the alias), and those describe the
+    // same provider.
+    const canonicalRoute = canonicalProviderId(providerId)
+    const sameProvider = (pair) =>
+      providerId === '' || canonicalProviderId(String(pair?.providerId ?? '')) === canonicalRoute
+    const scoped = pairs.pairs.filter(sameProvider)
+    const live = officialState.last !== null && sameProvider(officialState.last) ? officialState.last : null
+    const last = live ?? (scoped.length === 0 ? null : scoped[scoped.length - 1])
     // v1.33.5: the pair now records what each endpoint REPORTED (`official.model`
     // / `relay.model`), so this is an observation instead of an echo of the
     // configured id. The configured name stays as the fallback for old records.
@@ -1851,7 +1880,7 @@ export function apply(ctx, rawConfig) {
       configured: cfg.baseURL !== '' && cfg.modelId !== '',
       running: officialState.running,
       last,
-      recent: pairs.pairs.slice(-6),
+      recent: scoped.slice(-6),
       // v1.32.4: the card must SHOW why a run failed (a silent `ok:false` left
       // the row saying "还未对照" forever, e.g. a rejected model name).
       error: officialState.lastError,
@@ -1861,6 +1890,8 @@ export function apply(ctx, rawConfig) {
       // official) — the横向 counterpart of the fingerprint's纵向 baseline check.
       relayModel: reportedRelay,
       identity,
+      // v1.34.0: '' when the relay side can be probed; otherwise why not.
+      blocked: routeBlockedReason(route),
     }
   }
 
@@ -1905,6 +1936,10 @@ export function apply(ctx, rawConfig) {
       costTokens: fingerprints.totals?.tokens ?? 0,
       runs: fingerprints.totals?.runs ?? 0,
       error: fingerprintState.lastError,
+      // v1.34.0: '' when the route can be probed; otherwise why it cannot.
+      blocked: routeBlockedReason(route),
+      // The id we ASK for, so the card can tell "renamed" from "not served".
+      requestedModel: modelId,
     }
   }
 
@@ -2078,6 +2113,10 @@ export function apply(ctx, rawConfig) {
     }
     try {
       const snapshot = aaBaseline.snapshot()
+      // v1.34.0: one resolution per payload — the fingerprint and the official
+      // row must describe the SAME route, and it is also what names the reason
+      // when that route cannot be probed.
+      const route = relayTarget(stats)
       return {
         ...stats,
         intelligence: {
@@ -2092,8 +2131,8 @@ export function apply(ctx, rawConfig) {
             baseline: { ...aaBaseline.status(), hasKey: aaBaseline.hasKey() },
             maxModels: config.stats.intelligence.maxModels,
           }),
-          fingerprint: fingerprintStatus(relayTarget(stats)),
-          official: officialStatus(),
+          fingerprint: fingerprintStatus(route),
+          official: officialStatus(route),
         },
       }
     } catch (error) {

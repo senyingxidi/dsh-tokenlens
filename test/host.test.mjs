@@ -2170,6 +2170,142 @@ test('the official row names the model each endpoint REPORTED, not the configure
   assert.equal(official.identity.anchorId, 'long-context-3k')
 })
 
+test('the health payload names why a route cannot be probed (v1.34.0)', async (t) => {
+  const dshHome = await mkdtemp(join(tmpdir(), 'tokenlens-blocked-'))
+  t.after(() => rm(dshHome, { recursive: true, force: true }))
+  const now = Date.now()
+  const dayMs = 24 * 60 * 60 * 1000
+  const events = [{ type: 'session', id: 'session-blocked', createdAt: now, isSeeded: false, delegationDepth: 0 }]
+  let seq = 1
+  for (let index = 2; index >= 0; index -= 1) {
+    const at = now - index * dayMs
+    // commandcode has no built-in inference base URL and the test profile has no
+    // configEditor entry for it, so the route is genuinely unresolvable here.
+    events.push({
+      type: 'request/header',
+      seq: seq++,
+      time: at,
+      data: { header: { config: { provider: 'commandcode', model: 'deepseek/deepseek-v4.1-flash' } } },
+    })
+    events.push({ type: 'step/start', seq: seq++, time: at + 1000, data: { turn: 1, step: 1 } })
+    events.push({
+      type: 'assistant/message',
+      seq: seq++,
+      time: at + 7000,
+      data: {
+        turn: 1,
+        step: 1,
+        stream: [{ type: 'chunk', time: at + 2000, chunk: { type: 'text', index: 0 } }],
+        usage: { inputTokens: 100, outputTokens: 500, totalTokens: 600 },
+      },
+    })
+  }
+  await writeUsageSession(dshHome, 'session-blocked', events)
+  const { captured } = harness(t, {
+    credentials: okCredentials,
+    config: {
+      pollIntervalMs: 0,
+      stats: {
+        enabled: true,
+        ttlMs: 0,
+        dshHome,
+        harnesses: { dsh: true, zcode: false, opencode: false, workbuddy: false, qoder: false },
+      },
+    },
+  })
+  stubFetch(t, () => jsonResponse(LIVE_PAYLOAD))
+
+  const result = await bridge(captured, { action: 'stats' })
+  assert.equal(result.body.ok, true)
+  const intelligence = result.body.stats.intelligence
+  assert.equal(intelligence.fingerprint.providerId, 'commandcode')
+  // Both rows carry the reason, so the card can explain a refused run instead of
+  // rendering nothing (which read as "the button is broken").
+  assert.equal(intelligence.fingerprint.blocked, 'no-base-url')
+  assert.equal(intelligence.official.blocked, 'no-base-url')
+})
+
+test('the official row only reports pairs from the route it is showing (v1.34.0)', async (t) => {
+  const dshHome = await mkdtemp(join(tmpdir(), 'tokenlens-pair-scope-'))
+  t.after(() => rm(dshHome, { recursive: true, force: true }))
+  // Newest pair belongs to commandcode; the dialog will show deepseek.
+  await writeFile(
+    join(dshHome, 'tokenlens-pairs.json'),
+    JSON.stringify({
+      version: 1,
+      pairs: [
+        {
+          version: 'official-v1',
+          at: '2026-11-20T00:00:00.000Z',
+          providerId: 'deepseek',
+          modelId: 'deepseek-flash',
+          officialProviderId: 'official',
+          officialModelId: 'deepseek-flash',
+          relay: { score: 100, items: [], latencyMs: 900, tokens: 10, model: 'deepseek-flash' },
+          official: { score: 100, items: [], latencyMs: 900, tokens: 10, model: 'deepseek-flash' },
+          comparison: { status: 'match', agreement: 100, passDelta: 0, latencyDeltaPct: 0 },
+        },
+        {
+          version: 'official-v1',
+          at: '2026-12-01T00:00:00.000Z',
+          providerId: 'commandcode',
+          modelId: 'deepseek/deepseek-v4.1-flash',
+          officialProviderId: 'official',
+          officialModelId: 'deepseek-flash',
+          relay: { score: 50, items: [], latencyMs: 900, tokens: 10, model: 'deepseek/deepseek-v4.1-flash' },
+          official: { score: 100, items: [], latencyMs: 900, tokens: 10, model: 'deepseek-flash' },
+          comparison: { status: 'suspect', agreement: 50, passDelta: -50, latencyDeltaPct: 0 },
+        },
+      ],
+    }),
+    'utf8',
+  )
+  const now = Date.now()
+  await writeUsageSession(dshHome, 'session-scope', [
+    { type: 'session', id: 'session-scope', createdAt: now, isSeeded: false, delegationDepth: 0 },
+    {
+      type: 'request/header',
+      seq: 1,
+      time: now,
+      data: { header: { config: { provider: 'deepseek-official', model: 'deepseek-flash' } } },
+    },
+    { type: 'step/start', seq: 2, time: now + 1000, data: { turn: 1, step: 1 } },
+    {
+      type: 'assistant/message',
+      seq: 3,
+      time: now + 7000,
+      data: {
+        turn: 1,
+        step: 1,
+        stream: [{ type: 'chunk', time: now + 2000, chunk: { type: 'text', index: 0 } }],
+        usage: { inputTokens: 100, outputTokens: 500, totalTokens: 600 },
+      },
+    },
+  ])
+  const { captured } = harness(t, {
+    credentials: okCredentials,
+    config: {
+      pollIntervalMs: 0,
+      stats: {
+        enabled: true,
+        ttlMs: 0,
+        dshHome,
+        harnesses: { dsh: true, zcode: false, opencode: false, workbuddy: false, qoder: false },
+      },
+    },
+  })
+  stubFetch(t, () => jsonResponse(LIVE_PAYLOAD))
+
+  const result = await bridge(captured, { action: 'stats' })
+  assert.equal(result.body.ok, true)
+  const official = result.body.stats.intelligence.official
+  // The route is deepseek (via the deepseek-official alias), so its own pair wins
+  // even though commandcode's is newer on disk.
+  assert.equal(official.last.providerId, 'deepseek')
+  assert.equal(official.last.comparison.status, 'match')
+  assert.equal(official.recent.length, 1, 'only this provider history is listed')
+})
+
 test('the agent tool also exposes providerId and stats', async (t) => {
   const { captured } = harness(t, {
     credentials: okCredentials,

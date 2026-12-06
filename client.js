@@ -275,7 +275,7 @@ window.__ModuleLoader__.load({
       intelLevelNormal: '正常',
       intelLevelWatch: '观察',
       intelLevelLow: '偏低',
-      intelLevelInsufficient: '数据不足',
+      intelLevelInsufficient: '数据不足（{days}/{need} 天）',
       intelLevelHintNormal: '健康分 ≥85：解码速度 / 首 token / 每请求输出 三个信号与自身历史基线持平。',
       intelLevelHintWatch: '健康分 70–84：至少一项信号比基线低 15–30%，可能只是当天波动，建议隔天复测。',
       intelLevelHintLow: '健康分 <70：至少一项信号比基线低 30% 以上，常见于限流、排队或通道降级。',
@@ -361,6 +361,18 @@ window.__ModuleLoader__.load({
       intelVerdictWatch: '待观察',
       intelVerdictLow: '行为偏低',
       intelVerdictUnknown: '数据不足',
+      // v1.34.0: a refused run says WHY instead of doing nothing.
+      intelRunNoRoute: '当前供应商没有可用的推理端点，无法探测',
+      intelRunNoBaseUrl: '当前供应商没有配置 baseURL，无法探测',
+      intelRunNoModel: '还没识别到当前模型，先发一条消息再用',
+      intelRunOfficialDisabled: '官方对照未启用（管理 → AI 设置）',
+      intelRunOfficialUnconfigured: '官方对照还没填官方端点与模型（管理 → AI 设置）',
+      intelRunMissingRelayKey: '中转侧缺少 API Key',
+      intelRunMissingOfficialKey: '官方侧缺少 API Key',
+      intelRunRunning: '上一次还在跑',
+      intelFpBlocked: '· 无法探测：{reason}',
+      intelFpErrorLine: '核对失败：{reason}',
+      intelOfficialBlockedLine: '无法对照：{reason}',
       intelVerdictHintNormal: '健康分在正常区间：速度 / 首 token / 每请求输出 与自身历史基线持平。',
       intelVerdictHintWatch: '至少一项落在观察区间，建议隔天复测；单项波动通常不是降智。',
       intelVerdictHintLow: '健康分偏低：先多积累几天带计时的样本，并排查限流 / 排队。',
@@ -706,7 +718,7 @@ window.__ModuleLoader__.load({
       intelLevelNormal: 'Normal',
       intelLevelWatch: 'Watch',
       intelLevelLow: 'Low',
-      intelLevelInsufficient: 'Collecting',
+      intelLevelInsufficient: 'Collecting ({days}/{need} days)',
       intelLevelHintNormal: 'Health ≥85: decode speed, first token and output per request all sit at the model\'s own baseline.',
       intelLevelHintWatch: 'Health 70-84: at least one signal is 15-30% below baseline; could be a one-day wobble, re-check tomorrow.',
       intelLevelHintLow: 'Health <70: at least one signal is over 30% below baseline — typical of rate limiting, queueing or a degraded route.',
@@ -791,6 +803,18 @@ window.__ModuleLoader__.load({
       intelVerdictWatch: 'Watch',
       intelVerdictLow: 'Low behaviour',
       intelVerdictUnknown: 'Not enough data',
+      // v1.34.0: a refused run says WHY instead of doing nothing.
+      intelRunNoRoute: 'this provider has no usable inference endpoint, so it cannot be probed',
+      intelRunNoBaseUrl: 'this provider has no baseURL configured, so it cannot be probed',
+      intelRunNoModel: 'no current model is known yet — send a message first',
+      intelRunOfficialDisabled: 'the official comparison is off (Manage → AI settings)',
+      intelRunOfficialUnconfigured: 'the official endpoint/model is not set (Manage → AI settings)',
+      intelRunMissingRelayKey: 'the relay side has no API key',
+      intelRunMissingOfficialKey: 'the official side has no API key',
+      intelRunRunning: 'the previous run is still going',
+      intelFpBlocked: '· cannot probe: {reason}',
+      intelFpErrorLine: 'Check failed: {reason}',
+      intelOfficialBlockedLine: 'Cannot compare: {reason}',
       intelVerdictHintNormal: 'The health score is in its normal range: speed, first token and output per request all sit at the model\'s own baseline.',
       intelVerdictHintWatch: 'At least one score sits in the watch band; re-measure tomorrow — a single wobble is not a downgrade.',
       intelVerdictHintLow: 'Health low: collect a few more timed samples and check for rate limiting or queueing.',
@@ -2258,6 +2282,8 @@ window.__ModuleLoader__.load({
               // v1.33.5: the relay's reported name, for the横向 comparison.
               relayModel: stringOrEmpty(pairRaw.relayModel),
               identity: identityOfComparison(pairRaw.identity),
+              // v1.34.0: '' when the relay side is probeable, otherwise why not.
+              blocked: stringOrEmpty(pairRaw.blocked),
               error: pairRaw.error === null || pairRaw.error === undefined ? null : stringOrEmpty(pairRaw.error) || 'error',
             }
       const fingerprintRaw = raw.fingerprint !== null && typeof raw.fingerprint === 'object' ? raw.fingerprint : null
@@ -2282,6 +2308,8 @@ window.__ModuleLoader__.load({
                 : [],
               costTokens: Number.isFinite(fingerprintRaw.costTokens) ? fingerprintRaw.costTokens : 0,
               runs: Number.isFinite(fingerprintRaw.runs) ? fingerprintRaw.runs : 0,
+              // v1.34.0: '' when the route is probeable, otherwise why it is not.
+              blocked: stringOrEmpty(fingerprintRaw.blocked),
               running: fingerprintRaw.running === true,
               error: fingerprintRaw.error === null || fingerprintRaw.error === undefined ? null : stringOrEmpty(fingerprintRaw.error) || 'error',
             }
@@ -3233,7 +3261,14 @@ window.__ModuleLoader__.load({
       try {
         const data = await call({ action: 'fingerprintRun' })
         if (data === null || typeof data !== 'object' || data.ok !== true) {
-          store.set({ fingerprintError: normalizeError(data?.error) })
+          store.set({ fingerprintError: normalizeError(data?.error ?? data?.reason) })
+          return
+        }
+        // v1.34.0: "ok" with `ran: false` means the Host REFUSED (no route, no
+        // endpoint, no model). It used to fall through to a stats refresh and
+        // show nothing, which is exactly why the button felt dead.
+        if (data.ran !== true) {
+          store.set({ fingerprintError: runReasonError(data.reason) })
           return
         }
         void requestStats({ fresh: true })
@@ -3257,7 +3292,12 @@ window.__ModuleLoader__.load({
           // v1.33.1: a comparison can succeed upstream yet answer `ok:false` with a
           // recorded pair (e.g. it was saved, then a post-step failed) — keep the
           // numbers visible and only report a real failure here.
-          store.set({ officialError: normalizeError(data?.error) })
+          // v1.34.0: the Host refuses with `{ ok:false, reason }` and NO `error`
+          // object, so reading only `error` left the row silent. Take either.
+          store.set({ officialError: normalizeError(data?.error ?? data?.reason) })
+          // The status payload carries the same reason, so a refresh turns the
+          // transient refusal into a lasting explanation on the row.
+          void requestStats({ fresh: true })
           return
         }
         // A refresh failure must never mark a SUCCESSFUL comparison as failed:
@@ -9882,6 +9922,44 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
       return null
     }
 
+    /**
+     * Host run-refusal codes → i18n keys (v1.34.0).
+     *
+     * The Host answers `{ ok: false, reason: 'no-relay-target' }` (official) or
+     * `{ ok: true, ran: false, reason: 'no-route' }` (fingerprint) without an
+     * `error` object. Reading only `error` made both buttons look dead, so every
+     * known reason now renders as a sentence.
+     */
+    const INTEL_RUN_REASON_KEYS = {
+      'no-route': 'intelRunNoRoute',
+      'no-base-url': 'intelRunNoBaseUrl',
+      'no-model': 'intelRunNoModel',
+      'no-relay-target': 'intelRunNoRoute',
+      'official-disabled': 'intelRunOfficialDisabled',
+      'official-unconfigured': 'intelRunOfficialUnconfigured',
+      'missing-relay-key': 'intelRunMissingRelayKey',
+      'missing-official-key': 'intelRunMissingOfficialKey',
+      running: 'intelRunRunning',
+    }
+
+    /** A Host refusal code as a wire-shaped error the card can render. */
+    function runReasonError(reason) {
+      if (typeof reason !== 'string' || reason === '') return null
+      return { code: reason, message: reason, retryable: false }
+    }
+
+    /** One reason code (or a wire error) as a readable sentence. */
+    function intelRunReasonText(reason, t) {
+      const code = typeof reason === 'string' ? reason : String(reason?.code ?? '')
+      const key = INTEL_RUN_REASON_KEYS[code]
+      if (key !== undefined) return t(key)
+      if (typeof reason === 'string' && reason !== '') return reason
+      return String(reason?.message ?? '')
+    }
+
+    /** Scored days required before the headline stops saying "collecting". */
+    const INTEL_MIN_DAYS = 3
+
     /** Level → i18n key (v1.8.0). */
     const INTEL_LEVEL_KEYS = {
       normal: 'intelLevelNormal',
@@ -10107,7 +10185,11 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
                         : 'intelLevelHintInsufficient',
                 ),
               },
-              t(INTEL_LEVEL_KEYS[summary.level]),
+              // v1.34.0: "数据不足" alone was a dead end — say how many days are
+              // collected and how many are needed, so the wait is legible.
+              summary.level === 'insufficient'
+                ? t('intelLevelInsufficient', { days: summary.days ?? 0, need: INTEL_MIN_DAYS })
+                : t(INTEL_LEVEL_KEYS[summary.level]),
             ),
             // v1.16.1: the health delta uses the probe's pill style and carries
             // the sample count as its tooltip instead of a separate label.
@@ -10752,8 +10834,13 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
         official.error === null || official.error === undefined
           ? state.officialError === null || state.officialError === undefined
             ? ''
-            : String(state.officialError.message ?? state.officialError.code ?? '')
-          : String(official.error)
+            : intelRunReasonText(state.officialError, t)
+          : intelRunReasonText(official.error, t)
+      // v1.34.0: when the ROUTE itself cannot be probed (no endpoint / model), say
+      // so persistently. The Host refuses with a bare reason and no error object,
+      // which used to leave this row looking broken.
+      const blockedText =
+        failure !== '' || official.running === true ? '' : intelRunReasonText(official.blocked, t)
       const chips = []
       // v1.33.1: both scores are shown next to the deltas. "通过率 0%" alone cannot
       // be read — it is the DELTA. The absolute numbers are what tell a healthy
@@ -10904,6 +10991,17 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
               },
               t('intelOfficialErrorLine', { error: failure }),
             ),
+        blockedText === ''
+          ? null
+          : h(
+              'div',
+              {
+                key: 'official-blocked',
+                className: 'dsh-tokenlens-intel-official-error is-blocked',
+                'data-intel-official-blocked': official.blocked,
+              },
+              t('intelOfficialBlockedLine', { reason: blockedText }),
+            ),
       )
     }
 
@@ -10951,6 +11049,18 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
         ),
         fingerprint.costTokens > 0
           ? h('span', { key: 'cost', className: 'dsh-tokenlens-intel-fp-meta' }, t('intelFpCost', { n: fingerprint.costTokens }))
+          : null,
+        fingerprint.blocked !== '' && busy !== true
+          ? h(
+              'span',
+              {
+                key: 'blocked',
+                className: 'dsh-tokenlens-intel-fp-meta is-blocked',
+                'data-intel-fp-blocked': fingerprint.blocked,
+                title: intelRunReasonText(fingerprint.blocked, t),
+              },
+              t('intelFpBlocked', { reason: intelRunReasonText(fingerprint.blocked, t) }),
+            )
           : null,
         h(
           'button',
@@ -11005,8 +11115,32 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
               }),
             )
           : null
-      if (changeDetail === null) return row
-      return h('div', { key: 'fp-wrap', className: 'dsh-tokenlens-intel-fp-wrap' }, row, changeDetail)
+      // v1.34.0: a refused run must say WHY. The Host answers the click with a bare
+      // reason, so without this line the button looked dead.
+      const runErrorText =
+        state.fingerprintError === null || state.fingerprintError === undefined
+          ? intelRunReasonText(fingerprint.error, t)
+          : intelRunReasonText(state.fingerprintError, t)
+      const runError =
+        runErrorText === ''
+          ? null
+          : h(
+              'div',
+              {
+                key: 'fp-error',
+                className: 'dsh-tokenlens-intel-fp-detail is-error',
+                'data-intel-fp-error': 'true',
+              },
+              t('intelFpErrorLine', { reason: runErrorText }),
+            )
+      if (changeDetail === null && runError === null) return row
+      return h(
+        'div',
+        { key: 'fp-wrap', className: 'dsh-tokenlens-intel-fp-wrap' },
+        row,
+        changeDetail,
+        runError,
+      )
     }
 
     /** The health row currently charted (provider-scoped when possible). */
