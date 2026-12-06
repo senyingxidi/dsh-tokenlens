@@ -2223,6 +2223,15 @@ test('the health payload names why a route cannot be probed (v1.34.0)', async (t
   // rendering nothing (which read as "the button is broken").
   assert.equal(intelligence.fingerprint.blocked, 'no-base-url')
   assert.equal(intelligence.official.blocked, 'no-base-url')
+
+  // v1.34.1: a CLICK reports the same precise reason, not a generic "no-route" —
+  // "no endpoint" and "no model yet" need different fixes.
+  const fp = await bridge(captured, { action: 'fingerprintRun' })
+  assert.equal(fp.body.ran, false, 'the run is refused')
+  assert.equal(fp.body.reason, 'no-base-url', 'the refusal names the missing endpoint')
+  const official = await bridge(captured, { action: 'officialRun' })
+  assert.equal(official.body.ok, false)
+  assert.equal(official.body.reason, 'no-base-url')
 })
 
 test('the official row only reports pairs from the route it is showing (v1.34.0)', async (t) => {

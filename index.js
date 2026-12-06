@@ -107,7 +107,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.34.0'
+export const PLUGIN_VERSION = '1.34.1'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -1750,7 +1750,10 @@ export function apply(ctx, rawConfig) {
   async function runOfficialPair(stats) {
     if (officialState.running) return { ok: false, reason: 'running' }
     const plan = relayTarget(stats)
-    if (plan.modelId === '' || plan.baseURL === '') return { ok: false, reason: 'no-relay-target' }
+    // v1.34.1: name the missing piece (endpoint vs model) instead of a generic
+    // "no relay target", so the card can tell the user what to fix.
+    const blocked = routeBlockedReason(plan)
+    if (blocked !== null) return { ok: false, reason: blocked }
     const cfg = config.stats.intelligence.official
     if (cfg.enabled !== true) return { ok: false, reason: 'official-disabled' }
     if (cfg.baseURL === '' || cfg.modelId === '') return { ok: false, reason: 'official-unconfigured' }
@@ -2577,8 +2580,9 @@ export function apply(ctx, rawConfig) {
         }
         const current = await statsService.get({})
         const route = relayTarget(current)
-        if (route.modelId === '' || route.baseURL === '') {
-          return json({ ok: true, ran: false, reason: 'no-route', fingerprint: fingerprintStatus(route) })
+        const blocked = routeBlockedReason(route)
+        if (blocked !== null) {
+          return json({ ok: true, ran: false, reason: blocked, fingerprint: fingerprintStatus(route) })
         }
         const outcome = await observeFingerprint(route)
         return json({ ok: true, ran: outcome !== null, reason: outcome === null ? fingerprintState.lastError : null, fingerprint: fingerprintStatus(route) })
