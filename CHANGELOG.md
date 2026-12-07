@@ -4,6 +4,21 @@
 
 **版本记录约定**：同一发布日只保留一个章节，标题取当日**最后一个**已发布版本号；当日多次发布的改动合并到该章节，并在标题下注明当日实际发布过的版本号（npm 上仍可安装这些独立版本）。若当日已有发布，后续小改动不再单独增加版本号，而是并入下一篇日志。这样日志按天规整、不出现同日多个小版本。
 
+## 1.34.2 — 2026-12-07
+
+- **修复 OpenCode Go 上「对照失败：probe-http-400」**：真正原因是 OpenCode Go 要求每个请求带 `x-opencode-session` 头做路由亲和，缺了就回
+  `400 {"type":"MissingSessionID","message":"Request is missing x-opencode-session and cannot be routed efficiently…"}`。
+  DSH 自己在每次会话调用里都会加这个头，而我们的探测请求是独立构造的，所以没带 → 400。
+  - 新增 `lib/opencode-session.mjs`：按 host 判断是否 OpenCode 端点（`*.opencode.ai`），是则附加该头；每轮探测共用一个 id，便于上游把同批样本路由到一起。
+  - `lib/canary.mjs`（官方对照）与 `lib/fingerprint.mjs`（通道校验）都已接入。
+  - 非 OpenCode 端点行为不变（不加任何多余头）。
+
+  实测：同一请求加上该头后由 400 变 200（`deepseek-v4.1-flash` 正常返回）。
+
+### 测试
+
+- 489 → **494**（新增 `test/opencode-session.test.mjs` 5 条）：端点识别（含 `notopencode.ai.example` 反例）、头只在 OpenCode 上出现且空 id 也有效、指纹三次探测都带头且同一轮同一 id、其他供应商不带头、官方双跑带头。
+
 ## 1.34.1 — 2026-12-06
 
 - **「对照/核对」被拒绝时，原因精确到缺哪一项**：原来两个动作都回一个笼统的 `no-route` / `no-relay-target`，界面上只能显示「当前供应商没有可用的推理端点」——但如果实际是「还没识别到当前模型」，这条提示就会把人带到错误方向。
