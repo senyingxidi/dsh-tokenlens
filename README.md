@@ -81,7 +81,7 @@
 ### 前置条件
 
 - **DSH Desktop**：插件在 DSH 内运行；DSH Desktop 自带 Node.js 24 运行时，无需另外安装 Node。
-- **DSH 0.2.1-rc.3 或更新的 0.2.x**（插件声明 `engines.dsh: ">=0.2.1-rc.3 <0.3.0-0"`）。
+- **DSH 0.2.1-rc.3 或更新的 0.2.x / 0.3.x**（插件声明 `engines.dsh: ">=0.2.1-rc.3 <0.4.0-0"`；已在 DSH 0.3.0-rc.1 上验证）。
 - 一个可用的 DSH profile（下文的 `<profile>`，常见为 `desktop`）。
 - `$DSH_HOME` 默认为 `~/.dsh`（Windows 下即 `%USERPROFILE%\.dsh`）。
 
@@ -483,7 +483,7 @@ Host 半注册 `tokenlens_usage`，参数 `action`（默认 `snapshot`）与可�
 
 ## 验证
 
-- `node --test`：**494 个自动化用例**，覆盖 Host 数据层、供应商适配器（含小米 MiMo 控制台 Cookie 适配器、Command Code 月度额度反推）、统计折叠、各 harness 读取、Design Plan 周期账本与额度计价、TPS 速度序列、模型健康评分与 AA 基线匹配、窗口锚点切片、工作区自动识别、插件集成与浏览器端渲染 / 交互。
+- `node --test`：**499 个自动化用例**，覆盖 Host 数据层、供应商适配器（含小米 MiMo 控制台 Cookie 适配器、Command Code 月度额度反推）、统计折叠、各 harness 读取、Design Plan 周期账本与额度计价、TPS 速度序列、模型健康评分与 AA 基线匹配、窗口锚点切片、工作区自动识别、插件集成与浏览器端渲染 / 交互。
 - 在真实环境中验证过 **5 个 harness** 的数据源；本机统计与独立的 SQLite 查询、独立的日志解析逐项对账（差额为 0），跨 harness 合并与供应商映射算术自洽。
 - 供应商接口按各官方文档与参考客户端行为验证；未配置凭据时 chip 静默隐藏，接口异常时按可重试错误降级。
 
@@ -494,7 +494,7 @@ Host 半注册 `tokenlens_usage`，参数 `action`（默认 `snapshot`）与可�
 ```powershell
 git clone https://github.com/senyingxidi/dsh-tokenlens.git
 cd dsh-tokenlens
-node --test        # 494 个用例
+node --test        # 499 个用例
 ```
 
 本地联调安装方式见[方式 C](#方式-c本地开发从源码-link)。

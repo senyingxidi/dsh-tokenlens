@@ -56,7 +56,7 @@ Everything is computed locally: zero runtime dependencies, no external database,
 
 ## Install
 
-Prerequisites: DSH Desktop 0.2.1-rc.3 or newer 0.2.x (the plugin declares `engines.dsh: ">=0.2.1-rc.3 <0.3.0-0"`, and DSH bundles Node.js 24), an existing DSH profile, and `$DSH_HOME` (default `~/.dsh`).
+Prerequisites: DSH Desktop 0.2.1-rc.3 or newer (0.2.x or 0.3.x; the plugin declares `engines.dsh: ">=0.2.1-rc.3 <0.4.0-0"` and is verified on DSH 0.3.0-rc.1, and DSH bundles Node.js 24), an existing DSH profile, and `$DSH_HOME` (default `~/.dsh`).
 
 **Option A — from npm (recommended).** `dsh-tokenlens` is published on [npm](https://www.npmjs.com/package/dsh-tokenlens); the DSH install-source picker also offers a mainland-China mirror.
 
@@ -158,7 +158,7 @@ The canary probe was removed entirely in v1.32.0: there is no probe setting, sch
 
 ## Development
 
-Node.js ≥ 24, zero runtime dependencies: `node --test` runs the 494 tests.
+Node.js ≥ 24, zero runtime dependencies: `node --test` runs the 499 tests.
 
 Release: `node scripts/bump-version.mjs <version> "<note>"` updates `package.json`, `PLUGIN_VERSION` and `CHANGELOG.md`; see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 

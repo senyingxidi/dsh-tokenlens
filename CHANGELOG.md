@@ -4,6 +4,25 @@
 
 **版本记录约定**：同一发布日只保留一个章节，标题取当日**最后一个**已发布版本号；当日多次发布的改动合并到该章节，并在标题下注明当日实际发布过的版本号（npm 上仍可安装这些独立版本）。若当日已有发布，后续小改动不再单独增加版本号，而是并入下一篇日志。这样日志按天规整、不出现同日多个小版本。
 
+## 1.34.3 — 2026-12-13
+
+**兼容 DSH 0.3.x**（当前运行版本 0.3.0-rc.1）。
+
+- **原因**：DSH 升级到 0.3.0-rc.1 后，插件被整包拒绝——`engines.dsh: ">=0.2.1-rc.3 <0.3.0-0"` 的上界把 0.3 挡在外面，`plugin_manager` 报 `incompatible-version` 且 `rows` 为空（等于一行都没加载）。
+- **没有接口破坏**：对照 0.2.2-rc.5 → 0.3.0-rc.1 的升级指南逐条核对，插件用到的每个面都还在——
+  - `ctx.tools.register(tool)`（0.3 仍保留单参 `register(tool: ToolDefinition)`）
+  - `ctx.get('llm').listProviders()/listModels()`
+  - `ctx.get('credentials').resolve(ref)`
+  - `ctx.get('configEditor').configuration()`
+  - `ctx.get('deepseekAccount').getBalance(client)`
+  - 客户端：`ctx.slots` / `ctx.locale` / `ctx.effect` / `window.__ModuleLoader__` 契约未变；插件没有用 React 19 移除的任何 API（`ReactDOM.render`、`findDOMNode`、`defaultProps`、字符串 ref 等），也没有依赖 slot 的 DOM 直接子元素选择器（v0.2.3-alpha.2 的 `list-item-roots` 变更因此不影响）。
+- **修法**：`engines.dsh` 上界放宽到 `<0.4.0-0`，同时保留下界——0.2.x 用户不受影响。已用 `plugin_manager set_bundle` + `list_bundles` 复核：`incompatible-version` 消失，`rows` 重新出现。
+- 顺手删除 `cordis.patch.yml` 里残留的 `probe:` 配置块（探针功能 v1.32.0 已移除，文档却还在描述它）。
+
+### 测试
+
+- 494 → **499**（新增 `test/manifest.test.mjs`）：逐条锁定版本范围（0.3.0-rc.1 / 0.3.0 / 0.3.4 必须接受，0.2.1-rc.3 / 0.2.2-rc.5 仍接受，0.2.1-rc.2 与 0.4.0-0 仍拒绝）、`PLUGIN_VERSION` 与 `package.json` 同步、bundle manifest 的关键字段与 npm 打包文件清单。
+
 ## 1.34.2 — 2026-12-07
 
 - **修复 OpenCode Go 上「对照失败：probe-http-400」**：真正原因是 OpenCode Go 要求每个请求带 `x-opencode-session` 头做路由亲和，缺了就回

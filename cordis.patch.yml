@@ -98,42 +98,6 @@
             apiKeyRef: 'AA_API_KEY'
             # How many models the card may list (1-8).
             maxModels: 4
-            # v1.9.0: the canary probe. OFF by default: it spends YOUR tokens
-            # (about 15k-20k per run) on the route below. Opt in explicitly.
-            # Since v1.11.0 the management page (用量弹窗 -> 管理 -> 插件设置 ->
-            # 模型能力监测) writes these values to dsh-tokenlens/intelligence.json,
-            # which overrides the fields below.
-            probe:
-              enabled: false
-              # follow (default) probes whatever model the conversation uses,
-              # reusing that route's endpoint and key from DSH model settings;
-              # fixed pins providerId/modelId below.
-              mode: 'follow'
-              # Only used by mode: 'fixed' (or before the browser reports a route).
-              # Empty = the busiest local model and its provider.
-              providerId: ''
-              modelId: ''
-              # Empty = the known inference host for that provider. Only
-              # deepseek / openrouter / moonshot / siliconflow / stepfun are
-              # built in; any other provider needs an explicit baseURL.
-              baseURL: ''
-              # Empty = reuse that provider's own credential reference.
-              apiKey: ''
-              apiKeyRef: ''
-              # v1.17.0: the headline health score is the latest scored day (the
-              # chart readout shows the same number); delta compares it to the
-              # mean of the earlier days.
-              intervalHours: 24
-              # v1.16.1: first check hour. With this set (0-23, LOCAL), slots are
-              # H, H+interval, H+2*interval… (4h + 10 = 10/14/18/22). -1 counts
-              # the interval from the last successful run instead.
-              atHour: -1
-              maxRunsPerDay: 1
-              # Replies per self-consistency item (2-3).
-              samples: 3
-              timeoutMs: 90000
-              # Hard stop for one run, in tokens.
-              budgetTokens: 120000
         # Per-provider overrides merged over the built-in defaults.
         providers:
           opencode-go:
