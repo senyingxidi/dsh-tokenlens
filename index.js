@@ -91,6 +91,8 @@ export const ACTIONS = [
   // v1.9.0: manual "measure now" for the canary probe.
   // v1.11.0: the management page's AI-settings save (AA key + official target).
   'intelligenceUpdate',
+  // v1.34.4: manual "refresh now" for the public AA baseline.
+  'baselineRefresh',
   // v1.33.0: the DeepSeek account balance for the sidebar foot. Its own action
   // because it must NOT touch the provider the dialog is showing (a `snapshot`
   // would rewrite the remembered provider and hijack the chip).
@@ -107,7 +109,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.34.3'
+export const PLUGIN_VERSION = '1.34.4'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -2550,6 +2552,27 @@ export function apply(ctx, rawConfig) {
         if (aaBaseline.hasKey()) void aaBaseline.refreshIfStale()
         warn('intelligence settings updated from the management page')
         return json(await providersPayload())
+      }
+      if (action === 'baselineRefresh') {
+        // v1.34.4: manual "refresh now" for the public AA baseline. The automatic
+        // refresh only fires once per 24 h (AA's free tier is 100 requests/24 h),
+        // so this is how a user pulls a newer index immediately.
+        if (!aaBaseline.hasKey()) {
+          return json({
+            ok: false,
+            error: { code: 'missing-key', message: 'public baseline needs an AA API key', retryable: false },
+            baseline: { ...aaBaseline.status(), hasKey: false },
+          })
+        }
+        await aaBaseline.refreshIfStale(true)
+        const status = aaBaseline.status()
+        return json({
+          ok: status.error === null,
+          ...(status.error === null
+            ? {}
+            : { error: { code: 'aa-refresh-failed', message: status.error, retryable: true } }),
+          baseline: { ...status, hasKey: true },
+        })
       }
       if (action === 'accountBalance') {
         // v1.33.0: the sidebar-foot balance. Deliberately NOT `snapshot`: that

@@ -285,6 +285,11 @@ window.__ModuleLoader__.load({
       intelDeltaSame: '健康 持平',
       intelDeltaNone: '健康 —',
       intelBaselineTooltip: 'Artificial Analysis 综合分（只描述模型本身，不描述你的通道）',
+      intelBaselineTooltipAt: 'Artificial Analysis 综合分（只描述模型本身，不描述你的通道）· 更新于 {time} · 每 24 小时自动刷新',
+      intelBaselineRefresh: '刷新',
+      intelBaselineRefreshing: '刷新中…',
+      intelBaselineRefreshHint: '立即重新拉取公开基线（免费档 100 次/24 小时；平时每 24 小时自动刷新一次）',
+      intelBaselineRefreshFailed: '公开基线刷新失败：{error}',
       intelModels: '模型',
       // v1.9.0: the canary probe row.
       intelOfficialTitle: '官方对照',
@@ -728,6 +733,11 @@ window.__ModuleLoader__.load({
       intelDeltaSame: 'health flat',
       intelDeltaNone: 'health —',
       intelBaselineTooltip: 'Artificial Analysis composite score (describes the model, not your route)',
+      intelBaselineTooltipAt: 'Artificial Analysis composite score (describes the model, not your route) · updated {time} · auto-refreshes every 24 h',
+      intelBaselineRefresh: 'Refresh',
+      intelBaselineRefreshing: 'Refreshing…',
+      intelBaselineRefreshHint: 'Pull the public baseline now (free tier: 100 requests/24 h; otherwise it auto-refreshes every 24 h)',
+      intelBaselineRefreshFailed: 'Public baseline refresh failed: {error}',
       intelModels: 'Models',
       intelOfficialTitle: 'Official comparison',
       intelOfficialRun: 'Compare now',
@@ -2840,6 +2850,9 @@ window.__ModuleLoader__.load({
         // v1.31.2: the official dual-run is on demand only (it spends tokens).
         officialInFlight: false,
         officialError: null,
+        // v1.34.4: manual "refresh now" for the public AA baseline.
+        baselineRefreshing: false,
+        baselineError: null,
         // v1.2.0 chart drill-down: the clicked day whose 0..23 hour histogram
         // is charted instead of the daily trend, or null (daily trend).
         chartDay: null,
@@ -3312,6 +3325,33 @@ window.__ModuleLoader__.load({
       } finally {
         store.set({ officialInFlight: false })
       }
+    }
+
+    /**
+     * Force one refresh of the public AA baseline (v1.34.4).
+     *
+     * The automatic refresh only fires when the cache is older than 24 h (AA's
+     * free tier allows 100 requests per 24 h), so a model-index change published
+     * sooner would otherwise sit unseen. Never throws.
+     */
+    async function requestBaselineRefresh() {
+      if (store.get().baselineRefreshing === true) return { kind: 'busy' }
+      store.set({ baselineRefreshing: true, baselineError: null })
+      let data
+      try {
+        data = await call({ action: 'baselineRefresh' })
+      } catch (error) {
+        store.set({ baselineRefreshing: false, baselineError: transportError(error) })
+        return { kind: 'transport' }
+      }
+      if (data !== null && typeof data === 'object' && data.ok === true) {
+        store.set({ baselineRefreshing: false })
+        // Re-read the statistics so the fresh AA scores land in the card.
+        await requestStats({ fresh: true })
+        return { kind: 'ok' }
+      }
+      store.set({ baselineRefreshing: false, baselineError: normalizeError(data?.error ?? data?.reason) })
+      return { kind: 'envelope' }
     }
 
     // ---------------------------------------------------------------------
@@ -4543,6 +4583,10 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
 .dsh-tokenlens-chart-layout-row>.dsh-tokenlens-section[data-intel-level]{flex:1 1 100%;min-width:0}
 .dsh-tokenlens-intel-baseline{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:1.4;white-space:normal;overflow-wrap:anywhere;text-align:right;min-width:0}
 .dsh-tokenlens-intel-baseline[data-intel-baseline=none]{opacity:.8}
+/* v1.34.4: the baseline line gains a refresh control and an error line. */
+.dsh-tokenlens-intel-baseline-wrap{display:inline-flex;align-items:baseline;gap:6px;min-width:0;flex-wrap:wrap;justify-content:flex-end}
+.dsh-tokenlens-intel-baseline-refresh{flex:0 0 auto}
+.dsh-tokenlens-intel-baseline-error{color:#d05545;font-size:11px;line-height:1.4;overflow-wrap:anywhere}
 .dsh-tokenlens-intel-summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;min-width:0}
 .dsh-tokenlens-intel-score{display:inline-flex;align-items:baseline;gap:1px;color:var(--dsw-alias-label-primary,currentColor);font-variant-numeric:tabular-nums}
 .dsh-tokenlens-intel-score-value{font-size:22px;font-weight:600;line-height:1.1}
@@ -9210,6 +9254,25 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
             },
             t('intelSettingsAaGet'),
           ),
+          intel.aaConfigured === true
+            ? h(
+                'button',
+                {
+                  key: 'refresh',
+                  type: 'button',
+                  className: 'dsh-tokenlens-link-button',
+                  'data-intel-aa-refresh': 'true',
+                  disabled: busy || store.get().baselineRefreshing === true,
+                  title: t('intelBaselineRefreshHint'),
+                  onClick: () => {
+                    // The card shows the refreshed status; re-read the settings so
+                    // this page reports the new baseline version/time too.
+                    void requestBaselineRefresh().then(() => requestProviders())
+                  },
+                },
+                t('intelBaselineRefresh'),
+              )
+            : null,
         ),
         h('div', { key: 'hint', className: 'dsh-tokenlens-intel-hint' }, t('intelSettingsAaHint')),
         h(
@@ -9968,33 +10031,89 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
       insufficient: 'intelLevelInsufficient',
     }
 
-    /** The public-baseline line in the health header (v1.8.0). */
-    function buildIntelBaselineBadge(intelligence, t) {
+    /**
+     * The public-baseline line in the health header (v1.8.0).
+     *
+     * v1.34.4: a `刷新` control next to it, the last-refresh time in the
+     * tooltip, and an explicit failure line. The automatic refresh only fires
+     * once per 24 h (AA free tier: 100 requests/24 h); this is the manual path.
+     */
+    function buildIntelBaselineBadge(intelligence, t, state = null) {
       const baseline = intelligence.baseline
-      if (baseline.available !== true) {
-        return h(
-          'span',
-          {
-            key: 'baseline',
-            className: 'dsh-tokenlens-intel-baseline',
-            'data-intel-baseline': baseline.hasKey === true ? 'unavailable' : 'none',
-          },
-          t(baseline.hasKey === true ? 'intelAttributionError' : 'intelAttributionNone'),
-        )
-      }
-      const version = baseline.indexVersion !== '' ? baseline.indexVersion : 'AA'
-      return h(
+      const refreshing = state !== null && state.baselineRefreshing === true
+      const fetchedAt = typeof baseline.fetchedAt === 'string' && baseline.fetchedAt !== '' ? baseline.fetchedAt : null
+      const timeText = fetchedAt === null ? '' : formatClock(fetchedAt)
+      const body =
+        baseline.available !== true
+          ? t(baseline.hasKey === true ? 'intelAttributionError' : 'intelAttributionNone')
+          : (() => {
+              const version = baseline.indexVersion !== '' ? baseline.indexVersion : 'AA'
+              return t(baseline.stale === true ? 'intelAttributionStale' : 'intelAttribution', {
+                source: intelligence.attribution,
+                version,
+              })
+            })()
+      // The tooltip carries the freshness so "did it refresh?" is answerable.
+      const tip =
+        baseline.available !== true
+          ? t('intelBaselineTooltip')
+          : timeText === ''
+            ? t('intelBaselineTooltip')
+            : t('intelBaselineTooltipAt', { time: timeText })
+      const errorText =
+        state !== null && state.baselineError !== null && state.baselineError !== undefined
+          ? String(state.baselineError.message ?? state.baselineError.code ?? '')
+          : baseline.available === true && baseline.error !== null && baseline.error !== undefined && baseline.error !== ''
+            ? String(baseline.error)
+            : ''
+      const badge = h(
         'span',
         {
           key: 'baseline',
           className: 'dsh-tokenlens-intel-baseline',
-          'data-intel-baseline': baseline.stale === true ? 'stale' : 'fresh',
-          title: t('intelBaselineTooltip'),
+          'data-intel-baseline':
+            baseline.available !== true ? (baseline.hasKey === true ? 'unavailable' : 'none') : baseline.stale === true ? 'stale' : 'fresh',
+          title: tip,
         },
-        t(baseline.stale === true ? 'intelAttributionStale' : 'intelAttribution', {
-          source: intelligence.attribution,
-          version,
-        }),
+        body,
+      )
+      const refresh =
+        baseline.hasKey !== true
+          ? null
+          : h(
+              'button',
+              {
+                key: 'refresh',
+                type: 'button',
+                className: 'dsh-tokenlens-link-button dsh-tokenlens-intel-baseline-refresh',
+                'data-intel-baseline-refresh': refreshing ? 'busy' : 'idle',
+                disabled: refreshing,
+                title: t('intelBaselineRefreshHint'),
+                onClick: () => {
+                  void requestBaselineRefresh()
+                },
+              },
+              refreshing ? t('intelBaselineRefreshing') : t('intelBaselineRefresh'),
+            )
+      const errorLine =
+        errorText === ''
+          ? null
+          : h(
+              'span',
+              {
+                key: 'error',
+                className: 'dsh-tokenlens-intel-baseline-error',
+                'data-intel-baseline-error': 'true',
+                title: t('intelBaselineRefreshHint'),
+              },
+              t('intelBaselineRefreshFailed', { error: errorText }),
+            )
+      return h(
+        'span',
+        { key: 'baseline-wrap', className: 'dsh-tokenlens-intel-baseline-wrap' },
+        badge,
+        refresh,
+        errorLine,
       )
     }
 
@@ -11196,7 +11315,7 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
             '?',
           ),
         ),
-        buildIntelBaselineBadge(intelligence, t),
+        buildIntelBaselineBadge(intelligence, t, state),
       )
       if (rows.length === 0) {
         return h(

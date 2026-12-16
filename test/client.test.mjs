@@ -3027,6 +3027,72 @@ test('the collecting level says how many days are in (v1.34.0)', async () => {
   }
 })
 
+test('the public baseline has a manual refresh that re-reads stats (v1.34.4)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'baselineRefresh') {
+      return { ok: true, baseline: { available: true, hasKey: true, source: 'Artificial Analysis', indexVersion: 'AA', fetchedAt: '2026-12-16T00:00:00.000Z', ageMs: 0, stale: false, error: null } }
+    }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.baseline.hasKey = true
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    let tree = await settleDialog(plugin, 'opencode-go')
+    const before = plugin.calls.length
+    const button = findElement(tree, (element) => element.props?.['data-intel-baseline-refresh'] !== undefined)
+    assert.ok(button, 'the baseline line offers a refresh control')
+    assert.equal(button.props['data-intel-baseline-refresh'], 'idle')
+    button.props.onClick()
+    await settle()
+    tree = renderDialog(plugin)
+    const after = plugin.calls.slice(before)
+    assert.ok(
+      after.some((call) => call.payload.action === 'baselineRefresh'),
+      'clicking waits for one baselineRefresh action',
+    )
+    assert.ok(
+      after.some((call) => call.payload.action === 'stats' && call.payload.fresh === true),
+      'the fresh baseline is pulled back in with a stats re-read',
+    )
+    // The tooltip now reports when the baseline was last refreshed.
+    const badge = findElement(tree, (element) => element.props?.['data-intel-baseline'] !== undefined)
+    assert.match(badge.props.title, /更新于/, 'the tooltip states the last refresh time')
+  } finally {
+    plugin.dispose()
+  }
+})
+
+test('a baseline refresh failure is shown, not swallowed (v1.34.4)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'baselineRefresh') {
+      return { ok: false, error: { code: 'aa-refresh-failed', message: 'aa-429', retryable: true } }
+    }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.baseline.hasKey = true
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    let tree = await settleDialog(plugin, 'opencode-go')
+    const button = findElement(tree, (element) => element.props?.['data-intel-baseline-refresh'] !== undefined)
+    button.props.onClick()
+    await settle()
+    tree = renderDialog(plugin)
+    const error = findElement(tree, (element) => element.props?.['data-intel-baseline-error'] === 'true')
+    assert.ok(error, 'the failure renders next to the baseline')
+    assert.match(textOf(error), /公开基线刷新失败：aa-429/)
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('hostile snapshots and stats render without throwing', async () => {
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }

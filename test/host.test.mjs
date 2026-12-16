@@ -1468,6 +1468,7 @@ test('unknown actions are refused with the legal list', async (t) => {
     'customProviderDelete',
     'updateCheck',
     'intelligenceUpdate',
+    'baselineRefresh',
     'accountBalance',
   ])
 })
@@ -2313,6 +2314,60 @@ test('the official row only reports pairs from the route it is showing (v1.34.0)
   assert.equal(official.last.providerId, 'deepseek')
   assert.equal(official.last.comparison.status, 'match')
   assert.equal(official.recent.length, 1, 'only this provider history is listed')
+})
+
+test('the public baseline can be refreshed on demand (v1.34.4)', async (t) => {
+  const dshHome = await mkdtemp(join(tmpdir(), 'tokenlens-aa-refresh-'))
+  t.after(() => rm(dshHome, { recursive: true, force: true }))
+  let aaRequests = 0
+  stubFetch(t, (_n, url) => {
+    if (String(url).includes('artificialanalysis.ai')) {
+      aaRequests += 1
+      return jsonResponse({
+        data: [
+          {
+            id: 'm1',
+            name: 'DeepSeek V4.1 Flash 1017 (Max)',
+            slug: 'deepseek-v4-1-flash-1017',
+            evaluations: { artificial_analysis_intelligence_index: 42 },
+          },
+        ],
+        intelligence_index_version: '1.0',
+        pagination: { has_more: false },
+      })
+    }
+    return jsonResponse(LIVE_PAYLOAD)
+  })
+  const { captured } = harness(t, {
+    config: {
+      pollIntervalMs: 0,
+      stats: { enabled: false, dshHome, intelligence: { apiKey: 'aa-test-key' } },
+    },
+  })
+  const result = await bridge(captured, { action: 'baselineRefresh' })
+  assert.equal(result.status, 200)
+  assert.equal(result.body.ok, true)
+  assert.equal(result.body.baseline.available, true)
+  assert.equal(result.body.baseline.error, null)
+  assert.ok(aaRequests >= 1, 'AA was asked for the index')
+})
+
+test('a baseline refresh without an AA key refuses with a reason (v1.34.4)', async (t) => {
+  const dshHome = await mkdtemp(join(tmpdir(), 'tokenlens-aa-nokey-'))
+  t.after(() => rm(dshHome, { recursive: true, force: true }))
+  const { captured } = harness(t, {
+    config: {
+      pollIntervalMs: 0,
+      stats: {
+        enabled: false,
+        dshHome,
+        intelligence: { apiKey: '', apiKeyRef: 'TOKENLENS_TEST_NO_SUCH_KEY' },
+      },
+    },
+  })
+  const result = await bridge(captured, { action: 'baselineRefresh' })
+  assert.equal(result.body.ok, false)
+  assert.equal(result.body.error.code, 'missing-key')
 })
 
 test('the agent tool also exposes providerId and stats', async (t) => {
