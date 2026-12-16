@@ -290,6 +290,7 @@ window.__ModuleLoader__.load({
       intelBaselineRefreshing: '刷新中…',
       intelBaselineRefreshHint: '立即重新拉取公开基线（免费档 100 次/24 小时；平时每 24 小时自动刷新一次）',
       intelBaselineRefreshFailed: '公开基线刷新失败：{error}',
+      intelBaselineRefreshOldHost: '当前 DSH 里运行的仍是旧版插件 Host，重启 DSH 后即可刷新公开基线',
       intelModels: '模型',
       // v1.9.0: the canary probe row.
       intelOfficialTitle: '官方对照',
@@ -738,6 +739,7 @@ window.__ModuleLoader__.load({
       intelBaselineRefreshing: 'Refreshing…',
       intelBaselineRefreshHint: 'Pull the public baseline now (free tier: 100 requests/24 h; otherwise it auto-refreshes every 24 h)',
       intelBaselineRefreshFailed: 'Public baseline refresh failed: {error}',
+      intelBaselineRefreshOldHost: 'The running DSH still has an older plugin Host — restart DSH to refresh the public baseline',
       intelModels: 'Models',
       intelOfficialTitle: 'Official comparison',
       intelOfficialRun: 'Compare now',
@@ -3341,7 +3343,10 @@ window.__ModuleLoader__.load({
       try {
         data = await call({ action: 'baselineRefresh' })
       } catch (error) {
-        store.set({ baselineRefreshing: false, baselineError: transportError(error) })
+        // A non-2xx carries the wire error in the body (e.g. an old Host that
+        // does not know the action answers 400 unknown-action) — recover it so
+        // the card shows a sentence, not the raw JSON envelope.
+        store.set({ baselineRefreshing: false, baselineError: managementErrorOf(error) })
         return { kind: 'transport' }
       }
       if (data !== null && typeof data === 'object' && data.ok === true) {
@@ -10060,9 +10065,14 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
           : timeText === ''
             ? t('intelBaselineTooltip')
             : t('intelBaselineTooltipAt', { time: timeText })
+      // An old Host does not know the action yet: say to restart DSH instead of
+      // echoing "unknown action \"baselineRefresh\"".
+      const stateError = state !== null && state.baselineError !== null && state.baselineError !== undefined ? state.baselineError : null
       const errorText =
-        state !== null && state.baselineError !== null && state.baselineError !== undefined
-          ? String(state.baselineError.message ?? state.baselineError.code ?? '')
+        stateError !== null
+          ? stateError.code === 'unknown-action'
+            ? t('intelBaselineRefreshOldHost')
+            : String(stateError.message ?? stateError.code ?? '')
           : baseline.available === true && baseline.error !== null && baseline.error !== undefined && baseline.error !== ''
             ? String(baseline.error)
             : ''
@@ -10106,7 +10116,9 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
                 'data-intel-baseline-error': 'true',
                 title: t('intelBaselineRefreshHint'),
               },
-              t('intelBaselineRefreshFailed', { error: errorText }),
+              errorText === t('intelBaselineRefreshOldHost')
+                ? errorText
+                : t('intelBaselineRefreshFailed', { error: errorText }),
             )
       return h(
         'span',

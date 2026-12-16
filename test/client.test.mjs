@@ -3093,6 +3093,47 @@ test('a baseline refresh failure is shown, not swallowed (v1.34.4)', async () =>
   }
 })
 
+test('an old Host that does not know baselineRefresh says to restart DSH (v1.34.4)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'baselineRefresh') {
+      // Exactly what a Host running the previous plugin version answers.
+      return {
+        __httpStatus: 400,
+        __body: {
+          ok: false,
+          error: { code: 'unknown-action', message: 'unknown action "baselineRefresh"', retryable: false },
+          actions: ['snapshot', 'refresh'],
+        },
+      }
+    }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.baseline.hasKey = true
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    let tree = await settleDialog(plugin, 'opencode-go')
+    const button = findElement(tree, (element) => element.props?.['data-intel-baseline-refresh'] !== undefined)
+    assert.ok(button, 'the refresh button renders')
+    button.props.onClick()
+    await settle()
+    tree = renderDialog(plugin)
+    const error = findElement(tree, (element) => element.props?.['data-intel-baseline-error'] === 'true')
+    assert.ok(error, 'the failure renders')
+    assert.match(
+      textOf(error),
+      /重启 DSH/,
+      'it tells the user to restart DSH instead of echoing the raw unknown-action envelope',
+    )
+    assert.doesNotMatch(textOf(error), /unknown action/, 'the raw wire error does not leak into the card')
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('hostile snapshots and stats render without throwing', async () => {
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }
