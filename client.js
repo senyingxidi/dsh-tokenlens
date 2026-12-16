@@ -291,6 +291,7 @@ window.__ModuleLoader__.load({
       intelBaselineRefreshHint: '立即重新拉取公开基线（免费档 100 次/24 小时；平时每 24 小时自动刷新一次）',
       intelBaselineRefreshFailed: '公开基线刷新失败：{error}',
       intelBaselineRefreshOldHost: '当前 DSH 里运行的仍是旧版插件 Host，重启 DSH 后即可刷新公开基线',
+      intelBaselineRefreshOffline: '公开基线刷新失败：无法连接 artificialanalysis.ai（网络超时/不可达），已保留上次缓存，稍后再试',
       intelModels: '模型',
       // v1.9.0: the canary probe row.
       intelOfficialTitle: '官方对照',
@@ -740,6 +741,7 @@ window.__ModuleLoader__.load({
       intelBaselineRefreshHint: 'Pull the public baseline now (free tier: 100 requests/24 h; otherwise it auto-refreshes every 24 h)',
       intelBaselineRefreshFailed: 'Public baseline refresh failed: {error}',
       intelBaselineRefreshOldHost: 'The running DSH still has an older plugin Host — restart DSH to refresh the public baseline',
+      intelBaselineRefreshOffline: 'Public baseline refresh failed: cannot reach artificialanalysis.ai (network timeout/unreachable) — kept the previous cache, try again later',
       intelModels: 'Models',
       intelOfficialTitle: 'Official comparison',
       intelOfficialRun: 'Compare now',
@@ -10066,16 +10068,22 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
             ? t('intelBaselineTooltip')
             : t('intelBaselineTooltipAt', { time: timeText })
       // An old Host does not know the action yet: say to restart DSH instead of
-      // echoing "unknown action \"baselineRefresh\"".
+      // echoing "unknown action \"baselineRefresh\"". A network failure reads as
+      // a raw fetch/abort message too, so both get a sentence the user can act on.
       const stateError = state !== null && state.baselineError !== null && state.baselineError !== undefined ? state.baselineError : null
-      const errorText =
+      const rawError =
         stateError !== null
-          ? stateError.code === 'unknown-action'
-            ? t('intelBaselineRefreshOldHost')
-            : String(stateError.message ?? stateError.code ?? '')
+          ? String(stateError.message ?? stateError.code ?? '')
           : baseline.available === true && baseline.error !== null && baseline.error !== undefined && baseline.error !== ''
             ? String(baseline.error)
             : ''
+      const isNetworkError = rawError !== '' && /timeout|timed out|aborted|fetch failed|network|ECONN|ENOTFOUND|EAI_|socket/i.test(rawError)
+      const errorText =
+        stateError !== null && stateError.code === 'unknown-action'
+          ? t('intelBaselineRefreshOldHost')
+          : isNetworkError
+            ? t('intelBaselineRefreshOffline')
+            : rawError
       const badge = h(
         'span',
         {
@@ -10116,7 +10124,7 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
                 'data-intel-baseline-error': 'true',
                 title: t('intelBaselineRefreshHint'),
               },
-              errorText === t('intelBaselineRefreshOldHost')
+              errorText === t('intelBaselineRefreshOldHost') || isNetworkError
                 ? errorText
                 : t('intelBaselineRefreshFailed', { error: errorText }),
             )

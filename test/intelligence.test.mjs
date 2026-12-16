@@ -271,6 +271,69 @@ test('fetchAaModels walks pages with the key header and stops at has_more=false'
   assert.equal(document.fetchedAt, 1)
 })
 
+test('a direct-fetch network failure falls back to the address race (v1.34.6)', async () => {
+  const original = globalThis.fetch
+  let directCalls = 0
+  globalThis.fetch = async () => {
+    directCalls += 1
+    throw new Error('The operation was aborted due to timeout')
+  }
+  try {
+    const fallbackCalls = []
+    const document = await fetchAaModels({
+      key: 'sk-aa',
+      now: 5,
+      timeoutMs: 50,
+      fallbackPage: async ({ url, key }) => {
+        fallbackCalls.push({ url, key })
+        const page = url.endsWith('page=1')
+        return {
+          intelligence_index_version: '5.0.1',
+          pagination: { has_more: page },
+          data: [
+            {
+              id: page ? 'a' : 'b',
+              name: page ? 'A' : 'B',
+              slug: page ? 'a' : 'b',
+              evaluations: { artificial_analysis_intelligence_index: page ? 50 : 60 },
+            },
+          ],
+        }
+      },
+    })
+    assert.equal(directCalls, 1, 'the direct host is tried once for the whole walk')
+    assert.equal(fallbackCalls.length, 2, 'both pages go through the address race')
+    assert.equal(fallbackCalls[0].key, 'sk-aa')
+    assert.match(fallbackCalls[0].url, /page=1/)
+    assert.equal(document.models.length, 2)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('an HTTP error from the direct fetch is not retried via addresses (v1.34.6)', async () => {
+  const original = globalThis.fetch
+  globalThis.fetch = async () => ({ ok: false, status: 401, json: async () => ({}) })
+  try {
+    let fallbackCalls = 0
+    await assert.rejects(
+      () =>
+        fetchAaModels({
+          key: 'sk-aa',
+          now: 5,
+          fallbackPage: async () => {
+            fallbackCalls += 1
+            return {}
+          },
+        }),
+      /aa-401/,
+    )
+    assert.equal(fallbackCalls, 0, 'a real HTTP answer is the answer')
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
 test('createAaBaseline refreshes only when stale and keeps the old snapshot on failure', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'tokenlens-aa-'))
   try {

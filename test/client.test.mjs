@@ -3134,6 +3134,37 @@ test('an old Host that does not know baselineRefresh says to restart DSH (v1.34.
   }
 })
 
+test('a baseline refresh timeout explains itself instead of showing the raw abort message (v1.34.6)', async () => {
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'baselineRefresh') {
+      return {
+        ok: false,
+        error: { code: 'aa-refresh-failed', message: 'The operation was aborted due to timeout', retryable: true },
+      }
+    }
+    if (payload.action === 'stats') {
+      const stats = healthStatsFixture()
+      stats.intelligence.baseline.hasKey = true
+      return { ok: true, stats }
+    }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  try {
+    let tree = await settleDialog(plugin, 'opencode-go')
+    const button = findElement(tree, (element) => element.props?.['data-intel-baseline-refresh'] !== undefined)
+    button.props.onClick()
+    await settle()
+    tree = renderDialog(plugin)
+    const error = findElement(tree, (element) => element.props?.['data-intel-baseline-error'] === 'true')
+    assert.ok(error, 'the failure renders')
+    assert.match(textOf(error), /无法连接 artificialanalysis\.ai/)
+    assert.doesNotMatch(textOf(error), /aborted to/, 'the raw abort message does not leak')
+  } finally {
+    plugin.dispose()
+  }
+})
+
 test('hostile snapshots and stats render without throwing', async () => {
   const plugin = loadPlugin((payload) => {
     if (payload.action === 'hello') return { ok: true }
