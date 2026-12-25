@@ -82,6 +82,8 @@ window.__ModuleLoader__.load({
     const ACCOUNT_BALANCE_INTERVAL_MS = 180000
     /** Re-reading the balance older than this when the page becomes visible. */
     const ACCOUNT_BALANCE_TTL_MS = 60000
+    /** First backoff delay after a refused/failed account-balance read (v1.34.7). */
+    const ACCOUNT_BALANCE_RETRY_BASE_MS = 3000
     /** Re-reading the provider management list older than this when it opens. */
     const PROVIDERS_TTL_MS = 30000
     /** Auto-sync cadence of the provider list while the management page is open (v0.17.0). */
@@ -3179,36 +3181,108 @@ window.__ModuleLoader__.load({
     function startAccountBalancePoll() {
       let stopped = false
       let timer = null
-      const tick = (fresh) => {
-        if (stopped) return
+      let paintTimer = null
+      /** Signed-in state last seen on the account button; null = not seen yet. */
+      let lastSignedIn = null
+      let retryDelayMs = ACCOUNT_BALANCE_RETRY_BASE_MS
+      let nextAttemptAt = 0
+
+      const visible = () => {
         try {
-          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-          void requestAccountBalance({ fresh: fresh === true })
+          return typeof document === 'undefined' || document.visibilityState !== 'hidden'
         } catch {
-          /* the bridge may not be ready yet; the next tick retries */
+          return true
         }
       }
-      tick(false)
-      timer = setInterval(() => tick(false), ACCOUNT_BALANCE_INTERVAL_MS)
+
+      /**
+       * v1.34.7: read the balance now. On failure retry with backoff while the
+       * account row still says signed in — a refused read right after a login
+       * (the Host not ready yet, or no page reload) must not leave the row empty
+       * for the full 3-minute poll interval.
+       */
+      const requestNow = (fresh) => {
+        if (stopped || !visible()) return
+        if (store.get().accountBalanceInFlight === true) return
+        nextAttemptAt = Date.now() + ACCOUNT_BALANCE_RETRY_BASE_MS
+        void requestAccountBalance({ fresh: fresh === true }).then((outcome) => {
+          if (stopped) return
+          if (outcome !== null && typeof outcome === 'object' && outcome.kind === 'ok') {
+            retryDelayMs = ACCOUNT_BALANCE_RETRY_BASE_MS
+            nextAttemptAt = Date.now() + ACCOUNT_BALANCE_INTERVAL_MS
+            return
+          }
+          nextAttemptAt = Date.now() + retryDelayMs
+          retryDelayMs = Math.min(retryDelayMs * 2, ACCOUNT_BALANCE_INTERVAL_MS)
+        })
+      }
+
+      /** Drop a stale amount (signed out): nothing may linger on the row. */
+      const clearBalance = () => {
+        const current = store.get()
+        if (current.accountBalance === null && current.accountBalanceError === null && current.accountBalanceAt === 0) return
+        store.set({
+          accountBalance: null,
+          accountBalanceError: null,
+          accountBalanceAt: 0,
+          accountBalancePhase: 'idle',
+        })
+      }
+
       // v1.33.2: keep the inline badge on the account button in step with the
       // store AND with the DOM (React may re-render the trigger at any time and
       // drop our child). A cheap interval beats a body MutationObserver here:
       // the sidebar re-renders on every session update.
+      //
+      // v1.34.7: this loop is also the sign-in watcher. The account trigger
+      // carries `data-signed-out`; when it flips to signed-out we drop the old
+      // amount, and when it flips back to signed-in we read the balance at once
+      // (the DSH login flow can reset the page, and the periodic tick is 3
+      // minutes away).
       const paint = () => {
         if (stopped) return
         try {
+          const button = accountTriggerOf()
+          if (button !== null) {
+            const signedIn = accountSignedInOf(button)
+            if (signedIn !== lastSignedIn) {
+              const wasSignedIn = lastSignedIn
+              lastSignedIn = signedIn
+              retryDelayMs = ACCOUNT_BALANCE_RETRY_BASE_MS
+              nextAttemptAt = 0
+              if (signedIn !== true) {
+                clearBalance()
+              } else if (wasSignedIn === false) {
+                requestNow(true)
+              }
+            }
+            const current = store.get()
+            if (
+              signedIn === true &&
+              current.accountBalance === null &&
+              current.accountBalanceInFlight !== true &&
+              Date.now() >= nextAttemptAt
+            ) {
+              requestNow(true)
+            }
+          }
           decorateAccountBalance()
         } catch {
           /* decorative only */
         }
       }
+
       paint()
-      const paintTimer = setInterval(paint, ACCOUNT_DECORATOR_INTERVAL_MS)
+      if (lastSignedIn !== false) requestNow(false)
+      timer = window.setInterval(() => {
+        if (lastSignedIn !== false) requestNow(false)
+      }, ACCOUNT_BALANCE_INTERVAL_MS)
+      paintTimer = window.setInterval(paint, ACCOUNT_DECORATOR_INTERVAL_MS)
       const unsubscribe = store.subscribe(paint)
       const onVisibilityChange = () => {
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
         const at = store.get().accountBalanceAt
-        if (at === 0 || Date.now() - at >= ACCOUNT_BALANCE_TTL_MS) tick(false)
+        if (at === 0 || Date.now() - at >= ACCOUNT_BALANCE_TTL_MS) requestNow(false)
         paint()
       }
       if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
@@ -11631,6 +11705,20 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
       }
     }
 
+    /**
+     * Whether the account row currently shows the signed-in state (v1.34.7).
+     *
+     * The shell marks its trigger button with `data-signed-out`; a Host without
+     * the attribute is treated as signed in (same behaviour as before).
+     */
+    function accountSignedInOf(button) {
+      try {
+        return button?.getAttribute?.('data-signed-out') !== 'true'
+      } catch {
+        return true
+      }
+    }
+
     /** Create the inline balance span once per account button. */
     function ensureAccountBalanceMark(button) {
       try {
@@ -11674,7 +11762,7 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
         const balance = state.accountBalance
         const button = accountTriggerOf()
         if (button === null) return
-        const usable = balance !== null && Number.isFinite(balance.amount)
+        const usable = balance !== null && Number.isFinite(balance.amount) && accountSignedInOf(button)
         const existing = button.querySelector?.(`.${ACCOUNT_BALANCE_MARK_CLASS}`) ?? null
         if (!usable) {
           if (existing !== null && typeof existing.remove === 'function') existing.remove()

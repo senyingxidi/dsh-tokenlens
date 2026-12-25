@@ -2549,8 +2549,8 @@ test('a hidden page does not poll until visibilitychange says it is visible', as
       1,
       'becoming visible catches up immediately',
     )
-    assert.equal(plugin.intervals.length, 1, 'a 60s poll interval is installed')
-    assert.equal(plugin.intervals[0].ms, 60000)
+    const usagePolls = plugin.intervals.filter((entry) => entry.ms === 60000)
+    assert.equal(usagePolls.length, 1, 'a 60s poll interval is installed')
   } finally {
     delete globalThis.document
   }
@@ -2659,6 +2659,113 @@ test('the account row shows the DeepSeek balance inline on its right (v1.33.2)',
   const repaired = accountMarksOf(stub)
   assert.equal(repaired.length, 1, 'the mark is re-created, never duplicated')
   assert.equal(repaired[0].textContent, '¥9.95')
+})
+
+/** Fire the 2s balance-decorator tick the plugin installed. */
+function runAccountPaint(plugin) {
+  const entry = plugin.intervals.find((timer) => timer.ms === 2000)
+  assert.ok(entry, 'the decorator tick is installed')
+  entry.fn()
+}
+
+test('after signing out and back in the balance returns without waiting for the poll (v1.34.7)', async (t) => {
+  const stub = accountDocumentStub()
+  // The shell marks the trigger while signed out.
+  stub.button.attrs['data-signed-out'] = 'true'
+  globalThis.document = stub.doc
+  let signedIn = false
+  let balanceCalls = 0
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'accountBalance') {
+      balanceCalls += 1
+      if (signedIn !== true) {
+        return { ok: false, error: { code: 'missing-key', message: 'DeepSeek Account is not signed in', retryable: false } }
+      }
+      return { ok: true, balance: { amount: 9.95, currency: 'CNY' }, available: true, at: '2026-12-25T00:00:00.000Z' }
+    }
+    if (payload.action === 'stats') return { ok: true, stats: statsFixture() }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  t.after(() => {
+    plugin.dispose()
+    delete globalThis.document
+  })
+  await settle()
+  assert.equal(balanceCalls, 0, 'a signed-out row does not even ask the Host')
+  assert.equal(accountMarksOf(stub).length, 0, 'nothing is painted while signed out')
+
+  // Sign back in: the next 2s paint reads the balance immediately.
+  signedIn = true
+  stub.button.attrs['data-signed-out'] = 'false'
+  runAccountPaint(plugin)
+  await settle()
+  assert.equal(balanceCalls, 1, 'the sign-in transition reads the balance at once')
+  let marks = accountMarksOf(stub)
+  assert.equal(marks.length, 1, 'the amount is back on the account row')
+  assert.equal(marks[0].textContent, '¥9.95')
+
+  // Sign out again: the stale amount must disappear.
+  signedIn = false
+  stub.button.attrs['data-signed-out'] = 'true'
+  runAccountPaint(plugin)
+  await settle()
+  assert.equal(accountMarksOf(stub).length, 0, 'a signed-out row drops the old amount')
+
+  // Signing in once more brings it back again.
+  signedIn = true
+  stub.button.attrs['data-signed-out'] = 'false'
+  runAccountPaint(plugin)
+  await settle()
+  marks = accountMarksOf(stub)
+  assert.equal(marks.length, 1, 'the second sign-in shows the amount again')
+  assert.equal(balanceCalls, 2)
+})
+
+test('a read that races the login is retried while the row says signed in (v1.34.7)', async (t) => {
+  const stub = accountDocumentStub()
+  stub.button.attrs['data-signed-out'] = 'true'
+  globalThis.document = stub.doc
+  let hostReady = false
+  let balanceCalls = 0
+  const plugin = loadPlugin((payload) => {
+    if (payload.action === 'hello') return { ok: true }
+    if (payload.action === 'accountBalance') {
+      balanceCalls += 1
+      if (hostReady !== true) {
+        return { ok: false, error: { code: 'missing-key', message: 'DeepSeek Account is not signed in', retryable: false } }
+      }
+      return { ok: true, balance: { amount: 9.95, currency: 'CNY' }, available: true, at: '2026-12-25T00:00:00.000Z' }
+    }
+    if (payload.action === 'stats') return { ok: true, stats: statsFixture() }
+    return { ok: true, snapshot: snapshotFixture(payload.providerId) }
+  })
+  t.after(() => {
+    plugin.dispose()
+    delete globalThis.document
+  })
+  await settle()
+  assert.equal(balanceCalls, 0)
+
+  // Login completes on the shell, but the Host still answers "not signed in".
+  stub.button.attrs['data-signed-out'] = 'false'
+  runAccountPaint(plugin)
+  await settle()
+  assert.equal(balanceCalls, 1, 'the sign-in tries once immediately')
+  assert.equal(accountMarksOf(stub).length, 0, 'a refused read leaves the row clean')
+
+  // Once the Host is ready the next paint (after the backoff) retries.
+  hostReady = true
+  const realNow = Date.now
+  Date.now = () => realNow() + 5000
+  try {
+    runAccountPaint(plugin)
+  } finally {
+    Date.now = realNow
+  }
+  await settle()
+  assert.equal(balanceCalls, 2, 'the retry fetches the balance')
+  assert.equal(accountMarksOf(stub).length, 1, 'and the amount appears')
 })
 
 test('the inline balance is pinned to the row right edge, not glued to the label (v1.33.3)', () => {
