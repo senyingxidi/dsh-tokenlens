@@ -66,10 +66,17 @@ function satisfies(version, range) {
   return true
 }
 
-test('the declared DSH range accepts the running 0.3 line (v1.34.3)', () => {
+test('the declared DSH range accepts the running 0.4 line (v1.34.8)', () => {
   const range = manifest.engines.dsh
-  // 0.3.0-rc.1 is the release this compatibility pass was verified against.
-  assert.equal(satisfies('0.3.0-rc.1', range), true, `engines.dsh ${range} must accept 0.3.0-rc.1`)
+  // 0.4.0-rc.1 is the release this compatibility pass was verified against.
+  assert.equal(satisfies('0.4.0-rc.1', range), true, `engines.dsh ${range} must accept 0.4.0-rc.1`)
+  assert.equal(satisfies('0.4.0', range), true, 'and the 0.4 release itself')
+  assert.equal(satisfies('0.4.3', range), true, 'and later 0.4 patches')
+})
+
+test('the declared DSH range still accepts the 0.3 line (v1.34.3)', () => {
+  const range = manifest.engines.dsh
+  assert.equal(satisfies('0.3.0-rc.1', range), true, 'the 0.3 prerelease stays supported')
   assert.equal(satisfies('0.3.0', range), true, 'and the 0.3 release itself')
   assert.equal(satisfies('0.3.4', range), true, 'and later 0.3 patches')
 })
@@ -81,9 +88,9 @@ test('the declared DSH range still admits the 0.2 line it was written for (v1.34
   assert.equal(satisfies('0.2.1-rc.2', range), false, 'below the lower bound is still refused')
 })
 
-test('the declared DSH range stops before the next breaking line (v1.34.3)', () => {
+test('the declared DSH range stops before the next breaking line (v1.34.8)', () => {
   const range = manifest.engines.dsh
-  assert.equal(satisfies('0.4.0-0', range), false, 'a future 0.4 needs its own compatibility pass')
+  assert.equal(satisfies('0.5.0-0', range), false, 'a future 0.5 needs its own compatibility pass')
   assert.equal(satisfies('1.0.0', range), false)
 })
 

@@ -4,6 +4,19 @@
 
 **版本记录约定**：同一发布日只保留一个章节，标题取当日**最后一个**已发布版本号；当日多次发布的改动合并到该章节，并在标题下注明当日实际发布过的版本号（npm 上仍可安装这些独立版本）。若当日已有发布，后续小改动不再单独增加版本号，而是并入下一篇日志。这样日志按天规整、不出现同日多个小版本。
 
+## 1.34.8 — 2026-12-27
+
+**兼容 DSH 0.4.x**（当前运行版本 0.4.0-rc.1）。
+
+- **版本声明**：`engines.dsh` 上界从 `<0.4.0-0` 放宽到 `<0.5.0-0`（保留 0.2.1-rc.3 下界，0.2/0.3 用户不受影响）。DSH 用 `semver.satisfies(..., { includePrerelease: true })` 校验，因此 `0.4.0-rc.1` 在 `>=0.2.1-rc.3 <0.5.0-0` 范围内。
+- **修复 0.4 接口变更：`Workspace.path` 已移除**（v0.4.0-alpha.1「工作区拥有环境」）：工作区不再记单个目录，改为 `defaultEnvironmentId` 指向的环境提供主目录。
+  插件原来用 `workspace.path` 做「会话 cwd → 工作区 id/标题」匹配；现在通过 `ctx.workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)` 取主目录，旧版 DSH 仍回退读取 `workspace.path`。
+- **其余面核对无变化**：`conversation.composer.dock`、`conversation.input.overlay`、`sidebar.footer.action`、`sidebar.settings`、`settings.launcher` 槽位仍在；侧栏 `wtg9ga_footArea` 与账号按钮 `_5Qcc8a_trigger`/`data-signed-out` 未变；Host 侧 `ctx.tools.register`、`llm.listProviders/listModels`、`credentials.resolve`、`configEditor.configuration`、`deepseekAccount.getBalance`、`agentDefaultModel.currentSelection` 均保留。0.4 升级指南里其余条目（`ctx.agents`、`std:timer`、`transcript-width-variables`、`workspace/follow` 环境流、forge/session-search/CUA 等）不涉及本插件用到的面；本插件样式不在 Chat 正文内，不依赖被重置的内容宽度变量。
+
+### 测试
+
+- 509 → **511**（+2）：manifest 版本范围断言覆盖 0.4.0-rc.1 / 0.4.0 / 0.4.3，并把「下一破坏性版本」改为 0.5.0-0；新增 Host 测试验证 0.4 形态的工作区（只有 `defaultEnvironmentId` + `environments.mainDirectory`，没有 `path`）仍能正确归属工作区 id 与标题；旧 `workspace.path` 形态的测试保留。
+
 ## 1.34.7 — 2026-12-25
 
 - **修复「退出登录后重新登录，账号右侧的余额不显示」**：余额只靠 3 分钟轮询 / 页面重新可见时才读一次；而 DSH 的登录流程可能重建页面（客户端插件重新挂载时账号还是未登录状态），登录完成后要等下一次轮询（最长 3 分钟）才会去取余额，期间整行余额是空的。

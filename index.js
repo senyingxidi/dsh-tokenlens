@@ -109,7 +109,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.34.7'
+export const PLUGIN_VERSION = '1.34.8'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -1990,6 +1990,34 @@ export function apply(ctx, rawConfig) {
   }
 
 
+  /**
+   * The main directory of one workspace registry entry.
+   *
+   * v0.4.0 removed `Workspace.path`: a workspace now owns an environment
+   * (`defaultEnvironmentId`) whose main directory is the first resource. Read
+   * it through `registry.environments.mainDirectory(id)`, falling back to the
+   * legacy `path` field so older DSH versions keep working (v1.34.8).
+   */
+  function workspaceMainDirectory(registry, workspace) {
+    try {
+      const environments = registry?.environments
+      const environmentId = workspace?.defaultEnvironmentId
+      if (
+        environments !== null &&
+        environments !== undefined &&
+        typeof environments.mainDirectory === 'function' &&
+        typeof environmentId === 'string' &&
+        environmentId !== ''
+      ) {
+        const directory = environments.mainDirectory(environmentId)
+        if (typeof directory === 'string' && directory !== '') return directory
+      }
+    } catch {
+      /* the environment table may not know this id; try the legacy field */
+    }
+    return typeof workspace?.path === 'string' ? workspace.path : ''
+  }
+
   /** Attach workspace ids/titles to the per-cwd local token totals. */
   function decorateWorkspaces(stats) {
     if (stats === null || typeof stats !== 'object' || !Array.isArray(stats.workspaces)) return stats
@@ -2019,7 +2047,7 @@ export function apply(ctx, rawConfig) {
       let match = null
       let bestLength = -1
       for (const workspace of list) {
-        const rawPath = typeof workspace?.path === 'string' ? workspace.path : ''
+        const rawPath = workspaceMainDirectory(registry, workspace)
         if (rawPath === '') continue
         const candidate = normalize(rawPath)
         if (normalized !== candidate && !normalized.startsWith(candidate + '/')) continue
