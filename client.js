@@ -550,7 +550,7 @@ window.__ModuleLoader__.load({
       errorOpenDesignConfig: 'Open Design 额度查询需要工作区 ID 与 Control Key（不是推理 Key）',
       designPlanLabel: '本期 Design Plan 累计',
       designPlanHint:
-        '按服务端记录的 credits 与官方模型的当前倍率折算标价（不是 usedCredits ÷ 汇率，也不含钱包付费）。Open Design 没有月度用量接口，此值由插件在本机累计观测到的 7 天窗口得出，仅供参考',
+        '按服务端记录的 credits 与官方模型的当前倍率折算标价（不是 usedCredits ÷ 汇率，也不含钱包付费）。倍率每 6 小时从官方模型额度页同步。Open Design 没有月度用量接口，此值由插件在本机累计观测到的 7 天窗口得出，仅供参考',
       designPlanMultiplier: '按 {multiplier}× 倍率模型计价',
       designPlanWalletShare: '另有 {amount} 由账户余额支付，未计入',
       designPlanPartialPricing: '含未收录价格的模型，金额为下限',
@@ -999,7 +999,7 @@ window.__ModuleLoader__.load({
       errorOpenDesignConfig: 'Open Design quota needs a workspace ID and a Control Key (not an inference key)',
       designPlanLabel: 'Period Design Plan',
       designPlanHint:
-        'Derived from the server-recorded credits at the official current model multiplier (not usedCredits ÷ rate, and excluding wallet-paid usage). Open Design serves no period-usage endpoint, so the window total is accumulated locally; treat it as an estimate.',
+        'Derived from the server-recorded credits at the official current model multiplier (not usedCredits ÷ rate, and excluding wallet-paid usage). Multipliers are re-synced from the official model-credits page every 6 hours. Open Design serves no period-usage endpoint, so the window total is accumulated locally; treat it as an estimate.',
       designPlanMultiplier: 'priced at the {multiplier}× model rate',
       designPlanWalletShare: 'a further {amount} was paid from the balance and is not counted',
       designPlanPartialPricing: 'includes models with no documented price; the amount is a lower bound',

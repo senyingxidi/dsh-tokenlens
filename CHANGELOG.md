@@ -4,6 +4,22 @@
 
 **版本记录约定**：同一发布日只保留一个章节，标题取当日**最后一个**已发布版本号；当日多次发布的改动合并到该章节，并在标题下注明当日实际发布过的版本号（npm 上仍可安装这些独立版本）。若当日已有发布，后续小改动不再单独增加版本号，而是并入下一篇日志。这样日志按天规整、不出现同日多个小版本。
 
+## 1.35.0 — 2026-12-31
+
+**折扣到期后扣费倍率自动跟随官方页面**——`deepseek-v4.1-flash-1214` 从限时 0.42× 恢复成 0.5× 时无需再更新插件。
+
+- 新增 `lib/design-plan-rates.mjs`：从官方 `https://open-design.ai/zh/model-credits/` 解析 Coding Plan 倍率表（跳过隐藏的旧「限时谷价」行和按档位变化的 Eco 行），缓存到 `$DSH_HOME/dsh-tokenlens/design-plan-rates.json`（仅 `version/fetchedAt/sourceUrl/rates`，数字与时间戳）。
+- Host 在每次计算 Open Design 的 Design Plan 金额时检查缓存：超过 TTL（默认 **6 小时**，可配 `designPlanRatesTtlMs`）就拉取一次；成功则用页面倍率覆盖内置值，失败保留上次有效缓存（再没有才回退内置价目表），15 分钟后重试；并发调用共用同一次拉取。
+- `designPlanModel / designPlanCostUsd / capsForModels` 支持可选的实时倍率覆盖：只替换倍率，不动输入/输出/缓存读单价；无效覆盖（0、字符串、NaN）不会破坏内置值。
+- 回落示例：官方页面改回 0.5× 后，同样的 800,000 credits/月 → 上限由 $190.48 变为 **$160**；24,388 credits 已用金额由 $5.81 变为 **$4.88**；周/月百分比不变（由 credits 决定）。当前该模型 0.42× 下纯模型月上限是 $190.48；有历史旧 id（0.5×）混用时按 credits 加权的等效倍率计算。
+- 弹窗提示更新为「倍率每 6 小时从官方模型额度页同步」。
+- 配置新增 `designPlanRatesFile`、`designPlanRatesUrl`、`designPlanRatesTtlMs`（默认 6h）。
+- 实测 2026-12-31 23:13：官方页当前 1214 仍为 0.42×，解析器从真实页面匹配到 11 个模型。
+
+### 测试
+
+- 515 → **522**（+7）：新增 `test/design-plan-rates.test.mjs` 6 项（可见行解析、0.42×→0.5× 回落、坏页面返回 null、fetch 封装含非 2xx 与无有效行、缓存往返与过滤、TTL）；`design-plan-cost` 增加实时覆盖测试；`design-plan-ledger` 增加 0.5× 下月上限 $160 的断言；Host 的 Go Plus 用例扩展为「页面 0.42× 拉取 → 改 0.5× 后下一次刷新变成 0.5×/$160 → 页面 503 时沿用缓存 0.5×」。
+
 ## 1.34.9 — 2026-12-31
 
 **修正 Open Design「本期 Design Plan 累计」金额与月度上限**（弹窗此前不可信）。

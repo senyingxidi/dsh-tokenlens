@@ -208,6 +208,28 @@ test('DeepSeek V4.1 Flash 1214 is priced at the current 0.42x rate (v1.34.9)', (
   assert.deepEqual(total.mixes, [{ modelId: 'deepseek-v4.1-flash-1214', listUsd: current.usd, multiplier: 0.42 }])
 })
 
+test('a live rate override replaces the bundled multiplier without touching prices (v1.35.0)', () => {
+  const bucket = { input: 1e6, output: 1e6, cacheRead: 1e6, cacheWrite: 0 }
+  const promo = designPlanCostUsd({ 'deepseek-v4.1-flash-1214': bucket })
+  assert.equal(promo.mixes[0].multiplier, 0.42)
+  assert.ok(Math.abs(promo.usd - (0.3 + 1.2 + 0.006)) < 1e-9)
+
+  // The promotion ends and the official page now says 0.5x.
+  const live = { 'deepseek-v4.1-flash-1214': 0.5 }
+  assert.equal(designPlanModel('deepseek-v4.1-flash-1214', live).multiplier, 0.5)
+  const reverted = designPlanCostUsd({ 'deepseek-v4.1-flash-1214': bucket }, live)
+  assert.equal(reverted.usd, promo.usd, 'unit prices are unaffected by the multiplier')
+  assert.deepEqual(reverted.mixes, [{ modelId: 'deepseek-v4.1-flash-1214', listUsd: promo.usd, multiplier: 0.5 }])
+  assert.equal(capsForModels(null, reverted.mixes, live).multiplier, 0.5)
+  assert.equal(capsForModels(['deepseek-v4.1-flash-1214'], null, live).multiplier, 0.5)
+
+  // Invalid overrides never poison the bundled value.
+  assert.equal(designPlanModel('deepseek-v4.1-flash-1214', { 'deepseek-v4.1-flash-1214': 0 }).multiplier, 0.42)
+  assert.equal(designPlanModel('deepseek-v4.1-flash-1214', { 'deepseek-v4.1-flash-1214': '0.5' }).multiplier, 0.42)
+  assert.equal(designPlanModel('deepseek-v4.1-flash-1214', { 'deepseek-v4.1-flash-1214': Number.NaN }).multiplier, 0.42)
+  assert.equal(designPlanModel('unknown-model', live), null)
+})
+
 test('every documented Design Plan model carries the pricing-table multiplier', () => {
   // Transcribed from open-design.ai/zh/model-credits/ (2026-12-31) — a drift
   // here would silently change the cap the user is told they have.

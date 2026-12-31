@@ -260,6 +260,9 @@ Control Key 是 **Open Design 桌面端/CLI 登录时写入本机的会话凭据
     statusFile: ''                      # 诊断状态 JSON 路径；空 = 不写文件
     providerStoreFile: ''               # 空 = $DSH_HOME/dsh-tokenlens/providers.json
     designPlanLedgerFile: ''            # 空 = $DSH_HOME/dsh-tokenlens/design-plan-ledger.json
+    designPlanRatesFile: ''             # 空 = $DSH_HOME/dsh-tokenlens/design-plan-rates.json（官方倍率缓存）
+    designPlanRatesUrl: ''              # 空 = 官方模型额度页（Design Plan 倍率来源）
+    designPlanRatesTtlMs: 21600000      # 官方倍率重新拉取间隔（毫秒），默认 6 小时
     stats:
       enabled: true
       ttlMs: 30000                      # 统计结果复用时长；fresh:true 强制重扫
@@ -337,7 +340,7 @@ Control Key 是 **Open Design 桌面端/CLI 登录时写入本机的会话凭据
 - Open Design 的窗口按账户实际返回的时长渲染：Go 同时有 5 小时和 7 天窗口，Plus / Pro / Max 只有 7 天窗口；钱包余额是独立于窗口的 USD 额度，用尽后继续扣钱包。查询要求工作区权限，鉴权失败会明确显示错误而不是 0。**只需填一个 Control Key**：工作区 ID 是可选项（v1.5.3），插件会用 Key 调 `/api/v1/workspaces/current` 自动识别你的工作区；只有账号有多个工作区、需要指定其中一个时才在管理页填「工作区 ID」。真正缺 Key 时弹窗会指出并给出「去配置」入口。窗口、余额、套餐档位是**三层独立读取**（v1.4.0）：任一接口不可用时只少那一块数据，不会整套报错。
 - **chip 的「月 N%」与「本期 Design Plan 累计」是插件本机算的估算值**（v1.5.0 / v1.6.0）。Open Design **没有「本账期已用」接口**——控制台的 `/billing/usage`、`/billing/coding-plan-usage` 都靠浏览器 Cookie 鉴权，Control Key 一律 401。于是插件累加它观测到的 **7 天窗口**（只记 7 天，因为 5 小时窗口测量的是同一笔消耗，相加会重复计数）。从账期起点到当前（或账期结束）之间**只要有一个 7 天窗口没被观测到**，弹窗只显示「仅统计已观测的 N 个窗口」并保持非告警状态，不会声称已覆盖全部窗口（v1.34.9；此前只检查最早窗口是否等于账期起点，中间的缺口会被误报为完整）。
 - **金额按服务端 credits 反推，只统计 Design Plan 额度消耗**（v1.6.4）。钱包扣费不消耗 credits，只扣 `balanceUsd`，所以「本期 Design Plan 累计」= `usedCredits ÷ creditsPerUsd ÷ 倍率`——实测 `150,005 ÷ 10,000 ÷ 0.5 = $30.00`，与「周额度 $30 × 已用 100%」交叉验证一致。含钱包付费的本机估算另存为 `localPricedUsd`，高于前者时弹窗追加「另有 $X 由账户余额支付，未计入」，两个口径都清楚可查。
-- **月额度的分母随套餐实测额度与倍率变化**（v1.6.0 / v1.6.2 / v1.34.9）。插件以账号**实际返回的周窗口上限 × 4** 作为月额度（credits），再按 `月额度 ÷ creditsPerUsd ÷ 等效倍率` 折算为列表价——不再写死 Go 档的 $120：Go Plus 实测每周 200,000 credits（月 800,000），当前 DeepSeek V4.1 Flash 1214 的官方倍率为 **0.42×**（限时），对应约 **$190.48/月** 列表价。混合用量按实际消耗的 credits 加权取等效倍率，而非简单取最高倍率——否则偶尔用一次 4× 模型就会把额度误报成 $15。价目表已收录 `deepseek-v4.1-flash-1214`（单价 0.3 / 1.2 / 0.006，0.42×；旧 id `deepseek-v4.1-flash` 保留 0.5× 供历史桶计价），并同步官方当前的 MiMo V2.6 Flash/Pro、Claude Haiku 5.5 = 4×（v1.34.9）。弹窗注明「按 X× 倍率模型计价」以及覆盖情况（「已覆盖本账期全部窗口」或「仅统计已观测的 N 个窗口」）；覆盖不完整时百分比仍显示但**不会触发告警配色**。
+- **月额度的分母随套餐实测额度与倍率变化**（v1.6.0 / v1.6.2 / v1.34.9）。插件以账号**实际返回的周窗口上限 × 4** 作为月额度（credits），再按 `月额度 ÷ creditsPerUsd ÷ 等效倍率` 折算为列表价——不再写死 Go 档的 $120：Go Plus 实测每周 200,000 credits（月 800,000），当前 DeepSeek V4.1 Flash 1214 的官方倍率为 **0.42×**（限时），对应约 **$190.48/月** 列表价。混合用量按实际消耗的 credits 加权取等效倍率，而非简单取最高倍率——否则偶尔用一次 4× 模型就会把额度误报成 $15。价目表已收录 `deepseek-v4.1-flash-1214`（单价 0.3 / 1.2 / 0.006，0.42×；旧 id `deepseek-v4.1-flash` 保留 0.5× 供历史桶计价），并同步官方当前的 MiMo V2.6 Flash/Pro、Claude Haiku 5.5 = 4×（v1.34.9）。**官方模型倍率每 6 小时自动从模型额度页同步**（v1.35.0）：当页面把 `deepseek-v4.1-flash-1214` 从限时的 0.42× 调回 0.5×，插件无需更新即按 0.5× 计价（月额度上限随之从约 $190.48 变为 **$160**）；拉取失败时沿用上次有效的缓存，再没有才回退到内置价目表，15 分钟后重试。缓存文件 `$DSH_HOME/dsh-tokenlens/design-plan-rates.json`，只存模型 id 与倍率数字。弹窗注明「按 X× 倍率模型计价」以及覆盖情况（「已覆盖本账期全部窗口」或「仅统计已观测的 N 个窗口」）；覆盖不完整时百分比仍显示但**不会触发告警配色**。
 - **没有额度适配器的供应商也会保留芯片**（v1.6.5）。`unsupported-provider` 原本静默隐藏芯片，但芯片是本机 Token 统计的唯一入口，于是「有数据却看不到」（如小米 MiMo 账户里有 3 亿 Token 却无处可查）。现在这类供应商显示「**仅本机统计**」芯片，点开即见统计区；本机统计对所有 Harness 都会采集，与该供应商有没有额度接口无关。
 - **小米 MiMo 的额度接口只认控制台 Cookie**（v1.6.5）。推理 Key（`tp-…`）读不到额度接口，插件复用「写一次、永不回显」的密码输入位保存 Cookie，并明确提示约 24 小时过期。会话过期会显示可操作的中文指引，而不是报错码；未配置 Cookie 时不发任何网络请求。
 - 未配置凭据的供应商 chip 静默隐藏；`zai`、`minimax`、`deepinfra` 属 best-effort 适配（未公开接口，失败时按可重试错误优雅降级）。
@@ -483,7 +486,7 @@ Host 半注册 `tokenlens_usage`，参数 `action`（默认 `snapshot`）与可�
 
 ## 验证
 
-- `node --test`：**515 个自动化用例**，覆盖 Host 数据层、供应商适配器（含小米 MiMo 控制台 Cookie 适配器、Command Code 月度额度反推）、统计折叠、各 harness 读取、Design Plan 周期账本与额度计价、TPS 速度序列、模型健康评分与 AA 基线匹配、窗口锚点切片、工作区自动识别、插件集成与浏览器端渲染 / 交互。
+- `node --test`：**522 个自动化用例**，覆盖 Host 数据层、供应商适配器（含小米 MiMo 控制台 Cookie 适配器、Command Code 月度额度反推）、统计折叠、各 harness 读取、Design Plan 周期账本与额度计价、TPS 速度序列、模型健康评分与 AA 基线匹配、窗口锚点切片、工作区自动识别、插件集成与浏览器端渲染 / 交互。
 - 在真实环境中验证过 **5 个 harness** 的数据源；本机统计与独立的 SQLite 查询、独立的日志解析逐项对账（差额为 0），跨 harness 合并与供应商映射算术自洽。
 - 供应商接口按各官方文档与参考客户端行为验证；未配置凭据时 chip 静默隐藏，接口异常时按可重试错误降级。
 
@@ -494,7 +497,7 @@ Host 半注册 `tokenlens_usage`，参数 `action`（默认 `snapshot`）与可�
 ```powershell
 git clone https://github.com/senyingxidi/dsh-tokenlens.git
 cd dsh-tokenlens
-node --test        # 515 个用例
+node --test        # 522 个用例
 ```
 
 本地联调安装方式见[方式 C](#方式-c本地开发从源码-link)。

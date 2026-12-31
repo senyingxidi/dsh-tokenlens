@@ -259,6 +259,13 @@ test('the monthly cap follows the observed weekly limit and the effective multip
   assert.ok(Math.abs(summary.capPercent - (5.8066666667 / 190.476190476) * 100) < 1e-6)
   assert.ok(Math.abs(summary.percent - (24388 / 800000) * 100) < 1e-9)
 
+  // The promotion ended: the live multiplier is 0.5x now. The same observed
+  // credits yield a smaller list-price cap (800,000 / 10,000 / 0.5 = $160) and
+  // a smaller list-price value (24,388 / 10,000 / 0.5 = $4.8776) — no code change.
+  const reverted = summarizeDesignPlan(ledger, start, { multiplier: 0.5, now })
+  assert.equal(reverted.monthlyCapUsd, 160)
+  assert.ok(Math.abs(reverted.estimatedUsd - 4.8776) < 1e-9, `usd was ${reverted.estimatedUsd}`)
+
   // An explicit cap still wins (docs-only callers and pinned tests).
   const pinned = summarizeDesignPlan(ledger, start, { multiplier: 0.42, monthlyCapUsd: 120, now })
   assert.equal(pinned.monthlyCapUsd, 120)

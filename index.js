@@ -56,6 +56,16 @@ import {
 import { makeCustomAdapter, sanitizeUsageBaseURL, validateCustomProvider } from './lib/custom-provider.mjs'
 import { capsForModels, designPlanCostUsd } from './lib/design-plan-cost.mjs'
 import {
+  DESIGN_PLAN_RATES_RETRY_MS,
+  DESIGN_PLAN_RATES_TTL_MS,
+  DESIGN_PLAN_RATES_URL,
+  defaultDesignPlanRatesFile,
+  designPlanRatesAreFresh,
+  fetchDesignPlanRates,
+  loadDesignPlanRates,
+  saveDesignPlanRates,
+} from './lib/design-plan-rates.mjs'
+import {
   defaultDesignPlanLedgerFile,
   loadLedger,
   observeDesignPlan,
@@ -109,7 +119,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.34.9'
+export const PLUGIN_VERSION = '1.35.0'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -135,6 +145,11 @@ const DEFAULTS = {
   providerStoreFile: '',
   // Empty selects $DSH_HOME/dsh-tokenlens/design-plan-ledger.json.
   designPlanLedgerFile: '',
+  // Live Design Plan multipliers (v1.35.0): empty selects the official rates
+  // page and $DSH_HOME/dsh-tokenlens/design-plan-rates.json.
+  designPlanRatesFile: '',
+  designPlanRatesUrl: '',
+  designPlanRatesTtlMs: DESIGN_PLAN_RATES_TTL_MS,
   stats: {
     enabled: true,
     ttlMs: 30_000,
@@ -246,6 +261,11 @@ export function normalize(raw) {
       typeof value.designPlanLedgerFile === 'string'
         ? value.designPlanLedgerFile
         : DEFAULTS.designPlanLedgerFile,
+    designPlanRatesFile:
+      typeof value.designPlanRatesFile === 'string' ? value.designPlanRatesFile : DEFAULTS.designPlanRatesFile,
+    designPlanRatesUrl:
+      typeof value.designPlanRatesUrl === 'string' ? value.designPlanRatesUrl : DEFAULTS.designPlanRatesUrl,
+    designPlanRatesTtlMs: nonNegative(value.designPlanRatesTtlMs, DEFAULTS.designPlanRatesTtlMs),
     stats: {
       enabled: statsRaw.enabled !== false,
       ttlMs: nonNegative(statsRaw.ttlMs, DEFAULTS.stats.ttlMs),
@@ -502,6 +522,19 @@ export function apply(ctx, rawConfig) {
       : defaultDesignPlanLedgerFile(dshHomeOf(process.env))
   let designPlanLedger = loadLedger(designPlanLedgerFile)
 
+  // Live Design Plan multipliers (v1.35.0). The cache is re-read at most once
+  // per TTL; a failed fetch keeps the previous cache (or the bundled table) and
+  // waits for the retry backoff.
+  const designPlanRatesFile =
+    config.designPlanRatesFile !== ''
+      ? config.designPlanRatesFile
+      : defaultDesignPlanRatesFile(dshHomeOf(process.env))
+  const designPlanRatesUrl =
+    config.designPlanRatesUrl !== '' ? config.designPlanRatesUrl : DESIGN_PLAN_RATES_URL
+  let designPlanRates = loadDesignPlanRates(designPlanRatesFile)
+  let designPlanRatesRetryAt = 0
+  let designPlanRatesInFlight = null
+
   /**
    * Fold one OpenDesign observation into the period ledger.
    *
@@ -551,13 +584,64 @@ export function apply(ctx, rawConfig) {
   }
 
   /**
+   * Live Design Plan multipliers from the official model-credits page (v1.35.0).
+   *
+   * The bundled table carries the current limited-time 0.42x for
+   * `deepseek-v4.1-flash-1214`; when that promotion ends and the page says 0.5x
+   * again, this sync picks the new value up without a plugin release. The HTML
+   * is fetched at most once per TTL; a failed fetch keeps the last good cache
+   * (or the bundled table) and retries after `DESIGN_PLAN_RATES_RETRY_MS`.
+   * Returns the live `rates` map or `null` (bundled table applies).
+   */
+  async function ensureDesignPlanRates() {
+    const now = Date.now()
+    if (designPlanRatesAreFresh(designPlanRates, now, config.designPlanRatesTtlMs)) {
+      return designPlanRates.rates
+    }
+    if (now < designPlanRatesRetryAt) return designPlanRates?.rates ?? null
+    if (designPlanRatesInFlight !== null) {
+      try {
+        const doc = await designPlanRatesInFlight
+        return doc?.rates ?? designPlanRates?.rates ?? null
+      } catch {
+        return designPlanRates?.rates ?? null
+      }
+    }
+    designPlanRatesInFlight = fetchDesignPlanRates(designPlanRatesUrl)
+    try {
+      const doc = await designPlanRatesInFlight
+      designPlanRates = doc
+      designPlanRatesRetryAt = 0
+      try {
+        saveDesignPlanRates(designPlanRatesFile, doc)
+      } catch (error) {
+        log('warn', `design-plan rates cache write failed: ${String(error?.message ?? error)}`)
+      }
+      noteStatus('design-plan-rates', {
+        fetchedAt: doc.fetchedAt,
+        models: Object.keys(doc.rates).length,
+      })
+      log('info', `design-plan rates synced: ${Object.keys(doc.rates).length} models`)
+      return doc.rates
+    } catch (error) {
+      designPlanRatesRetryAt = Date.now() + DESIGN_PLAN_RATES_RETRY_MS
+      log('warn', `design-plan rates sync failed: ${String(error?.message ?? error)}`)
+      return designPlanRates?.rates ?? null
+    } finally {
+      designPlanRatesInFlight = null
+    }
+  }
+
+  /**
    * The documented-price context of the current billing period.
    *
    * Reads the per-model token buckets for `open-design` from the local stats
    * (scoped to this period by the day histograms' own totals) and converts them
-   * with the documented list prices, then derives the caps those multipliers
-   * entitle the account to. Every failure degrades to `null`s, never to a throw:
-   * a pricing problem must not hide the credits/balance the Host already has.
+   * with the documented list prices, then derives the effective multiplier the
+   * account is burning at. Multipliers come from the live sync when available,
+   * falling back to the bundled table; unit prices stay in the bundled table.
+   * Every failure degrades to `null`s, never to a throw: a pricing problem must
+   * not hide the credits/balance the Host already has.
    */
   async function designPlanPricing() {
     if (statsService === null) return null
@@ -567,6 +651,10 @@ export function apply(ctx, rawConfig) {
     } catch {
       return null
     }
+    // v1.35.0: live multipliers (0.42x promo → 0.5x once it ends, …). Awaiting
+    // here means a stale cache triggers at most one page read per TTL; while
+    // offline the last good cache or the bundled table still answers.
+    const liveRates = await ensureDesignPlanRates()
     // `last30Days` is the closest wire window to a billing period (this account's
     // is 2026-11-02 → 12-02) and it carries the per-token-kind split the
     // documented prices need.
@@ -582,14 +670,16 @@ export function apply(ctx, rawConfig) {
       bucket.cacheWrite += typeof entry.last30Days?.cacheWrite === 'number' ? entry.last30Days.cacheWrite : 0
       models[modelId] = bucket
     }
-    const cost = designPlanCostUsd(models)
+    // v1.35.0: price/multiplier lookups honor the live rates map (overrides
+    // only replace the multiplier; unit prices always come from the table).
+    const cost = designPlanCostUsd(models, liveRates)
     // v1.6.1: weight the multiplier by actual per-model consumption, not the
     // worst one. v1.34.9: the dollar cap is NO LONGER taken from this Go-tier
     // helper — summarizeDesignPlan derives it from the account's own observed
     // weekly credits (Go Plus: 200,000/week → 800,000/month) and this effective
     // multiplier. Passing the old monthlyCapUsd here was what showed Go's $120
     // ceiling on a Go Plus account.
-    const caps = capsForModels(Object.keys(models), cost.mixes)
+    const caps = capsForModels(Object.keys(models), cost.mixes, liveRates)
     return {
       listPriceUsd: cost.priced === true ? cost.usd : null,
       multiplier: caps.multiplier,

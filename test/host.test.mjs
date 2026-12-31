@@ -1393,7 +1393,7 @@ test('a partial period estimate stays out of the monthly slot', async (t) => {
   assert.ok(tested.body.snapshot.windows.monthly.percent > 0)
 })
 
-test("a Go Plus account on DeepSeek V4.1 Flash 1214 gets its real monthly cap, not Go's $120 (v1.34.9)", async (t) => {
+test("Go Plus + 1214: real cap, and the live rate sync follows 0.42x → 0.5x when the promo ends (v1.34.9 / v1.35.0)", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'tokenlens-od-plus-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const dshHome = join(dir, 'home')
@@ -1421,6 +1421,18 @@ test("a Go Plus account on DeepSeek V4.1 Flash 1214 gets its real monthly cap, n
   const periodStart = '2026-12-05T15:26:02.000Z'
   const periodEnd = '2027-01-05T15:26:02.000Z'
   const observed = ['2026-12-05T15:26:02.000Z', '2026-12-12T15:26:02.000Z', '2026-12-26T15:26:02.000Z']
+  // The official page's multiplier row for 1214. It starts at the limited-time
+  // 0.42x, then "expires" to 0.5x mid-test, then becomes unreachable.
+  const ratesPage = (rate) =>
+    [
+      '<!doctype html><html><body>',
+      '<div data-model-multipliers><table><tbody>',
+      `<tr><th>DeepSeek V4.1 Flash 1214</th><td><span class="multiplier-value">${rate}</span></td></tr>`,
+      '<tr><th>MiMo V2.6 Flash</th><td><span class="multiplier-value">4×</span></td></tr>',
+      '</tbody></table></div></body></html>',
+    ].join('')
+  let liveRate = '0.42×'
+  let ratesDown = false
   const { captured } = harness(t, {
     credentials: { resolve: async () => ({ value: 'vela_ctrl_test', source: 'config' }) },
     config: {
@@ -1428,6 +1440,11 @@ test("a Go Plus account on DeepSeek V4.1 Flash 1214 gets its real monthly cap, n
       pollIntervalMs: 0,
       providerStoreFile: join(dir, 'providers.json'),
       designPlanLedgerFile: join(dir, 'design-plan-ledger.json'),
+      // v1.35.0: isolate the rate cache in the temp dir; TTL 0 forces each
+      // providerTest to re-read the (stubbed) official page.
+      designPlanRatesFile: join(dir, 'design-plan-rates.json'),
+      designPlanRatesUrl: 'https://open-design.ai/zh/model-credits/',
+      designPlanRatesTtlMs: 0,
       stats: {
         enabled: true,
         ttlMs: 0,
@@ -1439,6 +1456,10 @@ test("a Go Plus account on DeepSeek V4.1 Flash 1214 gets its real monthly cap, n
   })
   stubFetch(t, (call, url) => {
     const text = String(url)
+    if (text.includes('model-credits')) {
+      if (ratesDown) return new Response('down', { status: 503 })
+      return new Response(ratesPage(liveRate), { status: 200, headers: { 'content-type': 'text/html' } })
+    }
     if (text.includes('/wallet/balance')) {
       return jsonResponse({ billingScopeVersion: 2, workspaceId: 'ws_plus', workspaceMemberId: 'm', balanceUsd: '1.00' })
     }
@@ -1486,6 +1507,36 @@ test("a Go Plus account on DeepSeek V4.1 Flash 1214 gets its real monthly cap, n
   assert.equal(designPlan.complete, false)
   assert.ok(designPlan.missingWindows.includes('2026-12-19T15:26:02.000Z'))
   assert.equal(tested.body.snapshot.windows.monthly.status, 'unknown')
+
+  // The fetched live page is cached; the bundled table is only the fallback.
+  let ratesCache = JSON.parse(await readFile(join(dir, 'design-plan-rates.json'), 'utf8'))
+  assert.equal(ratesCache.rates['deepseek-v4.1-flash-1214'], 0.42)
+
+  // The promotion expires: the official page now says 0.5x. The next snapshot
+  // re-reads it (TTL 0 in this test); the SAME credits now yield a 0.5x
+  // multiplier and a smaller list-price cap ($80 / 0.5 = $160) — no code change.
+  liveRate = '0.5×'
+  const revertedRun = await bridge(captured, { action: 'providerTest', providerId: 'open-design' })
+  assert.equal(revertedRun.body.ok, true)
+  const reverted = revertedRun.body.snapshot.designPlan
+  assert.equal(reverted.partial, false)
+  assert.ok(Math.abs(reverted.multiplier - 0.5) < 1e-9, `multiplier was ${reverted.multiplier}`)
+  assert.equal(reverted.periodLimitCredits, 800000)
+  assert.ok(Math.abs(reverted.monthlyCapUsd - 160) < 1e-6, `cap was ${reverted.monthlyCapUsd}`)
+  // 24,388 credits → $2.4388 credit value → /0.5 = $4.8776 list-price value.
+  assert.ok(Math.abs(reverted.estimatedUsd - 4.8776) < 1e-6, `usd was ${reverted.estimatedUsd}`)
+  assert.ok(Math.abs(reverted.localPricedUsd - 1.5) < 1e-9, 'unit prices do not change with the multiplier')
+  ratesCache = JSON.parse(await readFile(join(dir, 'design-plan-rates.json'), 'utf8'))
+  assert.equal(ratesCache.rates['deepseek-v4.1-flash-1214'], 0.5)
+
+  // The page becomes unreachable after the change: the last good cache (0.5x)
+  // keeps being used instead of falling back to the bundled 0.42x, and the
+  // 15-minute retry backoff prevents a fetch loop.
+  ratesDown = true
+  const offlineRun = await bridge(captured, { action: 'providerTest', providerId: 'open-design' })
+  assert.equal(offlineRun.body.ok, true)
+  assert.ok(Math.abs(offlineRun.body.snapshot.designPlan.multiplier - 0.5) < 1e-9)
+  assert.ok(Math.abs(offlineRun.body.snapshot.designPlan.monthlyCapUsd - 160) < 1e-6)
 })
 
 test('open-design windows expose their anchored start so the client can slice local tokens (v1.5.2)', async (t) => {
