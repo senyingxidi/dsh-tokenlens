@@ -4,8 +4,8 @@
  * The whole point: Open Design bills credits, but the pricing page states caps in
  * LIST-PRICE dollars and gives each model a multiplier that decides how fast
  * credits burn. A cost computed as `usedCredits / creditsPerUsd` therefore
- * assumes 1x and is wrong for every other model — 2x too low for DeepSeek V4.1
- * Flash (0.5x), 4x too high for GPT-6 Luna (4x).
+ * assumes 1x and is wrong for every other model — ~2.4x too low for DeepSeek
+ * V4.1 Flash 1214 (0.42x), 4x too high for GPT-6 Luna (4x).
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -29,8 +29,8 @@ test('a 0.5x model unlocks the full documented $120 monthly cap', () => {
 
 test('the documented cap ladder matches the pricing table for every multiplier', () => {
   assert.equal(capsForModels(['deepseek-v4.1-flash']).monthlyCapUsd, 120, '0.5x -> $120')
-  assert.equal(capsForModels(['mimo-v2.6-flash']).monthlyCapUsd, 60, '1x -> $60')
-  assert.equal(capsForModels(['claude-haiku-5.5']).monthlyCapUsd, 30, '2x -> $30')
+  assert.equal(capsForModels(['deepseek-v4-pro']).monthlyCapUsd, 60, '1x -> $60')
+  assert.equal(capsForModels(['glm-5.3-flash-x']).monthlyCapUsd, 30, '2x -> $30')
   assert.equal(capsForModels(['gpt-6-luna']).monthlyCapUsd, 15, '4x -> $15')
 })
 
@@ -69,8 +69,8 @@ test('a single-model mix reduces exactly to that model documented cap', () => {
   // The weighting must not perturb the pure cases, which the pricing page states.
   for (const [id, cap] of [
     ['deepseek-v4.1-flash', 120],
-    ['mimo-v2.6-flash', 60],
-    ['claude-haiku-5.5', 30],
+    ['deepseek-v4-pro', 60],
+    ['glm-5.3-flash-x', 30],
     ['gpt-6-luna', 15],
   ]) {
     const model = designPlanModel(id)
@@ -179,25 +179,51 @@ test('a model with no documented price yields no cost, not a guess', () => {
 test('model ids are matched case-insensitively and trimmed', () => {
   assert.equal(normalizeModelId('  DeepSeek-V4.1-Flash '), 'deepseek-v4.1-flash')
   assert.equal(designPlanModel('DEEPSEEK-V4.1-FLASH')?.multiplier, 0.5)
+  assert.equal(designPlanModel('DEEPSEEK-V4.1-FLASH-1214')?.multiplier, 0.42)
   assert.equal(designPlanModel('') === null, true)
   assert.equal(designPlanModel(null) === null, true)
 })
 
+test('DeepSeek V4.1 Flash 1214 is priced at the current 0.42x rate (v1.34.9)', () => {
+  // The model catalogue moved to this id after the 2026-12-14 update; the old
+  // table only knew `deepseek-v4.1-flash`, so every 1214 token was reported as
+  // unpriced and the Design Plan amount was a (wrong) lower bound.
+  const model = designPlanModel('deepseek-v4.1-flash-1214')
+  assert.equal(model?.multiplier, 0.42)
+  assert.equal(model?.input, 0.3)
+  assert.equal(model?.output, 1.2)
+  assert.equal(model?.cacheRead, 0.006)
+  // Same unit prices as the legacy id (the public model-prices endpoint lists both).
+  const bucket = { input: 1e6, output: 1e6, cacheRead: 1e6, cacheWrite: 0 }
+  const legacy = modelCostUsd('deepseek-v4.1-flash', bucket)
+  const current = modelCostUsd('deepseek-v4.1-flash-1214', bucket)
+  assert.equal(current.priced, true)
+  assert.equal(current.usd, legacy.usd)
+  assert.ok(Math.abs(current.usd - (0.3 + 1.2 + 0.006)) < 1e-9)
+  // 0.42x burns 4,200 credits per list-price dollar at 10,000 credits/USD.
+  assert.ok(Math.abs(current.usd * 0.42 * 10000 - 6325.2) < 1e-6)
+  const total = designPlanCostUsd({ 'deepseek-v4.1-flash-1214': bucket })
+  assert.equal(total.priced, true)
+  assert.deepEqual(total.unpricedModels, [])
+  assert.deepEqual(total.mixes, [{ modelId: 'deepseek-v4.1-flash-1214', listUsd: current.usd, multiplier: 0.42 }])
+})
+
 test('every documented Design Plan model carries the pricing-table multiplier', () => {
-  // Transcribed from open-design.ai/zh/model-credits/ — a drift here would
-  // silently change the cap the user is told they have.
+  // Transcribed from open-design.ai/zh/model-credits/ (2026-12-31) — a drift
+  // here would silently change the cap the user is told they have.
   const expected = {
     'deepseek-v4.1-flash': 0.5,
+    'deepseek-v4.1-flash-1214': 0.42,
     'minimax-m3.1-flash': 1,
-    'mimo-v2.6-flash': 1,
-    'mimo-v2.6-pro': 1,
+    'mimo-v2.6-flash': 4,
+    'mimo-v2.6-pro': 4,
     'hunyuan-h4-preview': 1,
     'deepseek-v4-flash': 1,
     'deepseek-v4-flash-vision-exp': 1,
     'deepseek-v4-pro': 1,
     'glm-5.3-flash': 1,
     'kimi-k2.7-code': 1,
-    'claude-haiku-5.5': 2,
+    'claude-haiku-5.5': 4,
     'glm-5.3-flash-x': 2,
     'gpt-6-luna': 4,
   }

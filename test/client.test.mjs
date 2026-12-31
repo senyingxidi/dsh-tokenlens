@@ -1420,8 +1420,12 @@ test('open-design shows the accumulated period Design Plan estimate (v1.5.0)', a
     assert.match(text, /15%/, 'the share of the documented cap is shown')
     assert.match(text, /按 0\.5× 倍率模型计价/, 'the multiplier that set the cap is named')
     assert.match(text, /已覆盖本账期全部窗口/, 'coverage is stated when the period start was observed')
-    // The row carries the "priced from the official rates" explanation as its tooltip.
-    assert.match(String(row.props.title), /官方定价表的模型单价/, 'the tooltip explains the pricing')
+    // The row carries the credits-based pricing explanation as its tooltip (v1.34.9).
+    assert.match(
+      String(row.props.title),
+      /按服务端记录的 credits 与官方模型的当前倍率折算标价/,
+      'the tooltip explains the pricing',
+    )
   } finally {
     plugin.dispose()
   }

@@ -550,7 +550,7 @@ window.__ModuleLoader__.load({
       errorOpenDesignConfig: 'Open Design 额度查询需要工作区 ID 与 Control Key（不是推理 Key）',
       designPlanLabel: '本期 Design Plan 累计',
       designPlanHint:
-        '按官方定价表的模型单价换算本机实际消耗的 Token（不是 usedCredits ÷ 汇率）。Open Design 没有月度用量接口，此值由插件在本机累计观测到的 7 天窗口得出，仅供参考',
+        '按服务端记录的 credits 与官方模型的当前倍率折算标价（不是 usedCredits ÷ 汇率，也不含钱包付费）。Open Design 没有月度用量接口，此值由插件在本机累计观测到的 7 天窗口得出，仅供参考',
       designPlanMultiplier: '按 {multiplier}× 倍率模型计价',
       designPlanWalletShare: '另有 {amount} 由账户余额支付，未计入',
       designPlanPartialPricing: '含未收录价格的模型，金额为下限',
@@ -999,7 +999,7 @@ window.__ModuleLoader__.load({
       errorOpenDesignConfig: 'Open Design quota needs a workspace ID and a Control Key (not an inference key)',
       designPlanLabel: 'Period Design Plan',
       designPlanHint:
-        'Priced from the official per-model rates over the tokens this machine actually consumed (not usedCredits ÷ rate). Open Design serves no period-usage endpoint, so the window total is accumulated locally; treat it as an estimate.',
+        'Derived from the server-recorded credits at the official current model multiplier (not usedCredits ÷ rate, and excluding wallet-paid usage). Open Design serves no period-usage endpoint, so the window total is accumulated locally; treat it as an estimate.',
       designPlanMultiplier: 'priced at the {multiplier}× model rate',
       designPlanWalletShare: 'a further {amount} was paid from the balance and is not counted',
       designPlanPartialPricing: 'includes models with no documented price; the amount is a lower bound',
@@ -5603,19 +5603,20 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
      * The open-design period estimate row (v1.5.0, priced in v1.6.0).
      *
      * Open Design has no period-usage endpoint, so this is the Host's local
-     * accumulation of the observed windows. The dollar figure is the DOCUMENTED
-     * LIST-PRICE value of the tokens consumed this period, which makes it
-     * comparable with the published caps — that is what "can I use $120?" turns
-     * on. The denominator is the cap those model multipliers entitle the account
-     * to (0.5x models unlock the full $120; 1x unlocks $60).
+     * accumulation of the observed windows. The dollar figure is the list-price
+     * value derived from the server's credits at the effective model multiplier
+     * (v1.6.4), so it is Design-Plan-only. v1.34.9: the denominator is derived
+     * from the account's OWN observed weekly limit × 4 (Go Plus: 200,000 →
+     * 800,000 credits) ÷ creditsPerUsd ÷ multiplier — no longer the hard-coded
+     * Go-tier table ($120 at 0.5x).
      */
     function buildDesignPlanRow(designPlan, t) {
       if (designPlan === null) return null
       const parts = []
       const hasUsd = designPlan.estimatedUsd !== null
       if (hasUsd) {
-        // "$27.31 / $120" — the numerator is documented list-price usage, the
-        // denominator the documented cap for this model mix.
+        // "$27.31 / $120" — the numerator is list-price usage derived from
+        // credits, the denominator the account's cap for this plan + mix.
         const value =
           designPlan.monthlyCapUsd !== null
             ? `${formatMoney(designPlan.estimatedUsd, 'USD')} / ${formatMoney(designPlan.monthlyCapUsd, 'USD')}`
@@ -5642,8 +5643,8 @@ button[data-collapsed="true"] > .dsh-tokenlens-account-balance-inline{display:no
         )
       }
       const notes = []
-      // Say WHICH multiplier set the cap, since that is why the ceiling is not
-      // always $120 (the pricing table: 0.5x→$120, 1x→$60, 2x→$30, 4x→$15).
+      // Say WHICH effective multiplier set the cap, since the ceiling depends on
+      // the plan's observed credits and this credit-weighted multiplier.
       if (designPlan.multiplier !== null) {
         notes.push(t('designPlanMultiplier', { multiplier: designPlan.multiplier }))
       }

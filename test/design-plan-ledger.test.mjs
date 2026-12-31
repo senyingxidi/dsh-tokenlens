@@ -7,7 +7,8 @@
  *     both double-counts, verified live);
  *   - a window instance keeps its HIGHEST observed usedCredits;
  *   - a window that disappears keeps its final value;
- *   - a period whose earliest window is not the period start is incomplete.
+ *   - a period is complete only when every weekly window from the period start
+ *     up to now (or the period end) was observed — no gap in the middle either.
  */
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
@@ -183,15 +184,89 @@ test('windows accumulate across the period and the estimate converts credits to 
   assert.equal(summary.limitPerWindow, 150000)
 })
 
-test('completeness is only claimed when the first window starts at the period start', () => {
+test('completeness requires every weekly window up to now, with no middle gaps (v1.34.9)', () => {
+  const firstWeek = Date.parse('2026-11-03T00:00:00.000Z')
+  // Observed in week 1 only, and "now" is still in week 1: complete.
   const { ledger: covering } = fold(emptyLedger(), [weekly(W1, 1000)])
-  assert.equal(summarizeDesignPlan(covering, PERIOD_START).complete, true)
+  assert.equal(summarizeDesignPlan(covering, PERIOD_START, { now: firstWeek }).complete, true)
+  assert.deepEqual(summarizeDesignPlan(covering, PERIOD_START, { now: firstWeek }).missingWindows, [])
+
+  // The same ledger read in week 3: weeks 2 and 3 should exist by now → gap.
+  const later = summarizeDesignPlan(covering, PERIOD_START, { now: Date.parse('2026-11-17T00:00:00.000Z') })
+  assert.equal(later.complete, false)
+  assert.deepEqual(later.missingWindows, [W2, '2026-11-16T09:53:18.000Z'])
 
   // Observed mid-period: earlier windows of this period were never seen.
   const { ledger: late } = fold(emptyLedger(), [weekly(W2, 1000)])
-  const partial = summarizeDesignPlan(late, PERIOD_START)
+  const partial = summarizeDesignPlan(late, PERIOD_START, { now: firstWeek })
   assert.equal(partial.complete, false)
   assert.equal(partial.since, W2)
+})
+
+test('a middle missing week is reported even when the first window is present (v1.34.9)', () => {
+  const start = '2026-12-05T15:26:02.000Z'
+  const periodEnd = '2027-01-05T15:26:02.000Z'
+  const now = Date.parse('2026-12-31T14:07:00.000Z')
+  const windows = [
+    weekly('2026-12-05T15:26:02.000Z', 188, 200000),
+    weekly('2026-12-12T15:26:02.000Z', 21914, 200000),
+    // 12-19 was never observed (the plugin was not running that week).
+    weekly('2026-12-26T15:26:02.000Z', 24214, 200000),
+  ]
+  const { ledger } = observeDesignPlan(emptyLedger(), {
+    periodStart: start,
+    periodEnd,
+    creditsPerUsd: 10000,
+    windows,
+    now,
+  })
+  const summary = summarizeDesignPlan(ledger, start, { multiplier: 0.42, now })
+  assert.equal(summary.complete, false, 'a mid-period gap is not full coverage')
+  assert.deepEqual(summary.missingWindows, ['2026-12-19T15:26:02.000Z'])
+  assert.equal(summary.usedCredits, 46316)
+  assert.ok(Math.abs(summary.percent - (46316 / 800000) * 100) < 1e-9)
+
+  // Once the gap week is supplied the period tiles completely again.
+  const filled = observeDesignPlan(ledger, {
+    periodStart: start,
+    periodEnd,
+    creditsPerUsd: 10000,
+    windows: [...windows, weekly('2026-12-19T15:26:02.000Z', 0, 200000)],
+    now,
+  })
+  const fixed = summarizeDesignPlan(filled.ledger, start, { multiplier: 0.42, now })
+  assert.equal(fixed.complete, true)
+  assert.deepEqual(fixed.missingWindows, [])
+})
+
+test('the monthly cap follows the observed weekly limit and the effective multiplier (v1.34.9)', () => {
+  const start = '2026-12-05T15:26:02.000Z'
+  const now = Date.parse('2026-12-31T14:07:00.000Z')
+  const { ledger } = observeDesignPlan(emptyLedger(), {
+    periodStart: start,
+    creditsPerUsd: 10000,
+    windows: [weekly('2026-12-26T15:26:02.000Z', 24388, 200000)],
+    now,
+  })
+  const summary = summarizeDesignPlan(ledger, start, { multiplier: 0.42, now })
+  // Go Plus observes 200,000 credits/week → 800,000/month. At 10,000 credits/USD
+  // that is $80 of credit value; at the current 0.42x rate that buys $190.48 of
+  // list-price usage. The old Go-tier table said $120 instead.
+  assert.equal(summary.periodLimitCredits, 800000)
+  assert.ok(Math.abs(summary.monthlyCapUsd - 190.476190476) < 1e-6, `cap was ${summary.monthlyCapUsd}`)
+  // 24,388 credits → $2.4388 credit value → /0.42 = $5.8067 list price.
+  assert.ok(Math.abs(summary.estimatedUsd - 5.8066666667) < 1e-6, `usd was ${summary.estimatedUsd}`)
+  assert.ok(Math.abs(summary.capPercent - (5.8066666667 / 190.476190476) * 100) < 1e-6)
+  assert.ok(Math.abs(summary.percent - (24388 / 800000) * 100) < 1e-9)
+
+  // An explicit cap still wins (docs-only callers and pinned tests).
+  const pinned = summarizeDesignPlan(ledger, start, { multiplier: 0.42, monthlyCapUsd: 120, now })
+  assert.equal(pinned.monthlyCapUsd, 120)
+
+  // Without a multiplier there is no honest list-price cap.
+  const noMultiplier = summarizeDesignPlan(ledger, start, { now })
+  assert.equal(noMultiplier.monthlyCapUsd, null)
+  assert.equal(noMultiplier.estimatedUsd, 2.4388)
 })
 
 test('a period with no observations summarizes to null', () => {

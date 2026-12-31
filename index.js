@@ -109,7 +109,7 @@ export const inject = []
 export const PLUGIN_NAME = 'dsh-tokenlens'
 
 /** Plugin version; mirrors package.json (kept here so diagnostics need no fs read). */
-export const PLUGIN_VERSION = '1.34.8'
+export const PLUGIN_VERSION = '1.34.9'
 
 /**
  * Providers whose monthly allowance depends on the SELECTED model (v1.7.6).
@@ -539,12 +539,15 @@ export function apply(ctx, rawConfig) {
    * V4.1 Flash, 4x too high for GPT-6 Luna). The token usage comes from the
    * same local session-log stats the rest of the dialog uses.
    */
-  async function designPlanSummaryFor(providerId, designPlan) {
+  async function designPlanSummaryFor(providerId, designPlan, now = Date.now()) {
     if (canonicalProviderId(providerId) !== 'open-design') return null
     const periodStart = designPlan?.periodStart
     if (typeof periodStart !== 'string' || periodStart === '') return null
     const pricing = await designPlanPricing()
-    return summarizeDesignPlan(designPlanLedger, periodStart, pricing)
+    // v1.34.9: `now` lets the ledger decide which weekly windows SHOULD have
+    // been observed so far, so a middle gap (plugin not running for a week)
+    // marks the estimate incomplete instead of claiming full coverage.
+    return summarizeDesignPlan(designPlanLedger, periodStart, { ...(pricing ?? {}), now })
   }
 
   /**
@@ -580,13 +583,15 @@ export function apply(ctx, rawConfig) {
       models[modelId] = bucket
     }
     const cost = designPlanCostUsd(models)
-    // v1.6.1: weight the cap by actual per-model consumption, not the worst
-    // multiplier. The caps are credit-denominated, so a mostly-0.5x account that
-    // touched a 4x model once keeps nearly the full $120.
+    // v1.6.1: weight the multiplier by actual per-model consumption, not the
+    // worst one. v1.34.9: the dollar cap is NO LONGER taken from this Go-tier
+    // helper — summarizeDesignPlan derives it from the account's own observed
+    // weekly credits (Go Plus: 200,000/week → 800,000/month) and this effective
+    // multiplier. Passing the old monthlyCapUsd here was what showed Go's $120
+    // ceiling on a Go Plus account.
     const caps = capsForModels(Object.keys(models), cost.mixes)
     return {
       listPriceUsd: cost.priced === true ? cost.usd : null,
-      monthlyCapUsd: caps.monthlyCapUsd,
       multiplier: caps.multiplier,
       unpricedModels: cost.unpricedModels,
       partial: cost.unpricedModels.length > 0,
@@ -1423,7 +1428,7 @@ export function apply(ctx, rawConfig) {
     // (refreshes and background polls), then the current period is summarized
     // into the snapshot so the dialog can show it without a second round-trip.
     recordDesignPlan(read.result.designPlan ?? null, now)
-    const designPlan = await designPlanSummaryFor(providerId, read.result.designPlan)
+    const designPlan = await designPlanSummaryFor(providerId, read.result.designPlan, now)
     // v1.7.2: remember when the current plan period began, so the local token
     // statistics can be anchored to the purchase date ("套餐购买日起算") instead of
     // to the first day this machine happened to record that provider.

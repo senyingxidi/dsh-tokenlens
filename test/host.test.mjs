@@ -1176,7 +1176,10 @@ test('the Host accumulates an open-design period estimate in its own ledger (v1.
   assert.equal(first.body.snapshot.designPlan.usedCredits, 30000, 'the first observation seeds the period')
   assert.equal(first.body.snapshot.designPlan.estimatedUsd, 3)
   assert.equal(first.body.snapshot.designPlan.windows, 1)
-  assert.equal(first.body.snapshot.designPlan.complete, true, 'the window starts at the period start')
+  // v1.34.9: starting at the period start is not enough — this fixture never
+  // observes the rest of the period, so it must not claim full coverage.
+  assert.equal(first.body.snapshot.designPlan.complete, false)
+  assert.ok(first.body.snapshot.designPlan.missingWindows.includes('2026-11-09T09:53:18.000Z'))
   assert.equal(
     JSON.stringify(first.body.snapshot).includes('"p5h"'),
     false,
@@ -1288,6 +1291,16 @@ test('the Host derives the monthly window from the period estimate (v1.5.1)', as
         subscriptionCurrentPeriodEnd: periodEnd,
       })
     }
+    // v1.34.9: a complete period needs every weekly window up to its end; this
+    // fixture now supplies all five (usage only in the first week) so the
+    // estimate is genuinely complete and may paint thresholds.
+    const weekStarts = [
+      '2026-11-02T09:53:18.000Z',
+      '2026-11-09T09:53:18.000Z',
+      '2026-11-16T09:53:18.000Z',
+      '2026-11-23T09:53:18.000Z',
+      '2026-11-30T09:53:18.000Z',
+    ]
     return jsonResponse({
       schemaVersion: 1,
       workspaceId: 'ws_m',
@@ -1296,17 +1309,15 @@ test('the Host derives the monthly window from the period estimate (v1.5.1)', as
         workspaceId: 'ws_m',
         eligible: true,
         tier: 'go',
-        windows: [
-          {
-            policyId: 'p7d',
-            durationSeconds: 604800,
-            usedCredits: '52813',
-            limitCredits: '150000',
-            remainingCredits: '97187',
-            windowStart: periodStart,
-            resetsAt: '2026-11-09T09:53:18.000Z',
-          },
-        ],
+        windows: weekStarts.map((weekStart, index) => ({
+          policyId: `p7d_${index}`,
+          durationSeconds: 604800,
+          usedCredits: index === 0 ? '52813' : '0',
+          limitCredits: '150000',
+          remainingCredits: index === 0 ? '97187' : '150000',
+          windowStart: weekStart,
+          resetsAt: new Date(Date.parse(weekStart) + 604800 * 1000).toISOString(),
+        })),
       },
     })
   })
@@ -1314,6 +1325,7 @@ test('the Host derives the monthly window from the period estimate (v1.5.1)', as
   const tested = await bridge(captured, { action: 'providerTest', providerId: 'open-design' })
   const monthly = tested.body.snapshot.windows.monthly
   assert.ok(monthly, 'the derived monthly window is present')
+  assert.equal(tested.body.snapshot.designPlan.complete, true, 'every weekly window of the period was observed')
   assert.equal(monthly.status, 'ok', 'a complete estimate is allowed to be ok')
   // 52813 of (150000 × 4 = 600000) credits.
   assert.ok(Math.abs(monthly.percent - 8.8021666) < 1e-6, `percent was ${monthly.percent}`)
@@ -1379,6 +1391,101 @@ test('a partial period estimate stays out of the monthly slot', async (t) => {
   // `unknown` so a partial estimate can never paint the chip warning/critical.
   assert.equal(tested.body.snapshot.windows.monthly.status, 'unknown')
   assert.ok(tested.body.snapshot.windows.monthly.percent > 0)
+})
+
+test("a Go Plus account on DeepSeek V4.1 Flash 1214 gets its real monthly cap, not Go's $120 (v1.34.9)", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'tokenlens-od-plus-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const dshHome = join(dir, 'home')
+  await mkdir(join(dshHome, 'sessions'), { recursive: true })
+  const now = Date.now()
+  await writeUsageSession(dshHome, 'session-od-1214', [
+    { type: 'session', id: 'session-od-1214', createdAt: now, isSeeded: false, delegationDepth: 0 },
+    {
+      type: 'request/header',
+      seq: 1,
+      time: now,
+      data: { header: { config: { provider: 'open-design', model: 'deepseek-v4.1-flash-1214' } } },
+    },
+    {
+      type: 'assistant/message',
+      seq: 2,
+      time: now,
+      data: {
+        turn: 1,
+        step: 1,
+        usage: { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 0, totalTokens: 2_000_000 },
+      },
+    },
+  ])
+  const periodStart = '2026-12-05T15:26:02.000Z'
+  const periodEnd = '2027-01-05T15:26:02.000Z'
+  const observed = ['2026-12-05T15:26:02.000Z', '2026-12-12T15:26:02.000Z', '2026-12-26T15:26:02.000Z']
+  const { captured } = harness(t, {
+    credentials: { resolve: async () => ({ value: 'vela_ctrl_test', source: 'config' }) },
+    config: {
+      minRefreshIntervalMs: 0,
+      pollIntervalMs: 0,
+      providerStoreFile: join(dir, 'providers.json'),
+      designPlanLedgerFile: join(dir, 'design-plan-ledger.json'),
+      stats: {
+        enabled: true,
+        ttlMs: 0,
+        dshHome,
+        harnesses: { dsh: true, zcode: false, opencode: false, workbuddy: false, qoder: false },
+      },
+      providers: { 'open-design': { enabled: true, workspaceId: 'ws_plus', controlKeyRef: 'OPENDESIGN_CONTROL_KEY' } },
+    },
+  })
+  stubFetch(t, (call, url) => {
+    const text = String(url)
+    if (text.includes('/wallet/balance')) {
+      return jsonResponse({ billingScopeVersion: 2, workspaceId: 'ws_plus', workspaceMemberId: 'm', balanceUsd: '1.00' })
+    }
+    if (text.includes('/billing/summary')) {
+      return jsonResponse({
+        membershipTier: 'plus',
+        creditsPerUsd: 10000,
+        subscriptionCurrentPeriodStart: periodStart,
+        subscriptionCurrentPeriodEnd: periodEnd,
+      })
+    }
+    return jsonResponse({
+      schemaVersion: 1,
+      workspaceId: 'ws_plus',
+      workspaceMemberId: 'm',
+      codingPlan: {
+        workspaceId: 'ws_plus',
+        eligible: true,
+        tier: 'plus',
+        // 12-19 is deliberately absent: the week was never observed.
+        windows: observed.map((weekStart, index) => ({
+          policyId: `p7d_${index}`,
+          durationSeconds: 604800,
+          usedCredits: index === observed.length - 1 ? '24388' : '0',
+          limitCredits: '200000',
+          remainingCredits: index === observed.length - 1 ? '175612' : '200000',
+          windowStart: weekStart,
+          resetsAt: new Date(Date.parse(weekStart) + 604800 * 1000).toISOString(),
+        })),
+      },
+    })
+  })
+
+  const tested = await bridge(captured, { action: 'providerTest', providerId: 'open-design' })
+  assert.equal(tested.body.ok, true)
+  const designPlan = tested.body.snapshot.designPlan
+  assert.equal(designPlan.partial, false, 'deepseek-v4.1-flash-1214 must be priced, not guessed')
+  assert.ok(Math.abs(designPlan.multiplier - 0.42) < 1e-9, `multiplier was ${designPlan.multiplier}`)
+  // 200,000 credits/week observed → 800,000/month; /10,000/USD /0.42 = $190.48.
+  assert.equal(designPlan.periodLimitCredits, 800000)
+  assert.ok(Math.abs(designPlan.monthlyCapUsd - 190.476190476) < 1e-6, `cap was ${designPlan.monthlyCapUsd}`)
+  // 24,388 credits → $2.4388 credit value → /0.42 = $5.8067 list-price value.
+  assert.ok(Math.abs(designPlan.estimatedUsd - 5.8066666667) < 1e-6, `usd was ${designPlan.estimatedUsd}`)
+  // The 12-19 week was never observed: no full-coverage claim, no alarm colour.
+  assert.equal(designPlan.complete, false)
+  assert.ok(designPlan.missingWindows.includes('2026-12-19T15:26:02.000Z'))
+  assert.equal(tested.body.snapshot.windows.monthly.status, 'unknown')
 })
 
 test('open-design windows expose their anchored start so the client can slice local tokens (v1.5.2)', async (t) => {
